@@ -365,16 +365,21 @@ func Analyze(ctx context.Context, in Input) (Result, string, error) {
 	// it the PR changes gets one of its own, for the report's exact uses (the root's stays the model's)
 	gctx, cancel = context.WithTimeout(ctx, 2*time.Minute)
 	_, err = proc.Run(in.Sandbox.Command(gctx, repo, in.Sandbox.ToolEnv(), "codegraph", "init", "-y", "."))
-	for _, m := range goModules(repo, files) {
+	mods := goModules(repo, files)
+	for _, m := range mods {
 		if _, merr := proc.Run(in.Sandbox.Command(gctx, repo, in.Sandbox.ToolEnv(), "codegraph", "init", "-y", m)); merr != nil {
 			log.Println("codegraph", m+":", merr)
 		}
 	}
 	cancel()
+	var seam []string // a diff in parts: each part's uses that cross into another, from the index
 	if err != nil {
 		log.Println("codegraph:", err)
 	} else {
 		hints.WriteString("## Code graph (indexed)\n\n`codegraph callers|callees|impact <symbol>` lists cross-file users of a changed function or type, `codegraph node <symbol>` its source.\n\n")
+		if len(in.Parts) > 1 {
+			seam = seams(in.Sandbox, repo, mods, in.Parts)
+		}
 	}
 	if len(in.Prior) > 0 {
 		fmt.Fprintf(&hints, "## Earlier findings, still open (report the ones the code now fixes in \"fixed\")\n\n%s", findings(in.Prior, nil))
@@ -415,6 +420,9 @@ func Analyze(ctx context.Context, in Input) (Result, string, error) {
 				others := ""
 				if docs.Len() > 0 {
 					others = "\n## Changed docs and API specs in other parts (check what they claim about your files)\n\n```diff\n" + text.Truncate(docs.String(), 8000) + "\n```\n"
+				}
+				if seam != nil {
+					others += seam[k]
 				}
 				prompt := func(d string) string {
 					return fmt.Sprintf("%s## Files in this pull request\n\n%s\n\n## Diff, part %d of %d\n\nOther reviewers get the other parts. Report findings, summary and walkthrough for the files in this part only; read the others in cwd where they matter. A change here that breaks another file: report it on the line here that causes it.\n"+
