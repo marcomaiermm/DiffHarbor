@@ -28,11 +28,11 @@ RUN tailwindcss -i internal/report/styles.css -o /tmp/styles.css --minify && { c
 
 FROM node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
 # fallow's musl binary needs a CPU with AVX2. apk upgrade: the node image lags Alpine's security fixes (zlib, openssl).
-RUN apk upgrade --no-cache && apk add --no-cache curl git ripgrep fd bash ast-grep shellcheck luacheck zizmor && npm install -g --ignore-scripts --no-audit --no-fund @earendil-works/pi-coding-agent@1.6.1 \
-    squawk-cli@2.74.0 oxlint@1.95.0 oxlint-tsgolint@7.0.2009 oxlint-plugin-react-doctor@0.9.23 fallow@3.49.0 corepack@0.36.0 && npm cache clean --force && corepack enable && mkdir -p /cache /data && chmod 755 /cache && chmod 700 /data
+RUN apk upgrade --no-cache && apk add --no-cache curl git ripgrep fd bash ast-grep shellcheck luacheck zizmor && npm install -g --ignore-scripts --no-audit --no-fund @earendil-works/pi-coding-agent@1.7.0 \
+    squawk-cli@2.74.0 oxlint@1.95.0 oxlint-tsgolint@7.0.2009 oxlint-plugin-react-doctor@0.9.23 fallow@3.50.0 corepack@0.36.0 && npm cache clean --force && corepack enable && mkdir -p /cache /data && chmod 755 /cache && chmod 700 /data
 # codegraph bundles a glibc Node; run its JS on Alpine's Node 26 instead (gcompat for the native kernel).
 # Its Node >=25 guard is for a turboshaft WASM bug; --liftoff-only never tiers up to turboshaft.
-RUN apk add --no-cache gcompat libgcc libstdc++ && npm install -g --ignore-scripts --no-audit --no-fund @colbymchenry/codegraph@1.6.4 && npm cache clean --force \
+RUN apk add --no-cache gcompat libgcc libstdc++ && npm install -g --ignore-scripts --no-audit --no-fund @colbymchenry/codegraph@1.6.5 && npm cache clean --force \
     && P=/usr/local/lib/node_modules/@colbymchenry/codegraph/node_modules/@colbymchenry/codegraph-linux-x64 && rm "$P/node" /usr/local/bin/codegraph \
     && printf '#!/bin/sh\nCODEGRAPH_ALLOW_UNSAFE_NODE=1 exec node --liftoff-only --disable-warning=ExperimentalWarning %s/lib/dist/bin/codegraph.js "$@"\n' "$P" > /usr/local/bin/codegraph \
     && chmod 755 /usr/local/bin/codegraph && DO_NOT_TRACK=1 codegraph version
