@@ -300,6 +300,15 @@ func TestStillNamed(t *testing.T) {
 	if at := spans(d); len(at) != 3 {
 		t.Errorf("spans: %v", at)
 	}
+	// what still names a dropped table is quoted too: Drops' places, the map's with one
+	d.Drops = []MapTable{{Name: "old", Imports: []string{"internal/old/schema.ts:1"}, Named: []string{"internal/crm/old.go:7"}}}
+	if at := spans(d); len(at) != 5 {
+		t.Errorf("spans with a dropped table: %v", at)
+	}
+	d.Map = &Map{}
+	if at := spans(d); len(at) != 3 {
+		t.Errorf("spans with a map: %v", at)
+	}
 }
 
 func TestReadRules(t *testing.T) {

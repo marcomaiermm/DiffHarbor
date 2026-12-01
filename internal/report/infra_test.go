@@ -240,7 +240,12 @@ func TestInfraRisks(t *testing.T) {
 		{Name: "ingress.ipv6_cidr_blocks", Value: `["::/0"]`},
 		{Name: "ingress.cidr_blocks", Value: `["10.0.0.0/8", "0.0.0.0/0"]`},
 		{Name: "egress.cidr_blocks", Value: `["0.0.0.0/0"]`},
-	}}}
+		{Name: "ingress.description", Value: `"Was open to 0.0.0.0/0"`},
+	}}, {Addr: "aws_iam_role_policy.p", State: "changed", Attrs: []Attr{{
+		Name: "policy", State: "changed",
+		Was:   `jsonencode({ Statement = [{ Action = "s3:GetObject", Resource = "*" }] })`,
+		Value: `jsonencode({ Statement = [{ Action = "*", Resource = "*" }] })`,
+	}}}}
 	infraRisks(rs)
 	want := []string{
 		"`statement.actions` sets action to `*`: every action is allowed.",
@@ -249,6 +254,47 @@ func TestInfraRisks(t *testing.T) {
 	}
 	if !slices.Equal(rs[0].Risks, want) {
 		t.Errorf("risks\n got %q\nwant %q", rs[0].Risks, want)
+	}
+	// a policy in one attribute: the "*" its resources had doesn't hide the one its actions get
+	if want := []string{"`policy` sets action to `*`: every action is allowed."}; !slices.Equal(rs[1].Risks, want) {
+		t.Errorf("policy risks\n got %q\nwant %q", rs[1].Risks, want)
+	}
+}
+
+// A heredoc's directives name what they read, and its lines count though a card folds them. What a new moved block
+// takes into a module is not destroyed.
+func TestInfraHeredocMoved(t *testing.T) {
+	job := "resource \"aws_instance\" \"job\" {\n  user_data = <<-EOT\n    %{ if var.on }\n    run $${var.off}\n    %{ endif }\n  EOT\n}\n"
+	files := []string{"m/main.tf"}
+	texts := map[string]string{
+		"refs/base:m/main.tf": "variable \"on\" {}\nvariable \"off\" {}\nresource \"terraform_data\" \"a\" {}\n" + job +
+			"resource \"aws_instance\" \"web\" {\n  user_data = <<EOT\nwrite_files:\n  - path: /etc/x\nEOT\n}\n",
+		"HEAD:m/main.tf": "module \"child\" {\n  source = \"./child\"\n}\nmoved {\n  from = terraform_data.a\n  to   = module.child.terraform_data.a\n}\n" + job +
+			"resource \"aws_instance\" \"web\" {\n  user_data = <<EOT\nwrite_files:\n- path: /etc/x\nEOT\n}\n",
+	}
+	in := &Infra{}
+	in.read([]string{"m"}, files, files, texts, map[string]bool{})
+	by := map[string]Resource{}
+	for _, r := range in.Resources {
+		by[r.Addr] = r
+	}
+	if web := by["aws_instance.web"]; web.State != "changed" || len(web.Attrs) != 1 || web.Attrs[0].State != "changed" || web.Attrs[0].Was != "" ||
+		!slices.Equal(web.Notes, []string{"`user_data` changes only in its heredoc's line breaks or indentation."}) {
+		t.Errorf("a heredoc laid out anew: %+v", web)
+	}
+	if r := by["var.on"].Risks; len(r) != 1 || !strings.HasPrefix(r[0], "`aws_instance.job` still names it (`main.tf:9`)") {
+		t.Errorf("a directive's variable: %q", r)
+	}
+	if off, ok := by["var.off"]; !ok || len(off.Risks) != 0 {
+		t.Errorf("an escaped $${ is text, not a reference: %v %q", ok, off.Risks)
+	}
+	if a := by["terraform_data.a"]; a.State != "removed" || a.To != "module.child.terraform_data.a" {
+		t.Errorf("moved into a module: %+v", a)
+	}
+	for _, c := range (&view{Data: Data{Infra: in}}).infrastructure().Cards {
+		if want := []string{"A new moved block takes it to `module.child.terraform_data.a`: the object stays."}; c.Addr == "terraform_data.a" && !slices.Equal(c.Notes, want) {
+			t.Errorf("its card: %q", c.Notes)
+		}
 	}
 }
 
@@ -279,6 +325,23 @@ func TestInfraRoom(t *testing.T) {
 	iv := (&view{Data: Data{Infra: &Infra{Resources: in.Resources, Calls: map[string][]string{"b": calls}}}}).infrastructure()
 	if len(iv.Calls) != 1 || len(iv.Calls[0].At) != maxPlaces || iv.Calls[0].More != 5 {
 		t.Errorf("calls: %+v", iv.Calls)
+	}
+	// a module the cards left no room for is still one the PR changes: its callers stay
+	many := func(v string) (s string) {
+		for i := range maxResources {
+			s += "resource \"null_resource\" \"s" + strconv.Itoa(i) + "\" {\n  triggers = { v = \"" + v + "\" }\n}\n"
+		}
+		return s
+	}
+	texts["refs/base:a/main.tf"], texts["HEAD:a/main.tf"] = many("1"), many("2")
+	in = &Infra{}
+	changed = in.read([]string{"a", "b"}, files, files, texts, map[string]bool{})
+	if n := len(in.Resources); n != maxResources || in.Resources[n-1].Dir != "a" || !changed["b"] {
+		t.Errorf("%d cards, last in %s, changed %v", n, in.Resources[n-1].Dir, changed)
+	}
+	iv = (&view{Data: Data{Infra: &Infra{Resources: in.Resources, Calls: map[string][]string{"b": calls[:1]}}}}).infrastructure()
+	if len(iv.Calls) != 1 || iv.Calls[0].Dir != "b" {
+		t.Errorf("calls past the cap: %+v", iv.Calls)
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"diffharbor/internal/diff"
 	"diffharbor/internal/proc"
 	"fmt"
+	"maps"
 	"path"
 	"regexp"
 	"slices"
@@ -35,6 +36,7 @@ type Resource struct {
 	Attrs      []Attr   // a changed one's: what changed and what names another card; a new or removed one's first ones
 	More       int      // its attributes left out
 	Kept       bool     // removed with a removed block of destroy = false: out of the state, the object stays
+	To         string   // removed, and a new moved block takes it there (into a module, to an instance): the object stays
 	Notes      []string // what the PR's new import blocks, and its moved blocks that rename no block, say of it
 	By         string   // "imported" or "moved" with such a block: the apply adopts or moves what exists, it creates nothing
 	Risks      []string // fixed rules, see infraRisks
@@ -69,11 +71,11 @@ type hblock struct {
 }
 
 // hattr is an attribute: val its expression with comments cut and white space folded, code what of it can name
-// something (its strings' text left out, their ${…} kept).
+// something (its strings' text left out, their ${…} kept), lit its heredocs as written: there the folded lines count.
 type hattr struct {
-	name, val, code string
-	line            int
-	path            string // its file when it isn't its block's first: terraform blocks add up over a module's files
+	name, val, code, lit string
+	line                 int
+	path                 string // its file when it isn't its block's first: terraform blocks add up over a module's files
 }
 
 func (b hblock) attr(name string) string {
@@ -204,13 +206,17 @@ func (h *hcl) interp() {
 	}
 }
 
-var heredoc = regexp.MustCompile(`^<<-?([A-Za-z_][\w-]*)[ \t\r]*\n`)
+var (
+	heredoc = regexp.MustCompile(`^<<-?([A-Za-z_][\w-]*)[ \t\r]*\n`)
+	// an interpolation or a directive opens: ${…}, %{ if … }; $${ and %%{ are the text itself
+	tmplOpen = regexp.MustCompile(`(?:^|[^$])\$\{|(?:^|[^%])%\{`)
+)
 
-// here reads the heredoc at i up to its closing line and returns its text, folded.
-func (h *hcl) here() (string, bool) {
+// here reads the heredoc at i up to its closing line and returns its text, folded and as written.
+func (h *hcl) here() (fold, lit string, ok bool) {
 	m := heredoc.FindStringSubmatch(h.s[h.i:])
 	if m == nil {
-		return "", false
+		return "", "", false
 	}
 	body := h.s[h.i+len(m[0]):]
 	end, after := len(body), len(body)
@@ -229,21 +235,21 @@ func (h *hcl) here() (string, bool) {
 	h.line += 1 + strings.Count(txt, "\n")
 	h.i += len(m[0]) + after
 	for rest := txt; h.code != nil; {
-		k := strings.Index(rest, "${")
-		if k < 0 {
+		at := tmplOpen.FindStringIndex(rest)
+		if at == nil {
 			break
 		}
-		sub := hcl{s: rest, i: k + 2}
+		sub := hcl{s: rest, i: at[1]}
 		sub.interp()
-		h.code.WriteString(" " + rest[k+2:sub.i] + " ")
+		h.code.WriteString(" " + rest[at[1]:sub.i] + " ")
 		rest = rest[sub.i:]
 	}
-	return strings.Join(strings.Fields(txt), " "), true
+	return strings.Join(strings.Fields(txt), " "), txt, true
 }
 
 // expr reads an expression to the end of its line outside every bracket, or to the brace that closes its block.
-func (h *hcl) expr() (val, code string) {
-	var v, c strings.Builder
+func (h *hcl) expr() (val, code, lit string) {
+	var v, c, l strings.Builder
 	h.code = &c
 	defer func() { h.code = nil }()
 	depth, gap := 0, false
@@ -263,7 +269,7 @@ func (h *hcl) expr() (val, code string) {
 		switch ch := h.s[h.i]; {
 		case ch == '\n':
 			if depth == 0 {
-				return v.String(), c.String()
+				return v.String(), c.String(), l.String()
 			}
 			h.line++
 			h.i++
@@ -280,8 +286,9 @@ func (h *hcl) expr() (val, code string) {
 			h.str()
 			put(h.s[start:h.i], false)
 		case ch == '<' && strings.HasPrefix(h.s[h.i:], "<<"):
-			if txt, ok := h.here(); ok {
+			if txt, raw, ok := h.here(); ok {
 				put(txt, false)
+				l.WriteString(raw + "\x00")
 			} else {
 				put("<<", true)
 				h.i += 2
@@ -292,7 +299,7 @@ func (h *hcl) expr() (val, code string) {
 			h.i++
 		case ch == '}' || ch == ']' || ch == ')':
 			if depth == 0 {
-				return v.String(), c.String()
+				return v.String(), c.String(), l.String()
 			}
 			depth--
 			put(string(ch), true)
@@ -306,7 +313,7 @@ func (h *hcl) expr() (val, code string) {
 			h.i = j
 		}
 	}
-	return v.String(), c.String()
+	return v.String(), c.String(), l.String()
 }
 
 // body reads a block's body up to its closing brace: its attributes into out under prefix, a nested block's under
@@ -335,8 +342,8 @@ func (h *hcl) body(prefix string, depth int, out *[]hattr, top func(typ string, 
 		h.skip(false)
 		if h.i < len(h.s) && h.s[h.i] == '=' && !strings.HasPrefix(h.s[h.i:], "==") {
 			h.i++
-			val, code := h.expr()
-			*out = append(*out, hattr{name: prefix + name, val: val, code: code, line: line})
+			val, code, lit := h.expr()
+			*out = append(*out, hattr{name: prefix + name, val: val, code: code, lit: lit, line: line})
 			continue
 		}
 		var labels []string
@@ -477,14 +484,15 @@ func refs(code, self string, known func(string) bool) []string {
 }
 
 // tfMarks is what the head's moved and import blocks say that the base's don't (those are history): from, a block's
-// address at the base when a moved block renames it, and for the others a card's notes and its "imported" or "moved".
-func tfMarks(b, h tfmod) (from map[string]string, notes map[string][]string, by map[string]string) {
+// address at the base when a moved block renames it, and for the others a card's notes and its "imported" or "moved";
+// away, a block the head no longer declares -> where such a moved block takes it (into a module, to an instance).
+func tfMarks(b, h tfmod) (from map[string]string, notes map[string][]string, by, away map[string]string) {
 	mark := func(m hblock) string { return m.typ + " " + m.attr("from") + " " + m.attr("to") + " " + m.attr("id") }
 	old := map[string]bool{}
 	for _, m := range b.marks {
 		old[mark(m)] = true
 	}
-	from, notes, by = map[string]string{}, map[string][]string{}, map[string]string{}
+	from, notes, by, away = map[string]string{}, map[string][]string{}, map[string]string{}, map[string]string{}
 	for _, m := range h.marks {
 		to, f := m.attr("to"), m.attr("from")
 		card, _, _ := strings.Cut(to, "[") // an instance's block, a module's for what is in it
@@ -509,6 +517,9 @@ func tfMarks(b, h tfmod) (from map[string]string, notes map[string][]string, by 
 			from[to] = f
 		default: // from an instance, or from what the base's files don't declare
 			notes[card], by[card] = append(notes[card], "A new moved block ("+at+") brings what the state holds as `"+f+"` here: the apply moves it instead of creating it."), "moved"
+			if b.blocks[f] != nil && h.blocks[f] == nil {
+				away[f] = to
+			}
 		}
 	}
 	for c, n := range notes {
@@ -516,13 +527,13 @@ func tfMarks(b, h tfmod) (from map[string]string, notes map[string][]string, by 
 			notes[c] = append(n[:2:2], strconv.Itoa(len(n)-2)+" more new import and moved blocks name it.")
 		}
 	}
-	return from, notes, by
+	return from, notes, by, away
 }
 
 // compareMod is module dir's blocks as the PR leaves them, each with every attribute: the head's in order, then the
 // removed ones. gone: an address the base declares and the head doesn't -> the card that stands for it.
 func compareMod(dir string, b, h tfmod) []Resource {
-	from, notes, by := tfMarks(b, h)
+	from, notes, by, away := tfMarks(b, h)
 	gone := map[string]string{}
 	for to, f := range from {
 		gone[f] = to
@@ -537,10 +548,10 @@ func compareMod(dir string, b, h tfmod) []Resource {
 	for _, a := range h.order {
 		hb, bb := h.blocks[a], b.blocks[cmp.Or(from[a], a)]
 		r := Resource{Dir: dir, Addr: a, Was: from[a], Path: hb.path, Line: hb.line, Notes: notes[a], By: by[a]}
-		was := map[string]string{}
+		was := map[string]hattr{}
 		if bb != nil {
 			for _, x := range bb.attrs {
-				was[x.name] = x.val
+				was[x.name] = x
 			}
 		}
 		for _, x := range hb.attrs {
@@ -549,8 +560,13 @@ func compareMod(dir string, b, h tfmod) []Resource {
 			case bb == nil:
 			case !had:
 				at.State = "new"
-			case old != x.val:
-				at.State, at.Was = "changed", old
+			case old.val != x.val:
+				at.State, at.Was = "changed", old.val
+			case old.lit != x.lit: // the folded value reads the same; clip shows it once
+				// ponytail: as written. A <<- heredoc indented anew as a whole counts too, though Terraform reads the
+				// same text; cut the indentation its lines share if that shows up.
+				at.State, at.Was = "changed", old.val
+				r.Notes = append(r.Notes, "`"+x.name+"` changes only in its heredoc's line breaks or indentation.")
 			}
 			delete(was, x.name)
 			for _, ref := range refs(x.code, a, known) {
@@ -587,7 +603,7 @@ func compareMod(dir string, b, h tfmod) []Resource {
 		if gone[a] != a {
 			continue
 		}
-		r := Resource{Dir: dir, Addr: a, State: "removed", Path: b.blocks[a].path, Kept: h.kept[a]}
+		r := Resource{Dir: dir, Addr: a, State: "removed", Path: b.blocks[a].path, Kept: h.kept[a], To: away[a]}
 		for _, x := range b.blocks[a].attrs {
 			r.Attrs = append(r.Attrs, Attr{Name: x.name, Value: x.val})
 		}
@@ -629,10 +645,20 @@ func infraRisks(rs []Resource) {
 				continue
 			}
 			leaf := a.Name[strings.LastIndex(a.Name, ".")+1:]
-			if m := wildcard.FindStringSubmatch(leaf + " = " + a.Value); m != nil && !wildcard.MatchString(leaf+" = "+a.Was) {
-				add(i, fmt.Sprintf("`%s` sets %s to `*`: %s.", a.Name, strings.ToLower(m[1]), wildSays[strings.ToLower(m[1])]))
+			wild := func(v string) (kinds []string) { // what v sets to "*": a policy in one attribute may hold several
+				for _, m := range wildcard.FindAllStringSubmatch(leaf+" = "+v, -1) {
+					kinds = append(kinds, strings.ToLower(m[1]))
+				}
+				return kinds
 			}
-			if m := openCIDR.FindString(a.Value); m != "" && !openCIDR.MatchString(a.Was) && !strings.Contains(strings.ToLower(a.Name), "egress") {
+			had := wild(a.Was)
+			for _, k := range wild(a.Value) {
+				if !slices.Contains(had, k) {
+					add(i, fmt.Sprintf("`%s` sets %s to `*`: %s.", a.Name, k, wildSays[k]))
+				}
+			}
+			// a description may name the range its rule opens: the rule's own attribute says it
+			if m := openCIDR.FindString(a.Value); m != "" && leaf != "description" && !openCIDR.MatchString(a.Was) && !strings.Contains(strings.ToLower(a.Name), "egress") {
 				add(i, fmt.Sprintf("`%s` holds `%s`: every address on the internet.", a.Name, pick(strings.HasSuffix(m, "::/0"), "::/0", "0.0.0.0/0")))
 			}
 		}
@@ -690,8 +716,11 @@ func infraCards(rs []Resource, room int) (out []Resource, more bool) {
 }
 
 // clip cuts v and was to what the page shows: a changed pair too long for a card's line from shortly before where the
-// two part.
+// two part. A pair that reads the same (a heredoc whose lines moved) shows once.
 func clip(v, was string) (string, string) {
+	if v == was {
+		was = ""
+	}
 	if n := len(v) - len(strings.TrimPrefix(v, commonPrefix(v, was))); was != "" && n > 40 && max(len(v), len(was)) > 46 {
 		n -= 16
 		for n > 0 && !utf8.RuneStart(v[n]) {
@@ -839,8 +868,8 @@ func (in *Infra) read(dirs, base, head []string, texts map[string]string, unread
 		later -= own
 		rs, more := infraCards(mods[i], max(room-later, min(own, room)))
 		in.Cut = in.Cut || more
+		changed[d] = own > 0 // also when the cards before it left it no room: its callers still count
 		for k := range rs {
-			changed[d] = changed[d] || rs[k].State != ""
 			for j, a := range rs[k].Attrs {
 				rs[k].Attrs[j].Value, rs[k].Attrs[j].Was = clip(a.Value, a.Was)
 			}
@@ -1036,6 +1065,8 @@ func (v *view) infrastructure() *infView {
 			switch {
 			case r.Kept:
 				c.Notes = append(c.Notes, "A removed block takes it out of the state: the object stays.")
+			case r.To != "":
+				c.Notes = append(c.Notes, "A new moved block takes it to `"+r.To+"`: the object stays.")
 			case managed:
 				c.Notes = append(c.Notes, "Gone from the files: the next apply destroys what it manages.")
 			}
@@ -1061,10 +1092,7 @@ func (v *view) infrastructure() *infView {
 	if len(parts) > 0 {
 		iv.Lead = join(parts) + " in " + plural(len(dirs), "module", "modules") + "."
 	}
-	for _, d := range dirs {
-		if len(v.Infra.Calls[d]) == 0 {
-			continue
-		}
+	for _, d := range slices.Sorted(maps.Keys(v.Infra.Calls)) { // a module past the cards' cap has callers too
 		call := infCall{Dir: d}
 		for k, at := range v.Infra.Calls[d] {
 			if k == maxPlaces {

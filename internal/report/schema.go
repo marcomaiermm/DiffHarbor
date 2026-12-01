@@ -1695,7 +1695,8 @@ func (v *view) dbParts(db *dbView) {
 			continue
 		}
 		for _, st := range v.Map.Stores {
-			if !strings.EqualFold(bareName(st.Name), t.Name) {
+			// the code's name for it, or the one its declaration quotes: ordersModel = pgTable("orders", …)
+			if !strings.EqualFold(bareName(st.Name), t.Name) && !strings.EqualFold(bareName(st.SQL), t.Name) {
 				continue
 			}
 			for _, sp := range st.Parts {
@@ -1734,12 +1735,8 @@ func (v *view) dbParts(db *dbView) {
 
 // dbNamed adds per table what still names its dropped and renamed columns, or the table itself when the PR drops it.
 func (v *view) dbNamed(db *dbView) {
-	drops := v.Drops // without a map
-	if v.Map != nil {
-		drops = v.Map.Tables
-	}
 	gone := map[string]MapTable{}
-	for _, t := range drops {
+	for _, t := range v.dropped() {
 		gone[t.Name] = t
 	}
 	for i := range db.Tables {

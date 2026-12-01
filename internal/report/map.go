@@ -160,11 +160,13 @@ type MapTable struct {
 }
 
 // MapStore is a table the changed code writes or reads, one box however many names the code gives it. Path and
-// Line are its declaration, "" when the code only names it (SQL, Table("…")); Names its other names, each with
+// Line are its declaration, "" when the code only names it (SQL, Table("…")); SQL the name that declaration quotes
+// (orders in ordersModel = pgTable("orders", …)), the one a migration calls it; Names its other names, each with
 // its place. Subquery: the declaration is a subquery, whose own tables the scan doesn't follow. Migrations are the
 // PR's migrations that create, change or drop it.
 type MapStore struct {
 	Name, Path string
+	SQL        string
 	Line       int
 	Names      []MapStoreName
 	Subquery   bool
@@ -851,6 +853,7 @@ func (b *mapper) stores(names []string) {
 			st := MapStore{Name: p.Table, Subquery: p.Sub}
 			if p.TPath != "" {
 				st.Path, st.Line = p.TPath, p.TLine
+				st.SQL, _ = tableNames(p.Text)
 			}
 			i, box[r] = len(b.m.Stores), len(b.m.Stores)
 			b.m.Stores = append(b.m.Stores, st)

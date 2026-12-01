@@ -426,6 +426,7 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 		if d.Map = report.BuildMap(sb, d, d.Outside); d.Map == nil {
 			d.Drops = report.Drops(sb, d)
 		}
+		report.Quote(ctx, sb, &d) // the lines that still name a dropped table: places the map or Drops brought
 		d.Tickets, d.FollowUps, d.TicketErrs, d.TicketsCapped = tickets.Tickets, tickets.FollowUps, tickets.Failed, tickets.Capped
 		d.Split = report.SplitTickets(tickets.Keys, changes, d.Flow)
 		d.SplitOff = cfg.SuggestSplit.Lines == 0 && cfg.SuggestSplit.Files == 0

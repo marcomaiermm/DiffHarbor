@@ -219,9 +219,7 @@ func Static(ctx context.Context, sb *proc.Sandbox, d *Data, entered []string) {
 	d.Kinds = fileKinds(g, sb.Repo(), *d, entered)
 	stillNamed(g, d.Schema)
 	d.Infra = infra(sctx, sb, g, d.Diff)
-	ectx, cancel := context.WithTimeout(ctx, excerptTime)
-	defer cancel()
-	d.Excerpts = Excerpts(ectx, sb, *d, spans(*d))
+	quote(ctx, sb, d)
 }
 
 // maxNamedCols is the dropped and renamed columns stillNamed searches for: each costs one git grep.
@@ -654,6 +652,29 @@ func migrations(g search, raw string) []Migration {
 	return out
 }
 
+// quote sets d.Excerpts, within excerptTime.
+func quote(ctx context.Context, sb *proc.Sandbox, d *Data) {
+	ctx, cancel := context.WithTimeout(ctx, excerptTime)
+	defer cancel()
+	d.Excerpts = Excerpts(ctx, sb, *d, spans(*d))
+}
+
+// Quote reads d.Excerpts again once the map or Drops is there, after Static: the lines that still name a table the PR
+// drops are places Static didn't have. Without such a table Static's stand.
+func Quote(ctx context.Context, sb *proc.Sandbox, d *Data) {
+	if len(d.dropped()) > 0 {
+		quote(ctx, sb, d)
+	}
+}
+
+// dropped is the tables d's migrations drop: the map's, Drops without one.
+func (d Data) dropped() []MapTable {
+	if d.Map != nil {
+		return d.Map.Tables
+	}
+	return d.Drops
+}
+
 // spans is the places of d's static data and findings in files Sources doesn't hold, for Excerpts.
 func spans(d Data) []Span {
 	var out []Span
@@ -688,6 +709,11 @@ func spans(d Data) []Span {
 			for _, at := range c.Named {
 				add(at)
 			}
+		}
+	}
+	for _, t := range d.dropped() {
+		for _, at := range slices.Concat(t.Imports, t.Named) {
+			add(at)
 		}
 	}
 	return out

@@ -602,7 +602,8 @@ func TestDatabasePartRows(t *testing.T) {
 	v.Schema = []Table{{Name: "orders", Path: "db/m/2.sql", Kind: "created"}, {Name: "carts", Path: "db/m/2.sql", Kind: "created"}}
 	v.Map = &Map{Parts: []MapPart{{ID: "a", Label: "a"}}, Stores: []MapStore{
 		{Name: "orders", Parts: []MapStorePart{{Part: "a", Uses: uses}}},
-		{Name: "carts", Parts: []MapStorePart{{Part: "a", Uses: uses[:2]}}},
+		// the code's name for it is not SQL's: its declaration quotes that
+		{Name: "cartsModel", SQL: "carts", Parts: []MapStorePart{{Part: "a", Uses: uses[:2]}}},
 	}}
 	var cards []dbCode
 	for _, t := range v.database().Tables {

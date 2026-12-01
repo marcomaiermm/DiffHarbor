@@ -674,7 +674,7 @@ func TestMapStores(t *testing.T) {
 		t.Errorf("users migrations %+v", users.Migrations) // the Down part's drop doesn't count
 	}
 	s := storeAt(m, "sessions")
-	if s == nil || s.Path != "a/schema.ts" || s.Line != 3 || len(s.Parts) != 2 || s.Subquery {
+	if s == nil || s.Path != "a/schema.ts" || s.Line != 3 || s.SQL != "app_sessions" || len(s.Parts) != 2 || s.Subquery {
 		t.Fatalf("sessions %+v", s)
 	}
 	if want := []MapStoreName{{"app_sessions", "c/c.go:8"}, {"newerSession", "0d/d.ts:2"}}; !reflect.DeepEqual(s.Names, want) {
