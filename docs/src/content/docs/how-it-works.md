@@ -34,7 +34,7 @@ Your own go in [`.review/checks.sh`](../per-repo/).
 
 ## Verification
 
-**Trigger.** For each kept defect the verifier names what reaches the failing case in normal operation today: a caller, request, job, config or data source. Untrusted input counts. The comment shows it.
+**Trigger.** For each kept defect the verifier names what reaches the failing case in normal operation today: a caller, request, job, config or data source. Untrusted input counts. A caller that someone could write counts only for the exported API of a library. The comment shows it.
 
 - A defect with no trigger folds into the summary under every profile, unless it is major or critical.
 - A verify pass that gives no such answer folds nothing.
