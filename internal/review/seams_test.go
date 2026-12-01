@@ -65,17 +65,17 @@ db.exec("create table nodes (id text, kind text, name text, file_path text, star
 			t.Fatal(err, string(out))
 		}
 	}
-	// a.py: class A (1-10) with method save (2-4); b.py's handle calls it, and c.py's K, whose part only removes a
-	// line. In mod/, x.go's Get is used by y.go.
+	// a.py: class A (1-10) with method save (2-4); b.py's handle calls it, and c.py's K, whose part only removes its
+	// last line, and L after it. In mod/, x.go's Get is used by y.go.
 	index(".", "insert into nodes values ('c', 'class', 'A', 'a.py', 1, 10), ('m', 'method', 'save', 'a.py', 2, 4),"+
-		" ('h', 'function', 'handle', 'b.py', 1, 5), ('k', 'function', 'K', 'c.py', 4, 8);"+
-		"insert into edges values ('h', 'm', 'calls', 3), ('h', 'c', 'instantiates', 2), ('h', 'k', 'calls', 4);")
+		" ('h', 'function', 'handle', 'b.py', 1, 5), ('k', 'function', 'K', 'c.py', 4, 8), ('l', 'function', 'L', 'c.py', 9, 12);"+
+		"insert into edges values ('h', 'm', 'calls', 3), ('h', 'c', 'instantiates', 2), ('h', 'k', 'calls', 4), ('h', 'l', 'calls', 5);")
 	index("mod", "insert into nodes values ('g', 'function', 'Get', 'x.go', 1, 3), ('u', 'function', 'use', 'y.go', 1, 3);"+
 		"insert into edges values ('u', 'g', 'calls', 2);")
 	file := func(p string, at int) string {
 		return fmt.Sprintf("diff --git a/%s b/%s\n--- a/%s\n+++ b/%s\n@@ -%d +%d @@\n-old\n+new\n", p, p, p, p, at, at)
 	}
-	removed := "diff --git a/c.py b/c.py\n--- a/c.py\n+++ b/c.py\n@@ -5,2 +5 @@\n-gone\n keep\n"
+	removed := "diff --git a/c.py b/c.py\n--- a/c.py\n+++ b/c.py\n@@ -9,2 +9 @@\n-gone\n next\n"
 	parts := []string{file("a.py", 3) + file("mod/x.go", 2) + removed, file("b.py", 1) + file("mod/y.go", 1), file("a.py", 4)}
 	got := seams(t.Context(), sb, sb.Repo(), []string{"mod", "gone"}, parts)
 	if len(got) != 3 {
@@ -86,8 +86,8 @@ db.exec("create table nodes (id text, kind text, name text, file_path text, star
 			t.Errorf("part 1 lacks %q: %q", w, got[0])
 		}
 	}
-	if strings.Contains(got[0], "`A`") {
-		t.Errorf("the class around the changed method is no changed declaration: %q", got[0])
+	if strings.Contains(got[0], "`A`") || strings.Contains(got[0], "`L`") {
+		t.Errorf("the class around the changed method, the function after the removed line: no changed declaration: %q", got[0])
 	}
 	if !strings.Contains(got[1], "- b.py:3 in `handle` calls `save` (a.py:2), changed in part 1") {
 		t.Errorf("part 2: %q", got[1])

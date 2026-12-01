@@ -17,7 +17,7 @@ import (
 )
 
 // seamQuery reads the review's codegraph indexes for the uses that cross parts: the declarations whose lines a part
-// changes (the innermost one of each changed line, a removed line at the line after it), and every use of one from a
+// changes (the innermost one of each changed line, a removed line at the line before it), and every use of one from a
 // file of the diff. Node's built-in SQLite, as Go's stdlib has none. An index below the root (a Go module's) holds its
 // files' paths without its prefix; one that is missing or unreadable is skipped.
 const seamQuery = `
@@ -71,7 +71,14 @@ func seams(ctx context.Context, sb *proc.Sandbox, repo string, mods []string, pa
 	in := map[string][]int{}  // file -> the parts that hold a piece of it
 	for k, d := range parts {
 		diff.EachLine(d, func(at, l string) {
-			if l[0] != ' ' {
+			switch l[0] {
+			case '+':
+				lines[at] = k + 1
+			case '-': // at the line after it, maybe the next declaration's head: the line before is in the one it left
+				i := strings.LastIndexByte(at, ':')
+				if n, _ := strconv.Atoi(at[i+1:]); n > 1 {
+					at = at[:i+1] + strconv.Itoa(n-1)
+				}
 				lines[at] = k + 1
 			}
 		})
