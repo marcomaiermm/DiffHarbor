@@ -954,7 +954,7 @@ func TestResumeChat(t *testing.T) {
 	}
 }
 
-// A shutdown pauses the running jobs and starts no queued one: the review's pending file and the comment's chat file
+// A shutdown pauses the running jobs, whatever error they end with, and starts no queued one: the review's pending file and the comment's chat file
 // stay for the next start, neither start counted against maxStarts.
 func TestShutdownPauses(t *testing.T) {
 	proc.DataDir = t.TempDir()
@@ -965,7 +965,8 @@ func TestShutdownPauses(t *testing.T) {
 			wait()
 			return errors.New("signal: killed") // a pass killed with its process group
 		}
-		return review(e, nil, func() error { wait(); return job.ErrShutdown }) // Review's on a shutdown
+		// as runJob: an error from before Review's own pause (a failed Refresh) keeps the review too
+		return review(e, nil, func() error { wait(); return paused(ctx, errors.New("refresh: EOF")) })
 	})
 	r, queued, c := ev("o/r", 1, ""), ev("o/q", 2, ""), ev("o/c", 3, "issue_comment")
 	r.PullRequest.Head.SHA, queued.PullRequest.Head.SHA = "abc", "def"

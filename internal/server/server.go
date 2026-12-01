@@ -126,7 +126,16 @@ func runJob(ctx context.Context, e *forge.Event) error {
 	case e.Kind != "pull_request":
 		return job.Chat(ctx, f, mentions[e.Forge], e)
 	}
-	return review(e, func() error { return job.GiveUp(f, e, maxStarts) }, func() error { return job.Review(ctx, f, e, "") })
+	return review(e, func() error { return job.GiveUp(f, e, maxStarts) }, func() error { return paused(ctx, job.Review(ctx, f, e, "")) })
+}
+
+// paused is a job's err as job.ErrShutdown once the shutdown ended its ctx, also one from before Review's own pause
+// (a failed Refresh): the job stays on disk for the next start. A job that finished stays finished.
+func paused(ctx context.Context, err error) error {
+	if err != nil && errors.Is(context.Cause(ctx), job.ErrShutdown) {
+		return job.ErrShutdown
+	}
+	return err
 }
 
 // repoOf is the repo the scheduler runs e's job on: the forge.RepoID its sandbox's uid belongs to.
@@ -265,9 +274,9 @@ func (p *pool) exec(ctx context.Context, e *forge.Event, t *task) {
 			return
 		}
 	}
-	switch err := p.run(ctx, e); {
+	switch err := paused(ctx, p.run(ctx, e)); {
 	case err == nil:
-	case errors.Is(context.Cause(ctx), job.ErrShutdown):
+	case errors.Is(err, job.ErrShutdown):
 		log.Println(key, "paused for the restart")
 		if isChat { // answered after the restart, not a start that stopped: a deploy isn't the job's fault
 			drop = false
@@ -442,6 +451,9 @@ func Serve(cfg Config) {
 			http.HandleFunc("GET /"+name, serveLighthouse)
 		}
 	}
+	// before resume starts a job: a deploy right after the start pauses it too
+	sig, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer stop()
 	resume(jobs.add)
 	retryDrops(jobs.add) // before a webhook: a reopen must not miss a file it renames
 	go func() {
@@ -457,31 +469,32 @@ func Serve(cfg Config) {
 		}
 	}()
 	// A client that sends its body slowly or idles holds a connection only so long. No WriteTimeout: a report is big.
-	listen(&http.Server{Addr: ":3000", ReadHeaderTimeout: 10 * time.Second, ReadTimeout: time.Minute, IdleTimeout: 2 * time.Minute}, jobs)
+	listen(sig, stop, &http.Server{Addr: ":3000", ReadHeaderTimeout: 10 * time.Second, ReadTimeout: time.Minute, IdleTimeout: 2 * time.Minute}, jobs)
 }
 
 // shutdownWait is how long a shutdown waits for the running jobs and requests: under ECS's 30 s to SIGKILL.
 const shutdownWait = 20 * time.Second
 
-// listen serves srv until SIGTERM (a deploy) or SIGINT; a second one kills the process. Then it takes no more
-// webhooks, pauses the running jobs (their walkthroughs say so) and leaves them and the queued ones on disk: the next
-// start resumes them, from the beginning.
-func listen(srv *http.Server, jobs *pool) {
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+// listen serves srv until sig ends: SIGTERM (a deploy) or SIGINT; after stop a second one kills the process. Then it
+// takes no more webhooks, pauses the running jobs (their walkthroughs say so) and leaves them and the queued ones on
+// disk: the next start resumes them, from the beginning. The requests and the jobs end within shutdownWait.
+func listen(sig context.Context, stop context.CancelFunc, srv *http.Server, jobs *pool) {
 	go func() {
 		if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 			log.Fatal(err)
 		}
 	}()
-	<-ctx.Done()
+	<-sig.Done()
 	stop()
 	log.Println("shutting down: pausing the running jobs")
 	ctx, cancel := context.WithTimeout(context.Background(), shutdownWait)
 	defer cancel()
-	go func() { _ = srv.Shutdown(ctx) }() // beside the jobs: a slow report download doesn't hold them up
+	served := make(chan struct{})
+	go func() { _ = srv.Shutdown(ctx); close(served) }() // beside the jobs: a slow report download doesn't hold them up
 	if !jobs.close(shutdownWait) {
 		log.Println("shutdown: jobs still running after", shutdownWait)
 	}
+	<-served // a webhook or report download in flight finishes, up to the same deadline
 }
 
 // closed marks e's PR closed before its delete is queued: its queued reviews skip, its deletingFile is saved.
