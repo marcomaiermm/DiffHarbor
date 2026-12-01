@@ -81,7 +81,9 @@ func TestUnreachable(t *testing.T) {
 	l, _ := net.Listen("tcp", "127.0.0.1:0")
 	gone := l.Addr().String()
 	l.Close() // refused: a dropped packet only takes probeTimeout longer
-	got := Unreachable(context.Background(), []Registry{{"", alive.URL + "/npm/", "tok"}, {"@corp", "http://" + gone + "/npm/", "tok"}})
+	login := httptest.NewServer(http.RedirectHandler("http://"+gone+"/login", http.StatusFound))
+	defer login.Close()
+	got := Unreachable(context.Background(), []Registry{{"", alive.URL + "/npm/", "tok"}, {"@corp", "http://" + gone + "/npm/", "tok"}, {"@sso", login.URL + "/npm/", "tok"}})
 	if !slices.Equal(got, []string{gone}) {
 		t.Fatalf("got %q, want [%s]", got, gone)
 	}

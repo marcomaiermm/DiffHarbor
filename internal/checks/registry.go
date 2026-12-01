@@ -53,7 +53,9 @@ const probeTimeout = 5 * time.Second
 // counts, a 401 or 404 too: only the network is in question, so the probe carries no token.
 func Unreachable(ctx context.Context, regs []Registry) []string {
 	var dead []string
-	client := &http.Client{Timeout: probeTimeout}
+	client := &http.Client{Timeout: probeTimeout, CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse // a redirect is an answer, also one to a login host the server can't reach
+	}}
 	for _, r := range regs {
 		req, err := http.NewRequestWithContext(ctx, http.MethodHead, r.URL, nil)
 		if err == nil {

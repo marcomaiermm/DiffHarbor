@@ -404,7 +404,7 @@ func TestOxlintWithoutPlugin(t *testing.T) {
 	}
 	patch := filepath.Join(t.TempDir(), "pr.diff")
 	os.WriteFile(patch, []byte("diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -0,0 +1 @@\n+x\n"), 0o644)
-	out, _ := Run(context.Background(), sb, nil, patch, []string{"src/a.ts"}, func(string) bool { return false }, false, nil)
+	out, _ := Run(context.Background(), sb, nil, patch, []string{"src/a.ts"}, func(string) bool { return false }, false, nil, nil)
 	if !strings.Contains(out, "src/a.ts:1:1: no deps") {
 		t.Errorf("oxlint's findings lost with the plugin:\n%s", out)
 	}
