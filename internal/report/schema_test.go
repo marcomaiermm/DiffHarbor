@@ -1,8 +1,10 @@
 package report
 
 import (
+	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -161,7 +163,7 @@ users context base=true :0
   region_id "bigint" new was="" ref=regions.id [not null] @2 by name
   risk: 'created_by' is integer, 'users.id' is bigserial: the key compares across types.
   risk: No index on 'created_by': Postgres doesn't create one for a foreign key.
-  risk: 'region_id' is NOT NULL with no default: adding it fails while 'orders' has rows.
+  risk: 'region_id' is NOT NULL with no default: adding it fails while 'orders' has rows, and once it is there an insert that leaves it out fails.
 carts dropped base=false db/migrations/0010_keys.sql:3
   risk: 'cart_items.cart_id' still references it.
 user_regions created base=false db/migrations/0010_keys.sql:4
@@ -337,7 +339,7 @@ orders context base=true :0
   legacy_code "text"  was="" ref= [] @0
   flag "text" new was="" ref= [not null default NULL] @2
   vendor_id "bigint" new was="" ref=vendors.id [] @3
-  risk: 'flag' is NOT NULL with no default: adding it fails while 'orders' has rows.
+  risk: 'flag' is NOT NULL with no default: adding it fails while 'orders' has rows, and once it is there an insert that leaves it out fails.
   risk: No index on 'vendor_id': Postgres doesn't create one for a foreign key.
 employees changed base=true db/migrations/0013_mix.sql:4
   id "bigserial" dropped was="" ref= [primary key] @5
@@ -370,7 +372,7 @@ plain changed base=true db/migrations/0014_keys.sql:3
   x "int"  was="" ref= [] @0
   id "integer" new was="" ref= [primary key] @3
   n "bigint" new was="" ref= [primary key] @4
-  risk: 'id' is NOT NULL with no default: adding it fails while 'plain' has rows.
+  risk: 'id' is NOT NULL with no default: adding it fails while 'plain' has rows, and once it is there an insert that leaves it out fails.
 orders2 changed base=true db/migrations/0014_keys.sql:5
   order_id "bigint" renamed was="oid" ref= [primary key] @5
 loose changed base=true db/migrations/0014_keys.sql:6
@@ -402,6 +404,47 @@ orders changed base=true db/migrations/0015_idx.sql:3
 parent dropped base=true db/migrations/0015_idx.sql:4
   id "bigint"  was="" ref= [primary key] @0
 `,
+	}, {
+		name: "a column filled before it is set NOT NULL, a default dropped after the add, a default set after it",
+		diff: newFile("db/migrations/0016_fill.sql", "ALTER TABLE orders ADD COLUMN region text;\nUPDATE orders SET region = 'eu';\n"+
+			"ALTER TABLE orders ALTER COLUMN region SET NOT NULL;\nALTER TABLE orders ADD COLUMN tier text NOT NULL DEFAULT 'free';\n"+
+			"ALTER TABLE orders ALTER COLUMN tier DROP DEFAULT;\nALTER TABLE orders ADD COLUMN zone text NOT NULL;\n"+
+			"ALTER TABLE orders ALTER COLUMN zone SET DEFAULT 'a';\n"),
+		base: schemaBase,
+		want: `orders changed base=true db/migrations/0016_fill.sql:1
+  id "bigserial"  was="" ref= [primary key] @0
+  user_id "bigint"  was="" ref=users.id [] @0
+  total "numeric(10, 2)"  was="" ref= [] @0
+  note "text"  was="" ref= [] @0
+  legacy_code "text"  was="" ref= [] @0
+  region "text" new was="" ref= [not null] @3
+  tier "text" new was="" ref= [not null] @5
+  zone "text" new was="" ref= [not null default 'a'] @7
+  risk: Setting 'region' NOT NULL fails while any row holds a null, and with no default an insert that leaves it out fails from then on.
+  risk: 'tier' stays NOT NULL once its default is dropped: an insert that leaves it out fails from then on.
+  risk: 'zone' is added NOT NULL with no default: adding it fails while 'orders' has rows, whatever a later statement sets.
+users context base=true :0
+  id "bigserial"  was="" ref= [primary key] @0
+`,
+	}, {
+		name: "MySQL, by an AUTO_INCREMENT column or a table option: the add fills the rows, but not a date's; the key has its index",
+		diff: newFile("db/migrations/0017_my.sql", "ALTER TABLE items ADD COLUMN qty int NOT NULL;\nALTER TABLE tags ADD COLUMN kind varchar(20) NOT NULL;\n"+
+			"ALTER TABLE tags ALTER COLUMN kind SET DEFAULT 'a';\nALTER TABLE items ADD COLUMN made datetime NOT NULL;\n"+
+			"ALTER TABLE items ADD COLUMN tag_id char(36);\nALTER TABLE items ADD CONSTRAINT items_tag FOREIGN KEY (tag_id) REFERENCES tags (id);\n"),
+		base: "CREATE TABLE items (\n  id int NOT NULL AUTO_INCREMENT PRIMARY KEY\n);\n" +
+			"CREATE TABLE tags (\n  id char(36) NOT NULL PRIMARY KEY\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n",
+		want: `items changed base=true db/migrations/0017_my.sql:1
+  id "int"  was="" ref= [primary key] @0
+  qty "int" new was="" ref= [not null] @1
+  made "datetime" new was="" ref= [not null] @4
+  tag_id "char(36)" new was="" ref=tags.id [] @6
+  risk: 'qty' is NOT NULL with no default: MySQL fills the rows 'items' has with the type's implicit default (0 or an empty string), and once it is there an insert that leaves it out fails.
+  risk: 'made' is NOT NULL with no default: adding it fails while 'items' has rows, and once it is there an insert that leaves it out fails.
+tags changed base=true db/migrations/0017_my.sql:2
+  id "char(36)"  was="" ref= [primary key] @0
+  kind "varchar(20)" new was="" ref= [not null default 'a'] @3
+  risk: 'kind' is added NOT NULL with no default: MySQL fills the rows 'tags' has with the type's implicit default (0 or an empty string), whatever a later statement sets.
+`,
 	}}
 	for _, c := range cases {
 		d := Data{Diff: c.diff}
@@ -419,6 +462,65 @@ parent dropped base=true db/migrations/0015_idx.sql:4
 	}
 }
 
+// TestMySQLByTool: tables with no mark of their own are MySQL's by the migration tool's file, Drizzle's journal
+// beside the migrations or Prisma's lock a folder up.
+func TestMySQLByTool(t *testing.T) {
+	for _, c := range []struct {
+		name       string
+		base, head map[string]string
+		want       bool
+	}{{
+		name: "Drizzle's journal",
+		base: map[string]string{
+			"drizzle/0000_init.sql":      "CREATE TABLE `tags` (\n\t`id` varchar(36) NOT NULL,\n\tCONSTRAINT `tags_id` PRIMARY KEY(`id`)\n);\n",
+			"drizzle/meta/_journal.json": "{\n  \"version\": \"5\",\n  \"dialect\": \"mysql\",\n  \"entries\": []\n}\n",
+		},
+		head: map[string]string{"drizzle/0001_kind.sql": "ALTER TABLE `tags` ADD `kind` varchar(20) NOT NULL;\n"},
+		want: true,
+	}, {
+		name: "Prisma's lock",
+		base: map[string]string{
+			"prisma/migrations/20240101000000_init/migration.sql": "CREATE TABLE `tags` (\n    `id` VARCHAR(191) NOT NULL,\n\n    PRIMARY KEY (`id`)\n);\n",
+			"prisma/migrations/migration_lock.toml":               "# Please do not edit this file manually\nprovider = \"mysql\"\n",
+		},
+		head: map[string]string{"prisma/migrations/20240102000000_kind/migration.sql": "ALTER TABLE `tags` ADD COLUMN `kind` VARCHAR(20) NOT NULL;\n"},
+		want: true,
+	}, {
+		name: "a journal of another dialect, a migration at the root",
+		base: map[string]string{
+			"0000_init.sql":      "CREATE TABLE tags (\n\tid varchar(36) PRIMARY KEY\n);\n",
+			"meta/_journal.json": "{\n  \"version\": \"7\",\n  \"dialect\": \"postgresql\",\n  \"entries\": []\n}\n",
+		},
+		head: map[string]string{"0001_kind.sql": "ALTER TABLE tags ADD COLUMN kind varchar(20) NOT NULL;\n"},
+	}} {
+		sb, raw := staticRepo(t, c.base, c.head)
+		ctx := context.Background()
+		ts := schema(Data{Diff: raw}, func(names []string) sdb { db, _ := baseSchema(ctx, sb, names); return db })
+		if len(ts) != 1 || len(ts[0].Risks) != 1 {
+			t.Fatalf("%s: %+v", c.name, ts)
+		}
+		if got := strings.Contains(ts[0].Risks[0], "MySQL fills the rows"); got != c.want {
+			t.Errorf("%s: %q", c.name, ts[0].Risks[0])
+		}
+	}
+}
+
+// TestMySQLTable: what marks a CREATE TABLE as MySQL's, and what only looks like it.
+func TestMySQLTable(t *testing.T) {
+	for s, want := range map[string]bool{
+		"CREATE TABLE a (id int AUTO_INCREMENT PRIMARY KEY)":                                            true,
+		"CREATE TABLE a (id char(36)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4":                            true,
+		"CREATE TABLE `a` (`id` varchar(191)) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci": true,
+		"CREATE TABLE a (engine text, CHECK (engine = 'v8'))":                                           false,
+		"CREATE TABLE a (id bigserial PRIMARY KEY) PARTITION BY RANGE (id)":                             false,
+		"CREATE TABLE a (id integer PRIMARY KEY AUTOINCREMENT)":                                         false,
+	} {
+		if mysqlTable.MatchString(s) != want {
+			t.Errorf("%s: MySQL's = %v, want %v", s, !want, want)
+		}
+	}
+}
+
 // TestDatabaseItems: only items in a migration's own file join the database section, not every item because a
 // context card has no path.
 func TestDatabaseItems(t *testing.T) {
@@ -431,5 +533,83 @@ func TestDatabaseItems(t *testing.T) {
 	}
 	if !slices.Equal(got, []string{"#a"}) {
 		t.Errorf("items %v", got)
+	}
+}
+
+// The code cards and the order at deploy: a part that writes stands before its table, one that only reads after it,
+// with what still names a dropped column or a dropped table; a PR that only adds has no order to say.
+func TestDatabaseCode(t *testing.T) {
+	v := &view{}
+	v.Migrations = []Migration{{Path: "db/m/2.sql"}}
+	v.Schema = []Table{
+		{Name: "orders", Path: "db/m/2.sql", Kind: "changed", Cols: []Column{{Name: "id"}, {Name: "note", State: "new"}, {Name: "fax", State: "dropped", Named: []string{"a/a.go:3"}, NamedCut: true}, {Name: "tel", State: "renamed", Was: "phone", Named: []string{"b/b.go:1", "b/b.go:2", "b/b.go:3", "b/b.go:4", "b/b.go:5", "b/b.go:6", "b/b.go:7"}}}},
+		{Name: "old", Path: "db/m/2.sql", Kind: "dropped"},
+		{Name: "users", Kind: "context"},
+	}
+	v.Map = &Map{
+		Parts:  []MapPart{{ID: "a", Label: "a"}, {ID: "b", Label: "b"}},
+		Tables: []MapTable{{Name: "old", Imports: []string{"a/old.ts"}, Named: []string{"b/b.go:9"}}},
+		Stores: []MapStore{{Name: "public.orders", Parts: []MapStorePart{
+			{Part: "a", Uses: []MapStoreUse{{Kind: "writes", Decl: "Save", At: "a/a.go:1", N: 2}, {Kind: "reads", Decl: "Load", At: "a/a.go:2", N: 1}}},
+			{Part: "b", Uses: []MapStoreUse{{Kind: "reads", Decl: "List", At: "a/a.go:2", Through: true, N: 1}}},
+		}}},
+	}
+	db := v.database()
+	orders, old := db.Tables[0], db.Tables[1]
+	if len(orders.Before) != 1 || orders.Before[0].ID != "dbp-a" || !orders.Before[0].Writes || len(orders.Before[0].Rows) != 2 || orders.Before[0].Rows[0] != (dbUse{Name: "Save", What: "writes", Of: "orders", Text: "2 queries", Ref: "db-orders"}) {
+		t.Errorf("before: %+v", orders.Before)
+	}
+	if len(orders.After) != 2 || orders.After[0].ID != "dbp-b" || orders.After[0].Writes || orders.After[0].Rows[0].Text != "through 1 call" {
+		t.Fatalf("after: %+v", orders.After)
+	}
+	if n := orders.After[1]; n.Kind != "names" || !n.Cut || len(n.Rows) != 1+maxUses || n.More != 2 || n.Rows[0] != (dbUse{Name: "a/a.go:3", What: "names", Of: "fax", Ref: "db-orders", Col: "fax"}) || n.Rows[1].Of != "phone" || n.Rows[1].Col != "tel" {
+		t.Errorf("named: %+v", n)
+	}
+	if len(old.After) != 1 || len(old.After[0].Rows) != 2 || old.After[0].Rows[0].What != "imports" || old.After[0].Rows[1] != (dbUse{Name: "b/b.go:9", What: "names", Of: "old", Ref: "db-old"}) {
+		t.Errorf("dropped table: %+v", old.After)
+	}
+	o := db.Order
+	if o == nil || !slices.Equal(o.First, []string{"orders.note"}) || !slices.Equal(o.Last, []string{"orders.fax", "old"}) || len(o.Renames) != 1 || o.Mixed != "Migration 2" || o.Named != 10 || !db.Uses || !db.Names {
+		t.Errorf("order: %+v", o)
+	}
+	v.Migrations = append(v.Migrations, Migration{Path: "db/m/3.sql"})
+	if o := v.database().Order; o.Mixed != "" {
+		t.Errorf("two migrations: mixed %q", o.Mixed)
+	}
+	// without a map the dropped table's places come from Drops
+	v.Drops, v.Map = v.Map.Tables, nil
+	if old := v.database().Tables[1]; len(old.After) != 1 || len(old.After[0].Rows) != 2 || old.After[0].Rows[1].Name != "b/b.go:9" {
+		t.Errorf("dropped table without a map: %+v", old.After)
+	}
+	// a search that stopped early with nothing found has no card: its table says so
+	v.Schema = []Table{{Name: "orders", Path: "db/m/2.sql", Kind: "changed", Cols: []Column{{Name: "fax", State: "dropped", NamedCut: true}}}}
+	if o := v.database().Tables[0]; !o.NamedCut || slices.ContainsFunc(o.After, func(c dbCode) bool { return c.Kind == "names" }) {
+		t.Errorf("a cut search without a place: NamedCut %v, after %+v", o.NamedCut, o.After)
+	}
+	v.Schema = []Table{{Name: "orders", Path: "db/m/2.sql", Kind: "created"}}
+	if o := v.database().Order; o != nil {
+		t.Errorf("only adds: %+v", o)
+	}
+}
+
+// A part's card keeps a row for each table it uses, past maxUses too: the row is the card's line to that table.
+func TestDatabasePartRows(t *testing.T) {
+	uses := make([]MapStoreUse, maxUses+1)
+	for i := range uses {
+		uses[i] = MapStoreUse{Kind: "reads", Decl: "Q" + strconv.Itoa(i), N: 1}
+	}
+	v := &view{}
+	v.Schema = []Table{{Name: "orders", Path: "db/m/2.sql", Kind: "created"}, {Name: "carts", Path: "db/m/2.sql", Kind: "created"}}
+	v.Map = &Map{Parts: []MapPart{{ID: "a", Label: "a"}}, Stores: []MapStore{
+		{Name: "orders", Parts: []MapStorePart{{Part: "a", Uses: uses}}},
+		// the code's name for it is not SQL's: its declaration quotes that
+		{Name: "cartsModel", SQL: "carts", Parts: []MapStorePart{{Part: "a", Uses: uses[:2]}}},
+	}}
+	var cards []dbCode
+	for _, t := range v.database().Tables {
+		cards = append(cards, t.After...)
+	}
+	if len(cards) != 1 || len(cards[0].Rows) != maxUses+1 || cards[0].More != 2 || cards[0].Rows[maxUses].Of != "carts" {
+		t.Errorf("cards: %+v", cards)
 	}
 }

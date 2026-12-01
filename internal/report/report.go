@@ -69,6 +69,7 @@ type Data struct {
 	Knowledge   map[string]Know   // by path in the PR: Learn; Aggregate sums up a part
 	Sources     map[string]string // the head's text of changed files, for the lines between hunks (see Sources)
 	Map         *Map              // the map of the change (BuildMap); nil when there is none to draw
+	Drops       []MapTable        // without a map, the tables a migration drops and what the head still has (Drops)
 	Bot         string            // the bot's handle: @Bot talks to it
 	Threads     map[string]int64  // the comment id of each finding's inline thread, by ThreadKey; none for one not posted inline
 	Rules       Rules             // What the review covered, "Rules": the rules files read on the base, and whether a cut applied
@@ -78,6 +79,7 @@ type Data struct {
 	Env         map[string]EnvVar // Before you merge, Environment: what reads each variable at the head (Static); nil: not searched
 	Migrations  []Migration       // Before you merge, Order: the docs and tests that name each migration (Static)
 	Schema      []Table           // Changes, Database: the tables the PR's migrations create, change or drop (Static)
+	Infra       *Infra            // Changes, Infrastructure: the Terraform and OpenTofu blocks the PR changes (Static); nil for none
 	Excerpts    []Excerpt         // lines of unchanged files and of the base the page quotes, beside Sources (Static, Excerpts)
 	CI          *CI               // the forge's checks at SHA and the CI workflows on the base; nil when the forge reads none
 	Members     *Members          // who has access to the repo now; nil when the forge can't list them

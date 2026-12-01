@@ -40,6 +40,7 @@ func largeData() Data {
 		editFile(".github/workflows/ci.yml", []string{"go: 1.24"}, []string{"go: 1.25"}) +
 		editFile("internal/orders/orders_test.go", []string{"func TestPlace() {}"}, []string{"func TestPlace(t *testing.T) {}"}) +
 		editFile("README.md", []string{"old"}, []string{"new"}) +
+		swapFile("infra/main.tf", largeTF[0]["infra/main.tf"], largeTF[1]["infra/main.tf"]) +
 		goneFile("legacy/a.go") + goneFile("legacy/b.go")
 	created := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
 	m := &Map{
@@ -159,7 +160,7 @@ func largeData() Data {
 			Stay: []TestStay{{Path: "internal/orders/orders_test.go", Flags: []diff.Flag{{At: "internal/orders/orders_test.go: TestPlaceTwice", What: "test deleted"}, {At: "internal/orders/orders_test.go:9", What: "expectation changed: `want(1)` → `want(2)`"}}}},
 		},
 		Kinds: []FileKind{
-			{Kind: "code", Files: []string{"internal/payments/client.go", "internal/orders/orders.go", "internal/catalog/catalog.go", "internal/api/routes.go", "internal/util/strings.go", "db/migrations/0007_orders.sql"}, Add: 16, Del: 4, Read: 5},
+			{Kind: "code", Files: []string{"internal/payments/client.go", "internal/orders/orders.go", "internal/catalog/catalog.go", "internal/api/routes.go", "internal/util/strings.go", "db/migrations/0007_orders.sql", "infra/main.tf"}, Add: 54, Del: 24, Read: 5},
 			{Kind: "tests", Files: []string{"internal/orders/orders_test.go"}, Add: 1, Del: 1, Read: 1},
 			{Kind: "tooling", Files: []string{".github/workflows/ci.yml", "README.md"}, Add: 2, Del: 2, Read: 1},
 			{Kind: "gone", Files: []string{"internal/orders/old.go", "legacy/a.go", "legacy/b.go"}, Del: 3, Deleted: 3, Named: 1},
@@ -169,7 +170,138 @@ func largeData() Data {
 	}
 	usesData(&d)
 	d.Schema = schema(d, func([]string) sdb { db := sdb{}; db.read(largeBase); return db })
+	// what Static's search adds: the head still names the dropped fax and the renamed phone
+	for i, t := range d.Schema {
+		for j, c := range t.Cols {
+			switch t.Name + "." + c.Name {
+			case "customers.fax":
+				d.Schema[i].Cols[j].Named = []string{"internal/reports/revenue.sql:14", "internal/api/routes.go:1"}
+			case "customers.phone_number":
+				d.Schema[i].Cols[j].Named = []string{"internal/crm/export.go:22"}
+			}
+		}
+	}
+	d.Infra = largeInfra()
+	d.Excerpts = append(d.Excerpts,
+		Excerpt{Path: "internal/reports/revenue.sql", From: 14, Lines: []string{"  count(c.fax) AS with_fax,"}},
+		Excerpt{Path: "internal/crm/export.go", From: 22, Lines: []string{"\trow := []string{c.Name, c.Phone, c.Email}"}})
 	return d
+}
+
+// largeTF is the large page's Terraform module, its files at the base and at the head. The head adds a dead-letter
+// queue and a security group, renames a parameter by a moved block, removes a queue and opens a policy; the outputs
+// still name what it renames and removes.
+var largeTF = [2]map[string]string{{
+	"infra/main.tf": `resource "aws_sqs_queue" "orders" {
+  name                       = "orders"
+  visibility_timeout_seconds = 30
+}
+
+resource "aws_sqs_queue" "legacy" {
+  name = "legacy-orders"
+}
+
+resource "aws_ssm_parameter" "url" {
+  name  = "/shop/payments/url"
+  type  = "String"
+  value = var.payments_url
+}
+
+module "alerts" {
+  source    = "../modules/alerts"
+  queue_arn = aws_sqs_queue.orders.arn
+  threshold = 100
+}
+`,
+	"infra/iam.tf": `resource "aws_iam_role" "api" {
+  name = "shop-api"
+}
+
+resource "aws_iam_role_policy" "api" {
+  role   = aws_iam_role.api.id
+  policy = jsonencode({ Statement = [{ Effect = "Allow", Action = "sqs:SendMessage", Resource = aws_sqs_queue.orders.arn }] })
+}
+`,
+	"infra/outputs.tf":   "output \"legacy_url\" {\n  value = aws_sqs_queue.legacy.url\n}\n\noutput \"payments_url\" {\n  value = aws_ssm_parameter.url.value\n}\n",
+	"infra/variables.tf": "variable \"payments_url\" {\n  type = string\n}\n",
+}, {
+	"infra/main.tf": `resource "aws_sqs_queue" "orders" {
+  name                       = "orders"
+  visibility_timeout_seconds = 60
+  redrive_policy             = jsonencode({ deadLetterTargetArn = aws_sqs_queue.orders_dead.arn, maxReceiveCount = 5 })
+}
+
+resource "aws_sqs_queue" "orders_dead" {
+  name                      = "orders-dead"
+  message_retention_seconds = 1209600
+}
+
+resource "aws_ssm_parameter" "payments_url" {
+  name  = "/shop/payments/url"
+  type  = "String"
+  value = var.payments_url
+}
+
+moved {
+  from = aws_ssm_parameter.url
+  to   = aws_ssm_parameter.payments_url
+}
+
+resource "aws_security_group" "api" {
+  name = "shop-api"
+  ingress {
+    from_port   = 443
+    to_port     = 443
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+}
+
+module "alerts" {
+  source    = "../modules/alerts"
+  queue_arn = aws_sqs_queue.orders.arn
+  dead_arn  = aws_sqs_queue.orders_dead.arn
+  threshold = 25
+}
+
+import {
+  to = aws_sqs_queue.orders_dead
+  id = "https://sqs.eu-central-1.amazonaws.com/1234/orders-dead"
+}
+`,
+	"infra/iam.tf": `resource "aws_iam_role" "api" {
+  name = "shop-api"
+}
+
+resource "aws_iam_role_policy" "api" {
+  role   = aws_iam_role.api.id
+  policy = jsonencode({ Statement = [{ Effect = "Allow", Action = "sqs:SendMessage", Resource = "*" }] })
+}
+`,
+	"infra/outputs.tf":   "output \"legacy_url\" {\n  value = aws_sqs_queue.legacy.url\n}\n\noutput \"payments_url\" {\n  value = aws_ssm_parameter.url.value\n}\n",
+	"infra/variables.tf": "variable \"payments_url\" {\n  type = string\n}\n",
+}}
+
+// largeInfra is what Static reads of largeTF, and the two stacks its search finds calling the module.
+func largeInfra() *Infra {
+	texts := map[string]string{}
+	var files [2][]string
+	for i, ref := range []string{"refs/base:", "HEAD:"} {
+		for p, s := range largeTF[i] {
+			texts[ref+p] = s
+			files[i] = append(files[i], p)
+		}
+		slices.Sort(files[i])
+	}
+	in := &Infra{Calls: map[string][]string{"infra": {"live/prod/main.tf:2", "live/staging/main.tf:2"}}}
+	in.read([]string{"infra"}, files[0], files[1], texts, nil)
+	return in
+}
+
+// swapFile is a diff that replaces all of p's lines: the head's line numbers are now's.
+func swapFile(p, old, now string) string {
+	o, n := strings.Split(strings.TrimSuffix(old, "\n"), "\n"), strings.Split(strings.TrimSuffix(now, "\n"), "\n")
+	return "diff --git a/" + p + " b/" + p + "\n--- a/" + p + "\n+++ b/" + p + "\n@@ -1," + strconv.Itoa(len(o)) + " +1," + strconv.Itoa(len(n)) + " @@\n-" + strings.Join(o, "\n-") + "\n+" + strings.Join(n, "\n+") + "\n"
 }
 
 // largeMigration is the large page's migration: it creates orders, changes customers, drops legacy_orders.
@@ -304,6 +436,11 @@ func TestPageFixtures(t *testing.T) {
 	}{
 		{"large", largeData(), []string{
 			`<h3 id="h-db">`, `id="db-customers"`, `<span class="dchip" data-new>new table</span>`, "renamed from phone", `data-ref="db-customers" data-ref-col="id"`, `<div class="selrows dbits"><a class="selrow" href="#`, `<a class="lnk" href="#db-customers"><code translate="no">customers.id</code></a>`, "Written in orders, read in api.", `<span class="dchip" data-dash>outside this PR</span>`, `id="db-users"`, `data-ref="db-regions" data-ref-col="id" data-guess=""`, "by its name, no foreign key", "on delete set null", "Joins <code class=\"cd\" translate=\"no\">orders</code> and <code class=\"cd\" translate=\"no\">products</code>, many to many.", `data-ref="db-orders" data-ref-col="id" data-need=""`, "zero or many", "exactly one", "zero or one", `<ul class="dbrk" aria-label="Risks">`, `No index on <code class="cd" translate="no">created_by</code>`, `invoices<wbr>.order_id</code> still references it.`,
+			`id="dbp-internal-orders" data-kind="part" data-writes=""`, `data-ref="db-orders" data-ref-col="" data-ln="writes"`, `id="dbp-internal-api" data-kind="part" aria-labelledby`, `through 1 call`,
+			`id="db-customers-named" data-kind="names" tabindex="-1"`, `<span class="dchip" data-del>3 places</span>`, `data-ref="db-customers" data-ref-col="fax" data-ln="names"`, `data-ref-col="phone_number" data-ln="names"`, `count(c.fax) AS with_fax,`, `names <code translate="no">phone</code>`,
+			`Order at deploy`, `<code class="cd" translate="no">customers.tier</code>`, `<code class="cd" translate="no">legacy_orders</code>`, `<a class="lnk" href="#db-customers-named" data-dbgo>3 places at the head</a> still name what this PR drops or renames.`, `Migration 0007 adds and takes away in one file`, `is renamed in place: code from before the deploy names it`,
+			`<h3 id="h-infra">`, "1 new, 3 changed, 1 imported, 1 moved and 1 removed in 1 module.", `<nav class="infl" aria-label="Blocks by module">`, `<span class="dchip" data-del>1 removed</span>`, `href="#tf-infra-aws-sqs-queue-orders" data-dbgo>`, `id="tf-infra-aws-sqs-queue-orders" data-kind="changed" tabindex="-1"`, `id="tf-infra-aws-sqs-queue-legacy" data-kind="dropped" tabindex="-1" data-open`, `href="#tf-infra-aws-sqs-queue-legacy" data-dbgo data-open>`, `<span class="dchip changed">imported</span>`, "the apply takes it into the state instead of creating it.", `id="tf-infra-aws-sqs-queue-orders" data-kind="changed"`, `data-at="infra/main.tf" data-line="3"`, `data-ref="tf-infra-aws-sqs-queue-orders-dead" data-ln="uses"`, `data-ref="tf-infra-aws-sqs-queue-legacy" data-ln="names"`, `<span class="dchip changed">moved</span>`, "3 attributes, unchanged",
+			"sets resource to <code class=\"cd\" translate=\"no\">*</code>", "still names <code class=\"cd\" translate=\"no\">aws_ssm_parameter<wbr>.url</code>", "Gone from the files: the next apply destroys what it manages.", `<span class="path">live/<wbr>prod/<wbr>main<wbr>.tf:2</span>`,
 			`<h2 id="h-map" tabindex="-1">Map</h2>`, `<p class="cxd">Charge sends a charge to the payment service.</p>`, `return payments.Charge(id)`, `data-box="part:internal/payments"`, `data-box="system:PAYMENTS_API_URL"`,
 			`<p class="mrl dp">Tables it writes</p>`, `<p class="mrl dp">Tables it only reads</p>`, `aria-label="items_view, a subquery`,
 			"A subquery the project declares. The scan doesn&#39;t follow it to the tables it reads.",
@@ -324,7 +461,7 @@ func TestPageFixtures(t *testing.T) {
 			"Deleted with their code", "Tests deleted while the code they test stays", "Changed in files that stay", "Expectation changed",
 			"Left to CI (ci.yml), which this PR edits", "This PR edits the CI that judges it", "Where they&#39;re read", "Docs and tests that name it",
 			"What an outside service serves, in the author&#39;s words", "Run migration 0007 before the new image starts.",
-			"as on main at 0123456, read whole.", "which ran in 2 parts", "· not run here", "12 files by kind",
+			"as on main at 0123456, read whole.", "which ran in 2 parts", "· not run here", "13 files by kind",
 			"No current member changed or reviewed util in 12 months.",
 			// the uses page (uses spec): the data the script draws from, the traced path's items, the sheet
 			`<script type="application/json" id="shapes">[{"p":"internal/api/routes.go","s":[1,1],"r":[{"k":"decl"`,
