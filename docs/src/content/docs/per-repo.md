@@ -134,6 +134,7 @@ A diff over 60k characters can be reviewed in parts. Each part costs about one n
 - The files of a folder stay together.
 - A file over 60k is cut at its hunks, a hunk over 60k at its lines.
 - Each part gets its own review and verify pass. The findings are merged, most severe first.
+- When the code graph indexed the repo, each part's prompt lists the declarations it changes that other parts' files use, and the uses in its files of declarations other parts change, up to 30 each way. The reviewer is asked to report a break across parts on the line that causes it. Without an index the list is left out.
 
 | `large_pr` | |
 |---|---|
