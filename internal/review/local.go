@@ -59,7 +59,11 @@ func Tree(ctx context.Context, sb *proc.Sandbox, cwd, title string, closed []Com
 		}
 	}
 	raw := diff.Unquote(string(out))
-	parts, _ := diff.Filter(raw, cwd, nil, cfg.Ignored, cfg.Parts(large))
+	skip, note := diff.Analyze(raw).Unread(cwd, func(p string) bool { return !cfg.Ignored(p) })
+	parts, _ := diff.Filter(raw, cwd, nil, func(p string) bool { return skip[p] || cfg.Ignored(p) }, cfg.Parts(large))
+	if len(parts) > 0 {
+		parts[len(parts)-1] += note
+	}
 	return Analyze(ctx, Input{Agent: agent.Pi{}, Sandbox: sb, Title: title, Parts: parts, Deleted: diff.Deleted(raw), Trusted: TrustedContext(rules, "", ""), Checks: scripts, Closed: closed, Settings: cfg})
 }
 
