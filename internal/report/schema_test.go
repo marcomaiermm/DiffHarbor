@@ -404,10 +404,11 @@ parent dropped base=true db/migrations/0015_idx.sql:4
   id "bigint"  was="" ref= [primary key] @0
 `,
 	}, {
-		name: "a column filled before it is set NOT NULL, a default dropped after the add",
+		name: "a column filled before it is set NOT NULL, a default dropped after the add, a default set after it",
 		diff: newFile("db/migrations/0016_fill.sql", "ALTER TABLE orders ADD COLUMN region text;\nUPDATE orders SET region = 'eu';\n"+
 			"ALTER TABLE orders ALTER COLUMN region SET NOT NULL;\nALTER TABLE orders ADD COLUMN tier text NOT NULL DEFAULT 'free';\n"+
-			"ALTER TABLE orders ALTER COLUMN tier DROP DEFAULT;\n"),
+			"ALTER TABLE orders ALTER COLUMN tier DROP DEFAULT;\nALTER TABLE orders ADD COLUMN zone text NOT NULL;\n"+
+			"ALTER TABLE orders ALTER COLUMN zone SET DEFAULT 'a';\n"),
 		base: schemaBase,
 		want: `orders changed base=true db/migrations/0016_fill.sql:1
   id "bigserial"  was="" ref= [primary key] @0
@@ -417,8 +418,10 @@ parent dropped base=true db/migrations/0015_idx.sql:4
   legacy_code "text"  was="" ref= [] @0
   region "text" new was="" ref= [not null] @3
   tier "text" new was="" ref= [not null] @5
+  zone "text" new was="" ref= [not null default 'a'] @7
   risk: Setting 'region' NOT NULL fails while any row holds a null, and with no default an insert that leaves it out fails from then on.
   risk: 'tier' stays NOT NULL once its default is dropped: an insert that leaves it out fails from then on.
+  risk: 'zone' is added NOT NULL with no default: that fails while 'orders' has rows, whatever a later statement sets.
 users context base=true :0
   id "bigserial"  was="" ref= [primary key] @0
 `,

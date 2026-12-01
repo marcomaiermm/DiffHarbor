@@ -436,7 +436,8 @@ func schemaRisks(t Table, b, h *stab, head sdb) []string {
 		if b != nil {
 			was = b.find(cmp.Or(c.from, c.name))
 		}
-		fresh := !h.created && was == nil && !c.guess && c.unfilled() // new on a table the base has, and nothing fills it
+		added := !h.created && was == nil && !c.guess // new on a table the base has
+		fresh := added && c.unfilled()                // and nothing fills it
 		switch {
 		case c.gone:
 			if by := head.refsTo(t.Name, c.name); by != "" {
@@ -449,6 +450,8 @@ func schemaRisks(t Table, b, h *stab, head sdb) []string {
 			out = append(out, fmt.Sprintf("`%s` stays NOT NULL once its default is dropped: an insert that leaves it out fails from then on.", c.name))
 		case fresh: // added nullable, set NOT NULL by a later statement: the backfill between them isn't read
 			out = append(out, fmt.Sprintf("Setting `%s` NOT NULL fails while any row holds a null, and with no default an insert that leaves it out fails from then on.", c.name))
+		case added && c.bare: // a default or DROP NOT NULL in a later statement: the add has failed by then
+			out = append(out, fmt.Sprintf("`%s` is added NOT NULL with no default: that fails while `%s` has rows, whatever a later statement sets.", c.name, t.Name))
 		case was != nil && !was.notNull && !was.pk && (c.notNull || c.pk): // a primary key is NOT NULL too
 			out = append(out, fmt.Sprintf("Setting `%s` NOT NULL fails while any row holds a null.", c.name))
 		}
