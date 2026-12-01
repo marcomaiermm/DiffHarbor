@@ -79,7 +79,7 @@ services:
   # Docker for testcontainers (Postgres etc.) in the checks. The PR's code controls this daemon, so it holds no
   # secrets. sysbox-runc (https://github.com/nestybox/sysbox, on the host) isolates it without --privileged.
   dind:
-    image: docker:29-dind@sha256:4bbc7223f81db790097c6dea42fb93e05b8fead4f0431fbe6ccaba6e8473201c
+    image: docker:29-dind@sha256:788c403e819858c41171119a6fa32ac79431d3ea5b50596a9712a5a7db5a1679
     runtime: sysbox-runc
     command: [--tls=false]
     environment:
