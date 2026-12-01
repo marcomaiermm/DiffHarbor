@@ -195,12 +195,28 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	parts, omitted := diff.Filter(raw, sb.Repo(), only, cfg.Ignored, cfg.Parts(s.State.Large))
 	d := strings.Join(parts, "")
 	sp.DiffChars = utf8.RuneCountInString(d)
+	// the files a review with these settings reads in full: the parts' files without those a piece was left out of
+	covered := func(ignored func(string) bool, n int) int {
+		ps, rest := diff.Filter(raw, sb.Repo(), only, ignored, n)
+		return len(slices.DeleteFunc(diff.Paths(strings.Join(ps, "")), func(f string) bool { return slices.Contains(rest, f) }))
+	}
+	used, word := "`"+pr.Base.Ref+"`'s", "PR"
+	if cfgErr != nil || strings.TrimSpace(baseJSON) == "" {
+		used = "the defaults"
+	}
+	if e.Forge == "gitlab" {
+		word = "MR"
+	}
+	// in the walkthrough: a review that posts nothing, or has nothing to review, still says it
+	cfgNote := configNote(raw, used, word, func() string { return p.File(sha, "review.json") }, func(h review.Settings) bool {
+		return len(omitted) > 0 && covered(h.Ignored, h.Parts(s.State.Large)) > covered(cfg.Ignored, cfg.Parts(s.State.Large))
+	})
 	if strings.TrimSpace(d) == "" {
 		log.Println(key, "nothing to review")
 		desc = "Nothing to review"
 		s.State = s.State.Update(review.Result{}, sha, prFiles, only == nil)
 		s.State.Patches = reviewedPatches(s.State.Patches, patches, nil)
-		s.Write("", footer(fmt.Sprintf("Reviewed up to `%s` · nothing to review", sha[:7])))
+		s.Write("", footer(fmt.Sprintf("Reviewed up to `%s` · nothing to review%s", sha[:7], cfgNote)))
 		return nil
 	}
 
@@ -348,13 +364,6 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	if cfgErr != nil {
 		kind += " · ⚠️ review.json ignored: " + text.OneLine(cfgErr.Error(), 120)
 	}
-	word := "PR"
-	if e.Forge == "gitlab" {
-		word = "MR"
-	}
-	kind += configNote(baseJSON, p.File(sha, "review.json"), pr.Base.Ref, word, cfgErr != nil, func(h review.Settings) bool {
-		return len(omitted) > 0 && h.Parts(s.State.Large) > cfg.Parts(s.State.Large)
-	})
 	n := 0
 	lines := diff.NewLines(raw)
 	posted := posts(only == nil, post, seen, lines)
@@ -405,7 +414,7 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	case n == 0:
 		banner = "No actionable comments were generated in the latest review."
 	}
-	reviewed := footer(fmt.Sprintf("Reviewed up to `%s` · %s", sha[:7], desc))
+	reviewed := footer(fmt.Sprintf("Reviewed up to `%s` · %s%s", sha[:7], desc, cfgNote))
 	// Right after posting: a restart from here on finds this head reviewed, rather than posting its findings again.
 	s.Write(banner, reviewed)
 	merge := false // the report's merge status set the commit status
@@ -472,20 +481,20 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	return nil
 }
 
-// configNote is the kind line's note on a PR that adds, changes or deletes review.json: the review reads ref's, so
-// the change applies after the merge. A head version that doesn't load says why, before it's merged. defaults: ref
-// has none or a broken one. wider: the head's settings would have reviewed files this review left out.
-// ponytail: File reads "" on any error, so a failed read of the head looks like a deleted review.json.
-func configNote(base, head, ref, word string, defaults bool, wider func(review.Settings) bool) string {
-	if base == head {
+// configNote is the walkthrough's note on a PR whose diff (raw) adds, changes or deletes review.json: the review read
+// the base branch's (used: "`main`'s" or "the defaults"), so the change applies after the merge. The head's version
+// (read only then) that doesn't load says why, before it's merged. wider: the head's settings would read more files.
+// A failed read of the head is "": the defaults, no error, the note still right.
+func configNote(raw, used, word string, head func() string, wider func(review.Settings) bool) string {
+	deleted := slices.Contains(diff.Deleted(raw), "review.json")
+	if !deleted && !slices.Contains(diff.Paths(raw), "review.json") {
 		return ""
 	}
-	used := "`" + ref + "`'s"
-	if defaults || strings.TrimSpace(base) == "" {
-		used = "the defaults"
-	}
 	note := fmt.Sprintf(" · ⚠️ review.json changes in this %s and applies after the merge; this review used %s", word, used)
-	switch h, err := review.LoadSettings(head); {
+	if deleted {
+		return note
+	}
+	switch h, err := review.LoadSettings(head()); {
 	case err != nil:
 		note += "; the new one is broken: " + text.OneLine(err.Error(), 120)
 	case wider(h):

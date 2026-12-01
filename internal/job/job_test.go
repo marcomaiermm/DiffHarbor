@@ -896,27 +896,38 @@ func TestPushed(t *testing.T) {
 	}
 }
 
-// A PR that adds, changes or deletes review.json says the change applies after the merge, and why a broken one fails.
+// A PR whose diff adds, changes or deletes review.json says the change applies after the merge, and why a broken one
+// fails. One that leaves it alone says nothing, also when the base branch got one after the PR branched.
 func TestConfigNote(t *testing.T) {
+	const (
+		other   = "--- a/main.go\n+++ b/main.go\n@@ -1 +1 @@\n-a\n+b\n"
+		changed = "--- a/review.json\n+++ b/review.json\n@@ -1 +1 @@\n-{}\n+{\"tests\":true}\n"
+		added   = "--- /dev/null\n+++ b/review.json\n@@ -0,0 +1 @@\n+{}\n"
+		deleted = "--- a/review.json\n+++ /dev/null\n@@ -1 +0,0 @@\n-{}\n"
+		changes = " · ⚠️ review.json changes in this MR and applies after the merge; this review used "
+	)
 	no := func(review.Settings) bool { return false }
 	wider := func(h review.Settings) bool { return h.Parts(false) > 4 }
-	const changes = " · ⚠️ review.json changes in this MR and applies after the merge; this review used "
 	for _, c := range []struct {
-		name, base, head string
-		defaults         bool
-		wider            func(review.Settings) bool
-		want             string
+		name, raw, used, head string
+		wider                 func(review.Settings) bool
+		want                  string
 	}{
-		{"unchanged", `{"tests":false}`, `{"tests":false}`, false, no, ""},
-		{"none on either", "", "", false, no, ""},
-		{"changed", `{"tests":false}`, `{"tests":true}`, false, no, changes + "`main`'s"},
-		{"head only", "", `{"large_pr":"all"}`, false, no, changes + "the defaults"},
-		{"broken base", `{`, `{"tests":true}`, true, no, changes + "the defaults"},
-		{"deleted", `{"tests":false}`, "", false, no, changes + "`main`'s"},
-		{"broken head", "", `{"ignore":`, false, no, changes + "the defaults; the new one is broken: unexpected end of JSON input"},
-		{"wider", "", `{"max_parts":"auto"}`, false, wider, changes + "the defaults; the new one would review more of its files"},
+		{"unchanged", other, "`main`'s", `{"tests":false}`, no, ""},
+		{"added on the base after branching", other, "`main`'s", "", no, ""},
+		{"changed", other + changed, "`main`'s", `{"tests":true}`, no, changes + "`main`'s"},
+		{"head only", added, "the defaults", `{"large_pr":"all"}`, no, changes + "the defaults"},
+		{"deleted", deleted, "`main`'s", "unread", no, changes + "`main`'s"},
+		{"broken head", added, "the defaults", `{"ignore":`, no, changes + "the defaults; the new one is broken: unexpected end of JSON input"},
+		{"wider", changed, "the defaults", `{"max_parts":"auto"}`, wider, changes + "the defaults; the new one would review more of its files"},
 	} {
-		if got := configNote(c.base, c.head, "main", "MR", c.defaults, c.wider); got != c.want {
+		head := func() string {
+			if c.head == "unread" {
+				t.Errorf("%s: read the head", c.name)
+			}
+			return c.head
+		}
+		if got := configNote(c.raw, c.used, "MR", head, c.wider); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
 	}
