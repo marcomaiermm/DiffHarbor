@@ -162,7 +162,7 @@ users context base=true :0
   region_id "bigint" new was="" ref=regions.id [not null] @2 by name
   risk: 'created_by' is integer, 'users.id' is bigserial: the key compares across types.
   risk: No index on 'created_by': Postgres doesn't create one for a foreign key.
-  risk: 'region_id' is NOT NULL with no default: adding it fails while 'orders' has rows.
+  risk: 'region_id' is NOT NULL with no default: adding it fails while 'orders' has rows, and once it is there an insert that leaves it out fails.
 carts dropped base=false db/migrations/0010_keys.sql:3
   risk: 'cart_items.cart_id' still references it.
 user_regions created base=false db/migrations/0010_keys.sql:4
@@ -338,7 +338,7 @@ orders context base=true :0
   legacy_code "text"  was="" ref= [] @0
   flag "text" new was="" ref= [not null default NULL] @2
   vendor_id "bigint" new was="" ref=vendors.id [] @3
-  risk: 'flag' is NOT NULL with no default: adding it fails while 'orders' has rows.
+  risk: 'flag' is NOT NULL with no default: adding it fails while 'orders' has rows, and once it is there an insert that leaves it out fails.
   risk: No index on 'vendor_id': Postgres doesn't create one for a foreign key.
 employees changed base=true db/migrations/0013_mix.sql:4
   id "bigserial" dropped was="" ref= [primary key] @5
@@ -371,7 +371,7 @@ plain changed base=true db/migrations/0014_keys.sql:3
   x "int"  was="" ref= [] @0
   id "integer" new was="" ref= [primary key] @3
   n "bigint" new was="" ref= [primary key] @4
-  risk: 'id' is NOT NULL with no default: adding it fails while 'plain' has rows.
+  risk: 'id' is NOT NULL with no default: adding it fails while 'plain' has rows, and once it is there an insert that leaves it out fails.
 orders2 changed base=true db/migrations/0014_keys.sql:5
   order_id "bigint" renamed was="oid" ref= [primary key] @5
 loose changed base=true db/migrations/0014_keys.sql:6

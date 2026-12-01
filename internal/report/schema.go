@@ -437,7 +437,7 @@ func schemaRisks(t Table, b, h *stab, head sdb) []string {
 			}
 			continue
 		case !h.created && was == nil && !c.guess && (c.notNull || c.pk) && (c.def == "" || strings.EqualFold(c.def, "null")) && !c.auto && !strings.Contains(c.typ, "serial"):
-			out = append(out, fmt.Sprintf("`%s` is NOT NULL with no default: adding it fails while `%s` has rows.", c.name, t.Name))
+			out = append(out, fmt.Sprintf("`%s` is NOT NULL with no default: adding it fails while `%s` has rows, and once it is there an insert that leaves it out fails.", c.name, t.Name))
 		case was != nil && !was.notNull && !was.pk && (c.notNull || c.pk): // a primary key is NOT NULL too
 			out = append(out, fmt.Sprintf("Setting `%s` NOT NULL fails while any row holds a null.", c.name))
 		}
