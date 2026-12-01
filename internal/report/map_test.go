@@ -636,7 +636,7 @@ func TestMapStores(t *testing.T) {
 			sessions,
 			{Kind: "writes", Table: "audit_log", At: "0d/d.ts:7"},
 			{Kind: "reads", Table: "newerSession", TPath: "0d/d.ts", TLine: 2, Text: "const newerSession = alias(sessions, \"later_session\")\nx", At: "0d/d.ts:5"},
-			{Kind: "reads", Table: "recentSq", TPath: "0d/d.ts", TLine: 1, Sub: true, At: "0d/d.ts:6"},
+			{Kind: "reads", Table: "recentSq", TPath: "0d/d.ts", TLine: 1, Sub: true, Text: "const recentSq = db.select().from(orders).as(\"orders\")\nx", At: "0d/d.ts:6"},
 		})},
 		// a call on a line the PR leaves starts no walk
 		"Run": {sym("e/e.go", 3, "changed", []StorePath{{Kind: "reads", Table: "audit", At: "x/x.go:3", Calls: []StoreCall{{"e/e.go:9", "other"}}}})},
@@ -691,7 +691,7 @@ func TestMapStores(t *testing.T) {
 	} else if want := []MapStoreMigration{{"db/migrations/0003_y.sql", "Migration 0003", "dropped", []int{1}}}; !reflect.DeepEqual(o.Migrations, want) {
 		t.Errorf("orders migrations %+v", o.Migrations)
 	}
-	if r := storeAt(m, "recentSq"); r == nil || !r.Subquery || len(r.Names) != 0 {
+	if r := storeAt(m, "recentSq"); r == nil || !r.Subquery || r.SQL != "" || len(r.Names) != 0 { // its alias "orders" is no table's name
 		t.Errorf("subquery %+v", r)
 	}
 	// Save writes users: b's call sends data to a, the chevron at a's end; List reads only: at c's, the caller's

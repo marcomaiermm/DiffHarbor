@@ -415,7 +415,7 @@ func hclBlocks(p, src string) []hblock {
 		case typ == "locals" && n == 0:
 			for _, a := range attrs {
 				if !strings.Contains(a.name, ".") {
-					out = append(out, hblock{typ: "local", addr: "local." + a.name, path: p, line: a.line, attrs: []hattr{{name: "value", val: a.val, code: a.code, line: a.line}}})
+					out = append(out, hblock{typ: "local", addr: "local." + a.name, path: p, line: a.line, attrs: []hattr{{name: "value", val: a.val, code: a.code, lit: a.lit, line: a.line}}})
 				}
 			}
 			return
@@ -645,24 +645,44 @@ func infraRisks(rs []Resource) {
 				continue
 			}
 			leaf := a.Name[strings.LastIndex(a.Name, ".")+1:]
-			wild := func(v string) (kinds []string) { // what v sets to "*": a policy in one attribute may hold several
+			wild := func(v string) (kinds []string) { // what v sets to "*", once per statement of a policy
 				for _, m := range wildcard.FindAllStringSubmatch(leaf+" = "+v, -1) {
 					kinds = append(kinds, strings.ToLower(m[1]))
 				}
 				return kinds
 			}
-			had := wild(a.Was)
-			for _, k := range wild(a.Value) {
-				if !slices.Contains(had, k) {
-					add(i, fmt.Sprintf("`%s` sets %s to `*`: %s.", a.Name, k, wildSays[k]))
+			for _, k := range grown(wild(a.Value), wild(a.Was)) {
+				add(i, fmt.Sprintf("`%s` sets %s to `*`: %s.", a.Name, k, wildSays[k]))
+			}
+			open := func(v string) (fams []string) { // v's open ranges, by address family
+				for _, m := range openCIDR.FindAllString(v, -1) {
+					fams = append(fams, pick(strings.HasSuffix(m, "::/0"), "::/0", "0.0.0.0/0"))
 				}
+				return fams
 			}
 			// a description may name the range its rule opens: the rule's own attribute says it
-			if m := openCIDR.FindString(a.Value); m != "" && leaf != "description" && !openCIDR.MatchString(a.Was) && !strings.Contains(strings.ToLower(a.Name), "egress") {
-				add(i, fmt.Sprintf("`%s` holds `%s`: every address on the internet.", a.Name, pick(strings.HasSuffix(m, "::/0"), "::/0", "0.0.0.0/0")))
+			if leaf != "description" && !strings.Contains(strings.ToLower(a.Name), "egress") {
+				for _, f := range grown(open(a.Value), open(a.Was)) {
+					add(i, fmt.Sprintf("`%s` holds `%s`: every address on the internet.", a.Name, f))
+				}
 			}
 		}
 	}
+}
+
+// grown is what now holds more often than was, each once: the "*" of a policy's new statement beside an old one's,
+// the open range of a second address family.
+func grown(now, was []string) (out []string) {
+	n := map[string]int{}
+	for _, k := range was {
+		n[k]--
+	}
+	for _, k := range now {
+		if n[k]++; n[k] == 1 {
+			out = append(out, k)
+		}
+	}
+	return out
 }
 
 // infraCards keeps of one module's blocks what the page draws: the ones the PR touches, the ones that name them and

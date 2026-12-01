@@ -689,11 +689,12 @@ func storeKey(p StorePath) string {
 }
 
 // tableNames is what a table's declaration made by a call says of it: the name it quotes on its line or the next,
-// and the call's first argument when that is a name, the table an alias is of (alias(t, "x")); "" for none.
-func tableNames(text string) (quoted, of string) {
-	first, next, _ := strings.Cut(text, "\n")
+// and the call's first argument when that is a name, the table an alias is of (alias(t, "x")); "" for none, and for
+// a subquery: what that quotes is its alias, no table's name.
+func tableNames(p StorePath) (quoted, of string) {
+	first, next, _ := strings.Cut(p.Text, "\n")
 	m := madeBy.FindStringSubmatchIndex(first)
-	if m == nil {
+	if p.Sub || m == nil {
 		return "", ""
 	}
 	of = first[m[2]:m[3]]
@@ -772,7 +773,7 @@ func joinTables(tables map[string]StorePath) (root func(string) string, named ma
 			continue
 		}
 		named[strings.ToLower(p.Table)] = cmp.Or(named[strings.ToLower(p.Table)], k)
-		q, of := tableNames(p.Text)
+		q, of := tableNames(p)
 		if t := ofDecl(tables, byName[strings.ToLower(of)], p.TPath); of != "" && t != "" && t != k {
 			parent[k] = t
 		}
@@ -853,7 +854,7 @@ func (b *mapper) stores(names []string) {
 			st := MapStore{Name: p.Table, Subquery: p.Sub}
 			if p.TPath != "" {
 				st.Path, st.Line = p.TPath, p.TLine
-				st.SQL, _ = tableNames(p.Text)
+				st.SQL, _ = tableNames(p)
 			}
 			i, box[r] = len(b.m.Stores), len(b.m.Stores)
 			b.m.Stores = append(b.m.Stores, st)

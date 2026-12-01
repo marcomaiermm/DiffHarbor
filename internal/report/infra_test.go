@@ -245,7 +245,14 @@ func TestInfraRisks(t *testing.T) {
 		Name: "policy", State: "changed",
 		Was:   `jsonencode({ Statement = [{ Action = "s3:GetObject", Resource = "*" }] })`,
 		Value: `jsonencode({ Statement = [{ Action = "*", Resource = "*" }] })`,
-	}}}}
+	}}}, {Addr: "google_compute_firewall.f", State: "changed", Attrs: []Attr{
+		{Name: "source_ranges", State: "changed", Was: `["0.0.0.0/0"]`, Value: `["0.0.0.0/0", "::/0"]`},
+		{
+			Name: "policy", State: "changed",
+			Was:   `jsonencode({ Statement = [{ Action = "ec2:Describe*", Resource = "*" }] })`,
+			Value: `jsonencode({ Statement = [{ Action = "ec2:Describe*", Resource = "*" }, { Action = "s3:*", Resource = "*" }] })`,
+		},
+	}}}
 	infraRisks(rs)
 	want := []string{
 		"`statement.actions` sets action to `*`: every action is allowed.",
@@ -259,6 +266,11 @@ func TestInfraRisks(t *testing.T) {
 	if want := []string{"`policy` sets action to `*`: every action is allowed."}; !slices.Equal(rs[1].Risks, want) {
 		t.Errorf("policy risks\n got %q\nwant %q", rs[1].Risks, want)
 	}
+	// what was open or "*" before doesn't hide a second family's range, or a new statement's "*"
+	want = []string{"`source_ranges` holds `::/0`: every address on the internet.", "`policy` sets resource to `*`: it holds for every resource."}
+	if !slices.Equal(rs[2].Risks, want) {
+		t.Errorf("grown risks\n got %q\nwant %q", rs[2].Risks, want)
+	}
 }
 
 // A heredoc's directives name what they read, and its lines count though a card folds them. What a new moved block
@@ -268,9 +280,9 @@ func TestInfraHeredocMoved(t *testing.T) {
 	files := []string{"m/main.tf"}
 	texts := map[string]string{
 		"refs/base:m/main.tf": "variable \"on\" {}\nvariable \"off\" {}\nresource \"terraform_data\" \"a\" {}\n" + job +
-			"resource \"aws_instance\" \"web\" {\n  user_data = <<EOT\nwrite_files:\n  - path: /etc/x\nEOT\n}\n",
+			"resource \"aws_instance\" \"web\" {\n  user_data = <<EOT\nwrite_files:\n  - path: /etc/x\nEOT\n}\nlocals {\n  init = <<EOT\na:\n  b\nEOT\n}\n",
 		"HEAD:m/main.tf": "module \"child\" {\n  source = \"./child\"\n}\nmoved {\n  from = terraform_data.a\n  to   = module.child.terraform_data.a\n}\n" + job +
-			"resource \"aws_instance\" \"web\" {\n  user_data = <<EOT\nwrite_files:\n- path: /etc/x\nEOT\n}\n",
+			"resource \"aws_instance\" \"web\" {\n  user_data = <<EOT\nwrite_files:\n- path: /etc/x\nEOT\n}\nlocals {\n  init = <<EOT\na:\n b\nEOT\n}\n",
 	}
 	in := &Infra{}
 	in.read([]string{"m"}, files, files, texts, map[string]bool{})
@@ -281,6 +293,9 @@ func TestInfraHeredocMoved(t *testing.T) {
 	if web := by["aws_instance.web"]; web.State != "changed" || len(web.Attrs) != 1 || web.Attrs[0].State != "changed" || web.Attrs[0].Was != "" ||
 		!slices.Equal(web.Notes, []string{"`user_data` changes only in its heredoc's line breaks or indentation."}) {
 		t.Errorf("a heredoc laid out anew: %+v", web)
+	}
+	if l := by["local.init"]; l.State != "changed" || !slices.Equal(l.Notes, []string{"`value` changes only in its heredoc's line breaks or indentation."}) {
+		t.Errorf("a local's heredoc laid out anew: %+v", l)
 	}
 	if r := by["var.on"].Risks; len(r) != 1 || !strings.HasPrefix(r[0], "`aws_instance.job` still names it (`main.tf:9`)") {
 		t.Errorf("a directive's variable: %q", r)
