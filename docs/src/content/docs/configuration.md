@@ -147,6 +147,7 @@ team-a @team-a https://art.corp/artifactory/api/npm/team-a/ <token>
 - **Scope:** an entry without one replaces the default registry (npmjs, also in lockfiles). One with `@corp` serves that scope.
 - **Tokens:** as root (the image) they stay in the server. Installs read through its proxy (GETs only, no publish) and lockfile URLs point at it during the install. Run as another user (`diffharbor dry`), the tokens go in the installs' env.
 - Never for PRs from forks.
+- **Unreachable:** before installing, the server asks each of the owner's registries for an answer, 5 seconds each. If one doesn't answer (a VPN or network the server isn't on), nothing installs. The review comes without the type check, linters and tests that need the dependencies, and its footer names the host.
 - Yarn Berry gets the default registry only. Its scopes come from `.yarnrc.yml`.
 - Use read-only tokens.
 

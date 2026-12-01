@@ -8,11 +8,13 @@ import (
 	"encoding/base64"
 	"fmt"
 	"maps"
+	"net/http"
 	"net/url"
 	"os"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Registry is an npm registry the installs read from: Scope "" the default one, else "@corp".
@@ -41,6 +43,31 @@ func Registries(owner string) ([]Registry, error) {
 		byScope[f[1]] = Registry{Scope: f[1], URL: strings.TrimSuffix(f[2], "/") + "/", Token: f[3]}
 	}
 	return slices.SortedFunc(maps.Values(byScope), func(a, b Registry) int { return cmp.Compare(a.Scope, b.Scope) }), nil
+}
+
+// probeTimeout bounds Unreachable's wait for a registry's answer: a network that drops the packets (a VPN or a
+// peering the server isn't on) holds an install retrying each tarball until the checks' timeout.
+const probeTimeout = 5 * time.Second
+
+// Unreachable returns the hosts of the registries in regs that don't answer within probeTimeout. Any HTTP answer
+// counts, a 401 or 404 too: only the network is in question, so the probe carries no token.
+func Unreachable(ctx context.Context, regs []Registry) []string {
+	var dead []string
+	client := &http.Client{Timeout: probeTimeout}
+	for _, r := range regs {
+		req, err := http.NewRequestWithContext(ctx, http.MethodHead, r.URL, nil)
+		if err == nil {
+			var res *http.Response
+			if res, err = client.Do(req); err == nil {
+				_ = res.Body.Close()
+			}
+		}
+		if err != nil {
+			u, _ := url.Parse(r.URL) // Registries checked it
+			dead = append(dead, u.Host)
+		}
+	}
+	return dead
 }
 
 // RegistryEnv lends regs through the vault until ctx is done and returns the installs' env, and the lockfiles' URLs

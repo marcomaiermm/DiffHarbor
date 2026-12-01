@@ -30,7 +30,7 @@ printf '[{"file":"m.sql","line":0,"rule_name":"%s","message":"%s lines"}]' "$*" 
 		os.MkdirAll(filepath.Join(repo, filepath.Dir(f)), 0o755)
 		os.WriteFile(filepath.Join(repo, f), []byte("echo repo \"$@\"\n"), 0o644)
 	}
-	out, _ := Run(context.Background(), sb, []Script{{".review/a.sh", "repo.sh"}, {"b.sh", "repo.sh"}}, "", []string{".github/workflows/ci.yml", "a.sh", "web/package.json", "gone.go", "m.sql"}, func(string) bool { return true }, false, nil)
+	out, _ := Run(context.Background(), sb, []Script{{".review/a.sh", "repo.sh"}, {"b.sh", "repo.sh"}}, "", []string{".github/workflows/ci.yml", "a.sh", "web/package.json", "gone.go", "m.sql"}, func(string) bool { return true }, false, nil, nil)
 	for _, want := range []string{
 		"gitleaks dir --no-banner --redact --log-level warn -v a.sh", "shellcheck -f gcc a.sh",
 		"actionlint -no-color .github/workflows/ci.yml", "zizmor -q --offline --format github .github/workflows/ci.yml", "osv-scanner scan source --format table web",
@@ -128,7 +128,7 @@ func TestMonorepoChecks(t *testing.T) {
 	}
 	patch := filepath.Join(t.TempDir(), "pr.diff")
 	os.WriteFile(patch, []byte("diff --git a/svc/b.go b/svc/b.go\n--- a/svc/b.go\n+++ b/svc/b.go\n@@ -1 +1 @@\n-x\n+package svc\n"), 0o644)
-	out, _ := Run(context.Background(), sb, nil, patch, []string{"svc/cmd/a.go", "svc/b.go", "apps/web/src/a.ts"}, func(f string) bool { return f != "svc/b.go" }, false, nil)
+	out, _ := Run(context.Background(), sb, nil, patch, []string{"svc/cmd/a.go", "svc/b.go", "apps/web/src/a.ts"}, func(f string) bool { return f != "svc/b.go" }, false, nil, nil)
 	for _, want := range []string{
 		"pnpm @" + filepath.Base(repo) + " install", "gofmt @svc -l cmd/a.go b.go", "go @svc vet ./. ./cmd",
 		"go @svc test -json -short -count=1 -timeout=4m ./cmd", "vitest @web related --run --reporter=dot --reporter=json --outputFile=" + filepath.Join(sb.Dir, "test-results.json") + " src/a.ts",
@@ -171,7 +171,7 @@ func TestBumpChecks(t *testing.T) {
 	for line, want := range map[string]bool{"-    \"better-auth\": \"^1.6.3\",\n+    \"better-auth\": \"^1.7.0\",\n": true, "-  \"version\": \"1.0.0\",\n+  \"version\": \"1.1.0\",\n": false} {
 		patch := filepath.Join(t.TempDir(), "pr.diff")
 		os.WriteFile(patch, []byte(head+line), 0o644)
-		out, _ := Run(context.Background(), sb, nil, patch, []string{"apps/web/package.json"}, func(string) bool { return true }, false, nil)
+		out, _ := Run(context.Background(), sb, nil, patch, []string{"apps/web/package.json"}, func(string) bool { return true }, false, nil, nil)
 		got := strings.Contains(out, "pnpm install") && strings.Contains(out, "### tsc --noEmit (whole package: the change bumps its dependencies; errors may predate it) in apps/web/ (paths relative to it)\nsrc/old.ts(3,1): error TS2305")
 		if got != want || strings.Contains(out, "eslint") || strings.Contains(out, "oxlint") {
 			t.Errorf("bump %v:\n%s", want, out)
@@ -247,7 +247,7 @@ func TestInstallScripts(t *testing.T) {
 		os.WriteFile(filepath.Join(repo, c.lock), nil, 0o644)
 		os.WriteFile(filepath.Join(repo, ".ver"), []byte(c.version), 0o644)
 		for scripts, want := range map[bool]string{false: c.off, true: c.on} {
-			out, _ := Run(context.Background(), sb, nil, "", []string{"a.ts"}, func(string) bool { return false }, scripts, nil)
+			out, _ := Run(context.Background(), sb, nil, "", []string{"a.ts"}, func(string) bool { return false }, scripts, nil, nil)
 			if !strings.Contains(out, "\n"+want+"\n") {
 				t.Errorf("%s (%q) with scripts=%v, want %q in:\n%s", c.lock, c.version, scripts, want, out)
 			}
@@ -314,7 +314,7 @@ for a; do case "$a" in --outputFile=*) out="${a#--outputFile=}";; esac; done
 echo '{"testResults":[{"name":"a.test.ts","assertionResults":[{"ancestorTitles":["a"],"title":"works","status":"passed"}]}]}' > "$out"
 echo "dot output"
 `), 0o755)
-	out, ran := Run(context.Background(), sb, nil, "", []string{"a.ts"}, func(string) bool { return true }, false, nil)
+	out, ran := Run(context.Background(), sb, nil, "", []string{"a.ts"}, func(string) bool { return true }, false, nil, nil)
 	if ran.Ran["a > works"] != "pass" || !strings.Contains(out, "dot output") {
 		t.Errorf("ran %v, out:\n%s", ran.Ran, out)
 	}

@@ -343,7 +343,8 @@ func Analyze(ctx context.Context, in Input) (Result, string, error) {
 		ci = in.Settings.CITests
 	}
 	var hints strings.Builder
-	found, tests := checks.Run(ctx, in.Sandbox, in.Checks, patch, files, in.Settings.RunsTests, in.Settings.InstallScripts, in.Registries)
+	dead := checks.Unreachable(ctx, in.Registries)
+	found, tests := checks.Run(ctx, in.Sandbox, in.Checks, patch, files, in.Settings.RunsTests, in.Settings.InstallScripts, in.Registries, dead)
 	fmt.Fprintf(&hints, "## Check results (lint, types, tests, secrets, vulnerabilities; may include issues the change didn't cause)\n\n```\n%s\n```\n\n", found)
 	gctx, cancel := context.WithTimeout(ctx, time.Minute)
 	gitLog, err := proc.Run(in.Sandbox.Command(gctx, repo, nil, "git", "log", "-n", historyDepth, "--format=%x00", "--name-only", "--no-renames"))
@@ -357,7 +358,9 @@ func Analyze(ctx context.Context, in Input) (Result, string, error) {
 	if st := stack(ctx, in.Sandbox, repo, files); st != "" {
 		fmt.Fprintf(&hints, "## Stack (detected)\n\n%s\n\n", st)
 	}
-	hints.WriteString(depHints(ctx, in.Sandbox, repo, whole, in.Registries))
+	if len(dead) == 0 { // npm diff would wait on the dead registry
+		hints.WriteString(depHints(ctx, in.Sandbox, repo, whole, in.Registries))
+	}
 	// a fresh index per review, ~1 s for 100 files; codegraph reads the root's go.mod only, so a Go module below
 	// it the PR changes gets one of its own, for the report's exact uses (the root's stays the model's)
 	gctx, cancel = context.WithTimeout(ctx, 2*time.Minute)
@@ -424,6 +427,9 @@ func Analyze(ctx context.Context, in Input) (Result, string, error) {
 		wg.Wait()
 	}
 	r, tag, err := merge(ps, m, vm, ci)
+	if len(dead) > 0 {
+		tag += " · no installs: " + strings.Join(dead, ", ") + " unreachable"
+	}
 	if err == nil && in.Guide {
 		addBrief(ctx, in, ps, &r, cmp.Or(agent.VerifyFor(rm), vm))
 	}

@@ -140,10 +140,11 @@ type Tests struct {
 // the diff under review as a file. JS and Go checks run per package (nearest package.json or go.mod), so a
 // monorepo's apps get theirs; tests(file) says whether the tests of file's package run. Installs skip lifecycle
 // scripts unless installScripts: a dependency's postinstall would run as the repo's user next to the PR's code. They
-// read from regs, through the vault until Run returns.
+// read from regs, through the vault until Run returns. With a registry in dead (Unreachable) nothing installs: the
+// checks that need the dependencies (tsc, the linters, the tests) find no binaries and skip.
 //
 //nolint:gocognit,gocyclo // the checks step by step, each step a few lines
-func Run(ctx context.Context, sb *proc.Sandbox, scripts []Script, patch string, files []string, tests func(string) bool, installScripts bool, regs []Registry) (string, Tests) {
+func Run(ctx context.Context, sb *proc.Sandbox, scripts []Script, patch string, files []string, tests func(string) bool, installScripts bool, regs []Registry, dead []string) (string, Tests) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	repo := sb.Repo()
@@ -160,6 +161,12 @@ func Run(ctx context.Context, sb *proc.Sandbox, scripts []Script, patch string, 
 		fmt.Fprintf(&out, "\n### npm registries\n%s\n", err)
 	}
 	env = append(env, regEnv...)
+	if len(dead) > 0 {
+		// ponytail: any dead registry stops every install, also a scoped one the lockfile never names; check the
+		// lockfile for its scope if owners keep registries their repos don't use
+		fmt.Fprintf(&out, "\n### npm registries\n%s did not answer within %s: no installs, so no type check, linters or tests that need the dependencies.\n",
+			strings.Join(dead, ", "), probeTimeout)
+	}
 	// in runs a tool in dir (repo-relative) and returns stdout and stderr. tee, when set, gets each line whole,
 	// the ones the cap drops from the middle too.
 	var tee func(string)
@@ -237,7 +244,7 @@ func Run(ctx context.Context, sb *proc.Sandbox, scripts []Script, patch string, 
 		bump := len(js) < len(root.files)
 		run, rel, where := in(dir), relTo(dir, js), titled(dir)
 		// Workspaces install once at their lockfile, separate apps each at their own.
-		if lock := Up(repo, dir, "pnpm-lock.yaml", "yarn.lock", "package-lock.json"); lock != "" && !installed[lock] {
+		if lock := Up(repo, dir, "pnpm-lock.yaml", "yarn.lock", "package-lock.json"); lock != "" && !installed[lock] && len(dead) == 0 {
 			installed[lock] = true
 			cmd := map[string][]string{
 				"pnpm-lock.yaml":    {"pnpm", "install", "--frozen-lockfile", "--prefer-offline", "--reporter=silent"},

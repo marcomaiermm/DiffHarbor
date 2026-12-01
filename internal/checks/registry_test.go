@@ -3,6 +3,9 @@ package checks
 import (
 	"context"
 	"diffharbor/internal/proc"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -69,5 +72,17 @@ func TestRegistryLockfile(t *testing.T) {
 	os.Symlink("/dev/zero", link)
 	if err := pointAt(context.Background(), &proc.Sandbox{}, link, urls)(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestUnreachable(t *testing.T) {
+	alive := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) }))
+	defer alive.Close()
+	l, _ := net.Listen("tcp", "127.0.0.1:0")
+	gone := l.Addr().String()
+	l.Close() // refused: a dropped packet only takes probeTimeout longer
+	got := Unreachable(context.Background(), []Registry{{"", alive.URL + "/npm/", "tok"}, {"@corp", "http://" + gone + "/npm/", "tok"}})
+	if !slices.Equal(got, []string{gone}) {
+		t.Fatalf("got %q, want [%s]", got, gone)
 	}
 }
