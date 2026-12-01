@@ -160,11 +160,13 @@ type MapTable struct {
 }
 
 // MapStore is a table the changed code writes or reads, one box however many names the code gives it. Path and
-// Line are its declaration, "" when the code only names it (SQL, Table("…")); Names its other names, each with
+// Line are its declaration, "" when the code only names it (SQL, Table("…")); SQL the name that declaration quotes
+// (orders in ordersModel = pgTable("orders", …)), the one a migration calls it; Names its other names, each with
 // its place. Subquery: the declaration is a subquery, whose own tables the scan doesn't follow. Migrations are the
 // PR's migrations that create, change or drop it.
 type MapStore struct {
 	Name, Path string
+	SQL        string
 	Line       int
 	Names      []MapStoreName
 	Subquery   bool
@@ -687,11 +689,12 @@ func storeKey(p StorePath) string {
 }
 
 // tableNames is what a table's declaration made by a call says of it: the name it quotes on its line or the next,
-// and the call's first argument when that is a name, the table an alias is of (alias(t, "x")); "" for none.
-func tableNames(text string) (quoted, of string) {
-	first, next, _ := strings.Cut(text, "\n")
+// and the call's first argument when that is a name, the table an alias is of (alias(t, "x")); "" for none, and for
+// a subquery: what that quotes is its alias, no table's name.
+func tableNames(p StorePath) (quoted, of string) {
+	first, next, _ := strings.Cut(p.Text, "\n")
 	m := madeBy.FindStringSubmatchIndex(first)
-	if m == nil {
+	if p.Sub || m == nil {
 		return "", ""
 	}
 	of = first[m[2]:m[3]]
@@ -770,7 +773,7 @@ func joinTables(tables map[string]StorePath) (root func(string) string, named ma
 			continue
 		}
 		named[strings.ToLower(p.Table)] = cmp.Or(named[strings.ToLower(p.Table)], k)
-		q, of := tableNames(p.Text)
+		q, of := tableNames(p)
 		if t := ofDecl(tables, byName[strings.ToLower(of)], p.TPath); of != "" && t != "" && t != k {
 			parent[k] = t
 		}
@@ -851,6 +854,7 @@ func (b *mapper) stores(names []string) {
 			st := MapStore{Name: p.Table, Subquery: p.Sub}
 			if p.TPath != "" {
 				st.Path, st.Line = p.TPath, p.TLine
+				st.SQL, _ = tableNames(p)
 			}
 			i, box[r] = len(b.m.Stores), len(b.m.Stores)
 			b.m.Stores = append(b.m.Stores, st)
@@ -1689,6 +1693,14 @@ func (b *mapper) tables(sb *proc.Sandbox) {
 		ts[i].Cut = ts[i].Cut || failed
 	}
 	b.m.Tables = ts
+}
+
+// Drops is Map.Tables for a change with no map to draw (BuildMap is nil, a PR of only a migration among them): the
+// tables its migrations drop and what the head still has. Their Parts stay empty: nothing draws them.
+func Drops(sb *proc.Sandbox, d Data) []MapTable {
+	b := &mapper{d: d, m: &Map{}}
+	b.tables(sb)
+	return b.m.Tables
 }
 
 // findImporters is the files of ref ("" the head) that import the declaration d, and whether a search was cut at limit

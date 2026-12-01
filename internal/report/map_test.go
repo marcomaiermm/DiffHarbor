@@ -350,6 +350,15 @@ func TestMapTables(t *testing.T) {
 	if !mapPart(m, "src/db").DB || mapPart(m, "src/feature").DB != true || mapPart(m, "src/lib").DB != true {
 		t.Errorf("marks %+v", m.Parts)
 	}
+	// a PR of only the migration has no map to draw: what the head still has is searched all the same
+	only := Data{Diff: newFile("drizzle/0059_drop_items.sql", "DROP TABLE \"items\";\nDROP TABLE \"expansions\";\n")}
+	if BuildMap(sb, only, nil) != nil {
+		t.Fatal("a map of one migration")
+	}
+	ds := Drops(sb, only)
+	if i := slices.IndexFunc(ds, func(t MapTable) bool { return t.Name == "items" }); i < 0 || !slices.Equal(ds[i].Named, tb.Named) || !slices.Equal(ds[i].Imports, tb.Imports) || ds[i].Cut {
+		t.Errorf("without a map: %+v", ds)
+	}
 }
 
 func TestMapTrace(t *testing.T) {
@@ -627,7 +636,7 @@ func TestMapStores(t *testing.T) {
 			sessions,
 			{Kind: "writes", Table: "audit_log", At: "0d/d.ts:7"},
 			{Kind: "reads", Table: "newerSession", TPath: "0d/d.ts", TLine: 2, Text: "const newerSession = alias(sessions, \"later_session\")\nx", At: "0d/d.ts:5"},
-			{Kind: "reads", Table: "recentSq", TPath: "0d/d.ts", TLine: 1, Sub: true, At: "0d/d.ts:6"},
+			{Kind: "reads", Table: "recentSq", TPath: "0d/d.ts", TLine: 1, Sub: true, Text: "const recentSq = db.select().from(orders).as(\"orders\")\nx", At: "0d/d.ts:6"},
 		})},
 		// a call on a line the PR leaves starts no walk
 		"Run": {sym("e/e.go", 3, "changed", []StorePath{{Kind: "reads", Table: "audit", At: "x/x.go:3", Calls: []StoreCall{{"e/e.go:9", "other"}}}})},
@@ -665,7 +674,7 @@ func TestMapStores(t *testing.T) {
 		t.Errorf("users migrations %+v", users.Migrations) // the Down part's drop doesn't count
 	}
 	s := storeAt(m, "sessions")
-	if s == nil || s.Path != "a/schema.ts" || s.Line != 3 || len(s.Parts) != 2 || s.Subquery {
+	if s == nil || s.Path != "a/schema.ts" || s.Line != 3 || s.SQL != "app_sessions" || len(s.Parts) != 2 || s.Subquery {
 		t.Fatalf("sessions %+v", s)
 	}
 	if want := []MapStoreName{{"app_sessions", "c/c.go:8"}, {"newerSession", "0d/d.ts:2"}}; !reflect.DeepEqual(s.Names, want) {
@@ -682,7 +691,7 @@ func TestMapStores(t *testing.T) {
 	} else if want := []MapStoreMigration{{"db/migrations/0003_y.sql", "Migration 0003", "dropped", []int{1}}}; !reflect.DeepEqual(o.Migrations, want) {
 		t.Errorf("orders migrations %+v", o.Migrations)
 	}
-	if r := storeAt(m, "recentSq"); r == nil || !r.Subquery || len(r.Names) != 0 {
+	if r := storeAt(m, "recentSq"); r == nil || !r.Subquery || r.SQL != "" || len(r.Names) != 0 { // its alias "orders" is no table's name
 		t.Errorf("subquery %+v", r)
 	}
 	// Save writes users: b's call sends data to a, the chevron at a's end; List reads only: at c's, the caller's

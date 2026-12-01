@@ -43,10 +43,11 @@ type page struct {
 	Before     []*card // Before you merge, in order
 	Gap        *card   // the code the review didn't read
 	Parts      []*pblock
-	DB         *dbView // Changes, Database: the tables the migrations change
-	Others     *pblock // major findings in no part and no deploy box
-	Minors     []*card // minor findings in files outside every part
-	Open       int     // open items (5.3): Before, Read the change's, Test changes', the gap
+	DB         *dbView  // Changes, Database: the tables the migrations change
+	Infra      *infView // Changes, Infrastructure: the Terraform blocks the PR changes
+	Others     *pblock  // major findings in no part and no deploy box
+	Minors     []*card  // minor findings in files outside every part
+	Open       int      // open items (5.3): Before, Read the change's, Test changes', the gap
 	Tests      tests
 	Tickets    tsec
 	Covered    []crow
@@ -884,6 +885,7 @@ func (v *view) cards() {
 	}
 	v.lead = append(v.lead, v.testCards()...)
 	p.DB = v.database()
+	p.Infra = v.infrastructure()
 }
 
 // fileHref is a path's link into the page's diff, "" when the page doesn't show it.

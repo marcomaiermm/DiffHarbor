@@ -505,6 +505,8 @@ button.mrow{width:100%;border:0;background:transparent;text-align:left;cursor:po
 .dbln .guess{stroke-dasharray:2 4;stroke-linecap:round}
 .dbln circle{fill:var(--ground);stroke:var(--ink3);stroke-width:1.25}
 .dbln .on{stroke:var(--acc);stroke-width:1.75}
+.dbln .nm{stroke:var(--diff-del);stroke-dasharray:5 3}
+.dbln .nm.on{stroke:var(--diff-del);stroke-width:2}
 .dbt{position:relative;z-index:1;display:flex;flex-direction:column;width:max-content;min-width:280px;max-width:100%;border:1px solid var(--line3);border-radius:8px;background:var(--surface);overflow:hidden;scroll-margin-top:80px}
 .dbh{display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 14px;border-bottom:1px solid var(--line2);background:color-mix(in oklab,var(--ink) 3%,transparent)}
 .dbh>svg{flex:none;width:14px;height:14px;color:var(--ink3)}
@@ -550,17 +552,63 @@ button.mrow{width:100%;border:0;background:transparent;text-align:left;cursor:po
 .dbt[data-kind="dropped"] .dbg{opacity:.6}
 .dbg>tbody>.pvr>td{padding:4px 0;text-align:left}
 .dbg .dlink{font-size:12px}
+.dbt.dbu{min-width:220px}
+.dbu .dbh h4{font:600 13px/1.4 var(--sans);color:var(--inkhi)}
+.dbu[data-kind="names"]{border-color:color-mix(in oklab,var(--diff-del) 45%,transparent)}
+.dbu[data-kind="names"] .dbh>svg{color:var(--diff-del)}
+.pg .dbt[tabindex="-1"]:focus{outline:2px solid var(--ring);outline-offset:2px}
+/* the block a canvas under a list opens on: its card and its entry in the list carry one mark, filled, and the card's
+   ring as wide on screen at any zoom (--k, the canvas's scale), so it still shows zoomed out */
+.pg .dbt[data-open],.inflm .loc[data-open]{border-color:var(--ring);box-shadow:0 0 0 3px color-mix(in oklab,var(--ring) 25%,transparent)}
+.pg .dbt[data-open]{box-shadow:0 0 0 calc(1px/var(--k,1)) var(--ring),0 0 0 calc(5px/var(--k,1)) color-mix(in oklab,var(--ring) 32%,transparent)}
+.pg .dbt[data-open] .dbh:not(.pk),.inflm .loc[data-open]{background:color-mix(in oklab,var(--ring) 16%,transparent)}
+.pg .dbu[tabindex="-1"]:focus{outline:2px solid var(--diff-del);outline-offset:2px}
+.dbu .dbg>tbody>tr>th{padding-left:14px}
+.dbu .dbg .path{font-size:12px}
+.dbg .dbl{display:block;max-width:46ch;overflow:hidden;text-overflow:ellipsis;font-size:11.5px;color:var(--ink3)}
+.dbw.dbcut{padding:8px 14px 10px}
+/* Changes, Infrastructure: a block's card is a table's; a value and the one it replaces share a line when they fit */
+.dbh:last-child{border-bottom:0}
+.dbt>.dbw:last-child{padding-bottom:12px}
+.dbg .infd{display:inline-flex;flex-wrap:wrap;justify-content:flex-end;gap:0 6px;max-width:46ch;vertical-align:bottom}
+.dbg .infv{min-width:0;max-width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.dbg .infv del{color:var(--ink3)}
+/* the blocks above a canvas too large for one view: a module a group, a row what the PR does to them */
+.infl{display:grid;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:8px;background:var(--surface);min-width:0}
+.inflm{display:grid;gap:8px;min-width:0}
+.inflm+.inflm{padding-top:12px;border-top:1px solid var(--line2)}
+.inflm dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 12px}
+.inflm dl>div{display:contents}
+.inflm dd{display:flex;flex-wrap:wrap;gap:4px;min-width:0}
+.inflm .loc{max-width:100%;overflow:hidden}
+.inflm .loc svg{flex:none;color:var(--ink3)}
+.inflm .loc[data-rest]:not(:hover){color:var(--ink3)}
+.infc{display:grid;gap:6px;font-size:12px}
+.infc li{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
+.dbo{display:flex;flex-direction:column;gap:8px;padding:14px 16px;border:1px solid var(--line);border-radius:8px;background:var(--surface);min-width:0}
+.dbon{font-size:12.5px;line-height:1.5;color:var(--ink3)}
+.dbos{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;counter-reset:dbo;margin-top:4px}
+.dbos>li{counter-increment:dbo;display:flex;flex-direction:column;gap:6px;min-width:0;padding:10px 12px;border:1px solid var(--line2);border-radius:6px;background:var(--ground)}
+.dbos>li[data-last]{border-color:color-mix(in oklab,var(--diff-del) 40%,transparent)}
+.dbot{font:600 13px/1.5 var(--sans);color:var(--inkhi)}
+.dbot::before{content:counter(dbo);display:inline-grid;place-items:center;width:18px;height:18px;margin-right:8px;border-radius:9px;background:var(--line);font:500 11px/1 var(--mono);color:var(--ink2)}
+.dbol{display:flex;flex-wrap:wrap;gap:4px}
+.dbol .cd{font-size:12px}
+.dbod{font-size:12px;line-height:1.5;color:var(--ink3)}
+.dbo .dbrk{display:grid;gap:6px;margin-top:2px;font-size:12px;line-height:1.6;color:var(--ink2)}
 .dblg{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:12px;color:var(--ink3)}
 .dblg li{display:flex;align-items:center;gap:8px}
 .dblg i{width:10px;height:10px;border-radius:2px}
 .dblg .lg-fk{width:22px;height:0;border-top:1.25px solid var(--ink3);border-radius:0}
 .dblg .lg-guess{border-top-style:dotted}
+.dblg .lg-nm{border-top:1.25px dashed var(--diff-del)}
 .dblg .lg-ctx{border:1px dashed var(--ink3)}
 .dblg .lg-mk{width:24px;height:12px;fill:none;stroke:var(--ink3);stroke-width:1.25}
 .dblg .lg-new{background:color-mix(in oklab,var(--diff-add) 45%,transparent)}
 .dblg .lg-chg{background:color-mix(in oklab,var(--ring) 50%,transparent)}
 .dblg .lg-del{background:color-mix(in oklab,var(--diff-del) 45%,transparent)}
 @media (max-width:767px){
+  .inflm dl{grid-template-columns:minmax(0,1fr)}
   .dbc{gap:12px;padding:8px}
   .dbt{width:100%;min-width:0}
   .dbh{flex-wrap:wrap;row-gap:2px}
@@ -571,6 +619,7 @@ button.mrow{width:100%;border:0;background:transparent;text-align:left;cursor:po
   .dbg>tbody>tr>td:empty{display:none}
   .dbln,.dblg li:has(.lg-fk,.lg-mk){display:none}
   .dbg{width:100%}
+  .dbg .infd{justify-content:flex-start;max-width:100%}
 }
 @media (max-width:767px){.cxc{grid-template-columns:minmax(0,1fr) auto;row-gap:2px}.cxc .cxl{grid-column:1/-1;grid-row:2}}
 .pvd{border:1px solid var(--line);border-radius:6px;overflow-x:auto;contain-intrinsic-size:none;content-visibility:visible}
