@@ -6,6 +6,7 @@ services:
     # Or build: . to build it yourself.
     image: ghcr.io/marcomaiermm/diffharbor:0.13.1 # x-release-please-version
     init: true
+    stop_grace_period: 30s # a deploy pauses the running reviews before it exits, within 20 s
     # Idle is the Go server (~10 MB); the cap is for installs and type checks of big repos during checks.
     mem_limit: 3g
     cpus: 2

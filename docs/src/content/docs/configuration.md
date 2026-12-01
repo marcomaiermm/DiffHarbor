@@ -296,6 +296,8 @@ func main() {
 | `MAX_JOBS` | How many jobs (reviews, answers) run at once. Default `1`. Jobs of one repo always run one after another, so a higher value helps when several repos have PRs at the same time. Raise `mem_limit`, `cpus` and `pids_limit` with it. Above `1`, jobs of different repos share `/tmp`, `/var/tmp`, `/dev/shm`, the loopback network, the process list and the container's limits while they run, see [Security](../security/#jobs-at-once). |
 | `DOCKER_HOST` | With the `dind` service: Docker for testcontainers in the checks, isolated with [Sysbox](https://github.com/nestybox/sysbox) (install it on the host). Drop both if your tests don't need Docker. |
 
+**Deploys and restarts.** On `SIGTERM` the server pauses its running reviews and exits within 20 seconds: their walkthroughs say so, and the next start runs them again from the beginning ([The queue](../how-it-works/#the-queue)). Give the container at least 25 seconds between `SIGTERM` and `SIGKILL`: `stop_grace_period: 30s` in Compose (Docker's default is 10 s), ECS's `stopTimeout` defaults to 30 s. Killed before then, a review's walkthrough stays on "Reviewing" until the restart picks it up, and the stop counts against its 3 starts.
+
 ## Branding the report
 
 The report page is the templates in [`internal/report/templates/`](https://github.com/marcomaiermm/DiffHarbor/blob/main/internal/report/templates/). Files in `TEMPLATE_DIR` override them, like Django's template dirs:

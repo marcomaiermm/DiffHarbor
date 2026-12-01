@@ -23,12 +23,14 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/signal"
 	"path"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -102,10 +104,11 @@ func review(e *forge.Event, giveUp, reviewJob func() error) (err error) {
 			return fmt.Errorf("start count: %w", err)
 		}
 	}
-	if err = reviewJob(); errors.Is(err, proc.ErrCleanup) {
+	// A clean shutdown (a deploy) isn't counted either: the review paused, it resumes on the next start.
+	if err = reviewJob(); errors.Is(err, proc.ErrCleanup) || errors.Is(err, job.ErrShutdown) {
 		keep = true
 		latest.Lock()
-		if latest.m[key] == queued { // it never ran
+		if latest.m[key] == queued { // it never ran, or paused
 			_ = saveStarts(pendingFile(key), e, n-1) // a start too many at worst
 		}
 		latest.Unlock()
@@ -150,13 +153,36 @@ type pool struct {
 	// push stops its review: no tokens on a dead head. The context reaches every git, check and Pi call of the job.
 	running map[string]*task
 	run     func(context.Context, *forge.Event) error // runJob, a fake in tests
+	// Every job's context: close cancels it with job.ErrShutdown, closed starts no more, wg waits for the running.
+	base     context.Context
+	shutdown context.CancelCauseFunc
+	closed   bool
+	wg       sync.WaitGroup
 }
 
 const jobDeadline = 9 * time.Hour // review.AutoParts (32), 2 at once, ~30 min of passes each, plus checks
 
 // newPool runs up to limit jobs at once, at least one, and queues up to 100 more.
 func newPool(limit int, run func(context.Context, *forge.Event) error) *pool {
-	return &pool{s: newScheduler(max(limit, 1), 100), running: map[string]*task{}, run: run}
+	base, shutdown := context.WithCancelCause(context.Background())
+	return &pool{s: newScheduler(max(limit, 1), 100), running: map[string]*task{}, run: run, base: base, shutdown: shutdown}
+}
+
+// close stops the running jobs with job.ErrShutdown and starts no queued one: those are on disk for the next start
+// (pushed, asked, closed). It waits up to wait for the running ones to write their pause and keep their files.
+func (p *pool) close(wait time.Duration) bool {
+	p.mu.Lock()
+	p.closed = true
+	p.shutdown(job.ErrShutdown) // kills the passes' process groups too: proc.Sandbox.Command
+	p.mu.Unlock()
+	done := make(chan struct{})
+	go func() { p.wg.Wait(); close(done) }()
+	select {
+	case <-done:
+		return true
+	case <-time.After(wait):
+		return false
+	}
 }
 
 // add queues e's job; false when the queue is full. A push's review stops the PR's running one: no tokens on a dead
@@ -187,12 +213,17 @@ func (p *pool) add(e *forge.Event) bool {
 // start starts the jobs the scheduler lets run; the caller holds mu. Each is in running before mu is free: a close or
 // push stops it also before it ran. A finished job frees its repo and starts the next.
 func (p *pool) start() {
+	if p.closed { // the queued wait on disk for the next start
+		return
+	}
 	for repo, e, ok := p.s.next(); ok; repo, e, ok = p.s.next() {
 		// ponytail: one deadline for any job, a backstop for a hung call, not a budget
-		ctx, cancel := context.WithTimeout(context.Background(), jobDeadline)
+		ctx, cancel := context.WithTimeout(p.base, jobDeadline)
 		t := &task{review: e.Kind == "pull_request", cancel: cancel}
 		p.running[prKey(e)] = t
+		p.wg.Add(1)
 		go func() {
+			defer p.wg.Done()
 			p.exec(ctx, e, t)
 			p.mu.Lock()
 			defer p.mu.Unlock()
@@ -221,8 +252,10 @@ func (p *pool) exec(ctx context.Context, e *forge.Event, t *task) {
 		p.mu.Unlock()
 	}()
 	defer proc.Recovered(func(err error) { log.Println(key, err) })
+	n, came := 0, *e // the job changes e (Chat's review sets Action): a paused chat is saved as it came
 	if isChat {
-		switch n, err := countStart(chat.(string), e); { //nolint:forcetypeassert // as above
+		var err error
+		switch n, err = countStart(chat.(string), e); { //nolint:forcetypeassert // as above
 		case err != nil: // not run uncounted, as a review; kept for the next start
 			drop = false
 			log.Println(key, "not answered now: start count:", err)
@@ -232,7 +265,15 @@ func (p *pool) exec(ctx context.Context, e *forge.Event, t *task) {
 			return
 		}
 	}
-	if err := p.run(ctx, e); err != nil {
+	switch err := p.run(ctx, e); {
+	case err == nil:
+	case errors.Is(context.Cause(ctx), job.ErrShutdown):
+		log.Println(key, "paused for the restart")
+		if isChat { // answered after the restart, not a start that stopped: a deploy isn't the job's fault
+			drop = false
+			_ = saveStarts(chat.(string), &came, n-1) //nolint:forcetypeassert // as above
+		}
+	default:
 		log.Println(key, err)
 	}
 }
@@ -293,7 +334,7 @@ type Config struct {
 	MaxJobs int
 }
 
-// Serve listens on :3000 until the process dies.
+// Serve listens on :3000 until SIGTERM or SIGINT, then shuts down (listen).
 func Serve(cfg Config) {
 	gh, on, err := github.Setup(cfg.GitHub)
 	if err != nil {
@@ -416,8 +457,31 @@ func Serve(cfg Config) {
 		}
 	}()
 	// A client that sends its body slowly or idles holds a connection only so long. No WriteTimeout: a report is big.
-	srv := &http.Server{Addr: ":3000", ReadHeaderTimeout: 10 * time.Second, ReadTimeout: time.Minute, IdleTimeout: 2 * time.Minute}
-	log.Fatal(srv.ListenAndServe())
+	listen(&http.Server{Addr: ":3000", ReadHeaderTimeout: 10 * time.Second, ReadTimeout: time.Minute, IdleTimeout: 2 * time.Minute}, jobs)
+}
+
+// shutdownWait is how long a shutdown waits for the running jobs and requests: under ECS's 30 s to SIGKILL.
+const shutdownWait = 20 * time.Second
+
+// listen serves srv until SIGTERM (a deploy) or SIGINT; a second one kills the process. Then it takes no more
+// webhooks, pauses the running jobs (their walkthroughs say so) and leaves them and the queued ones on disk: the next
+// start resumes them, from the beginning.
+func listen(srv *http.Server, jobs *pool) {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	go func() {
+		if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+			log.Fatal(err)
+		}
+	}()
+	<-ctx.Done()
+	stop()
+	log.Println("shutting down: pausing the running jobs")
+	ctx, cancel := context.WithTimeout(context.Background(), shutdownWait)
+	defer cancel()
+	go func() { _ = srv.Shutdown(ctx) }() // beside the jobs: a slow report download doesn't hold them up
+	if !jobs.close(shutdownWait) {
+		log.Println("shutdown: jobs still running after", shutdownWait)
+	}
 }
 
 // closed marks e's PR closed before its delete is queued: its queued reviews skip, its deletingFile is saved.
