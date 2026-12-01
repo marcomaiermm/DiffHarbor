@@ -83,7 +83,8 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	}
 	pr, sha := e.PullRequest, e.PullRequest.Head.SHA
 	manual := e.Action == "manual" || e.Action == "large"
-	cfg, cfgErr := review.LoadSettings(p.File(pr.Base.SHA, "review.json"))
+	baseJSON := p.File(pr.Base.SHA, "review.json")
+	cfg, cfgErr := review.LoadSettings(baseJSON)
 	profile = cmp.Or(profile, bodyProfile(pr.Body))
 	cfg.Override = profile
 	p.Configure(cfg)
@@ -194,12 +195,28 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	parts, omitted := diff.Filter(raw, sb.Repo(), only, cfg.Ignored, cfg.Parts(s.State.Large))
 	d := strings.Join(parts, "")
 	sp.DiffChars = utf8.RuneCountInString(d)
+	// the files a review with these settings reads in full: the parts' files without those a piece was left out of
+	covered := func(ignored func(string) bool, n int) int {
+		ps, rest := diff.Filter(raw, sb.Repo(), only, ignored, n)
+		return len(slices.DeleteFunc(diff.Paths(strings.Join(ps, "")), func(f string) bool { return slices.Contains(rest, f) }))
+	}
+	used, word := "`"+pr.Base.Ref+"`'s", "PR"
+	if cfgErr != nil || strings.TrimSpace(baseJSON) == "" {
+		used = "the defaults"
+	}
+	if e.Forge == "gitlab" {
+		word = "MR"
+	}
+	// in the walkthrough: a review that posts nothing, or has nothing to review, still says it
+	cfgNote := configNote(raw, used, word, func() string { return p.File(sha, "review.json") }, func(h review.Settings) bool {
+		return len(omitted) > 0 && covered(h.Ignored, h.Parts(s.State.Large)) > covered(cfg.Ignored, cfg.Parts(s.State.Large))
+	})
 	if strings.TrimSpace(d) == "" {
 		log.Println(key, "nothing to review")
 		desc = "Nothing to review"
 		s.State = s.State.Update(review.Result{}, sha, prFiles, only == nil)
 		s.State.Patches = reviewedPatches(s.State.Patches, patches, nil)
-		s.Write("", footer(fmt.Sprintf("Reviewed up to `%s` · nothing to review", sha[:7])))
+		s.Write("", footer(fmt.Sprintf("Reviewed up to `%s` · nothing to review%s", sha[:7], cfgNote)))
 		return nil
 	}
 
@@ -397,7 +414,7 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	case n == 0:
 		banner = "No actionable comments were generated in the latest review."
 	}
-	reviewed := footer(fmt.Sprintf("Reviewed up to `%s` · %s", sha[:7], desc))
+	reviewed := footer(fmt.Sprintf("Reviewed up to `%s` · %s%s", sha[:7], desc, cfgNote))
 	// Right after posting: a restart from here on finds this head reviewed, rather than posting its findings again.
 	s.Write(banner, reviewed)
 	merge := false // the report's merge status set the commit status
@@ -462,6 +479,33 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 		sp.Result = "partial"
 	}
 	return nil
+}
+
+// configNote is the walkthrough's note on a PR whose diff (raw) adds, changes or deletes review.json: the review read
+// the base branch's (used: "`main`'s" or "the defaults"), so the change applies after the merge. The head's version
+// (read only then) that doesn't load says why, before it's merged. wider: the head's settings would read more files.
+func configNote(raw, used, word string, head func() string, wider func(review.Settings) bool) string {
+	deleted := slices.Contains(diff.Deleted(raw), "review.json")
+	if !deleted && !slices.Contains(diff.Paths(raw), "review.json") {
+		return ""
+	}
+	note := fmt.Sprintf(" · ⚠️ review.json changes in this %s and applies after the merge; this review used %s", word, used)
+	if deleted {
+		return note
+	}
+	// a file in the diff with a +++ line has content: "" is a failed read
+	// ponytail: a review.json the PR empties reads as unreadable too; rare, the File API would need an error to tell
+	h := head()
+	if h == "" {
+		return note + "; the new one couldn't be read to check it"
+	}
+	switch h, err := review.LoadSettings(h); {
+	case err != nil:
+		note += "; the new one is broken: " + text.OneLine(err.Error(), 120)
+	case wider(h):
+		note += "; the new one would review more of its files"
+	}
+	return note
 }
 
 // greenPR is a PR whose failed statuses post as success, their description unchanged: review.json's allow_failure.
