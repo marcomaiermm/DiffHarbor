@@ -37,6 +37,8 @@ type State struct {
 	// The report folder's secret in its URL. Here, as only who can read the PR sees this comment; kept across pushes,
 	// restarts and a close, so a reopened PR's report comes back at its old link.
 	Secret string `json:"secret,omitempty"`
+	// Replaces links the walkthrough of a former bot user whose state this one took over, "" = none.
+	Replaces string `json:"replaces,omitempty"`
 }
 
 const stickyMark = "<!-- diffharbor:walkthrough -->"
@@ -77,17 +79,29 @@ func LargeTicked(from, to string) bool {
 }
 
 // LoadSticky finds the walkthrough comment. Only our bot's comment counts: its state decides what gets re-reviewed.
+// Without one of its own, an alias's walkthrough (a former bot user) gives its state to a new one: not ours to edit.
 func LoadSticky(pr PR) (*Sticky, error) {
 	ns, err := pr.Notes()
 	if err != nil {
 		return nil, err
 	}
 	s := &Sticky{pr: pr}
+	var old *Note
 	for _, n := range ns {
-		if n.Ours && strings.Contains(n.Body, stickyMark) {
-			s.id, s.State = n.ID, parseState(n.Body)
-			break
+		if !n.Ours || !strings.Contains(n.Body, stickyMark) {
+			continue
 		}
+		if !n.Alias {
+			s.id, s.State = n.ID, parseState(n.Body)
+			return s, nil
+		}
+		if old == nil {
+			old = &n
+		}
+	}
+	if old != nil { // #note_: only GitLab has aliases
+		s.State = parseState(old.Body)
+		s.State.Replaces = fmt.Sprintf("Replaces [the walkthrough](#note_%d) of @%s, the bot's former user.", old.ID, old.Login)
 	}
 	return s, nil
 }
@@ -255,6 +269,9 @@ func (st State) render(banner, ask, footer string, o *diff.Outline) string {
 		if st.Risk != nil {
 			fmt.Fprintf(&b, "**Merge Risk:** %s · up to `%s`\n\n", st.Risk, st.SHA[:min(len(st.SHA), 7)])
 		}
+	}
+	if st.Replaces != "" {
+		b.WriteString("<sub>" + st.Replaces + "</sub>\n\n")
 	}
 	if footer != "" {
 		b.WriteString("<sub>" + footer + "</sub>\n")

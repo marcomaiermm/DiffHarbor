@@ -41,6 +41,7 @@ Add a webhook on the project or group: `https://<host>/webhook/gitlab`, with the
 | `GITLAB_READ_TOKEN` | Optional. A token with only `read_repository` for git's fetches. Without it they use the `api` token. Both stay in the server: git fetches through its proxy. |
 | `GITLAB_WEBHOOK_SECRET` | The webhook's secret token. |
 | `GITLAB_FINDINGS` | `review` (default): the findings and the answers to fixed threads are one review, one email, after the summary as a note of its own (in the review GitLab would make it a thread to resolve). A suggestion GitLab can't place goes into the summary as code. `discussions`: each on its own, an email each. A refused suggestion is retried as plain code on its line. Drafts a person has on the token's user when a review starts make it fall back to `discussions`. Ones drafted during it go out with it, so give the bot an account of its own. A repo's `review.json` can say otherwise (`gitlab_findings`). |
+| `GITLAB_BOT_ALIASES` | Optional. The bot's former usernames, by commas: `project_12_bot_ab12,old-review-bot`. See [Changing the token](#changing-the-token). |
 
 Differences to GitHub:
 
@@ -49,6 +50,16 @@ Differences to GitHub:
 - Large MRs in parts start with `@<bot> review all`. There is no checkbox.
 - No redelivery. GitLab retries a failed webhook only briefly.
 - Maintainers count as members, Developers as collaborators.
+
+#### Changing the token
+
+A new `GITLAB_TOKEN` can mean a new bot user: a group access token in place of a project access token has a username of its own. The new user doesn't know the old one's walkthroughs and threads. Each open MR's next review would then start over, and replies in the old findings' threads would go unanswered. Put the old usernames in `GITLAB_BOT_ALIASES`:
+
+- An MR with only the old user's walkthrough gets a new one, which takes over its state and links it. The next review stays incremental. The old walkthrough isn't edited any more: the new user may not. It keeps the text it had, maybe "⏳ Reviewing".
+- The old user's finding threads, replies and resolved threads count as the bot's: chat answers in them, and fixes resolve them.
+- The old usernames count as the bot, not as another bot or a member.
+
+Only the usernames in this variable count. A walkthrough by anyone else is never read, as its state decides what gets reviewed.
 
 ## Models
 

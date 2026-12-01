@@ -19,6 +19,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -31,7 +32,9 @@ var (
 	// Bot is the token's user: @Bot in an MR comment talks to the bot.
 	Bot string
 	// Name is its display name: people type @Name when they skip the autocomplete.
-	Name             string
+	Name string
+	// aliases are the bot's former usernames, GITLAB_BOT_ALIASES: their notes read as ours, but only Bot's are edited.
+	aliases          []string
 	token, readToken string
 	client           = &http.Client{Timeout: time.Minute}
 	errNotFound      = errors.New("not found")
@@ -42,9 +45,9 @@ var (
 // Hub takes GitLab's webhooks.
 type Hub struct{ secret string }
 
-// Config is the bot user: GITLAB_URL, GITLAB_TOKEN, GITLAB_READ_TOKEN and GITLAB_WEBHOOK_SECRET, and
-// GITLAB_FINDINGS: review (default) or discussions.
-type Config struct{ URL, Token, ReadToken, Secret, Findings string }
+// Config is the bot user: GITLAB_URL, GITLAB_TOKEN, GITLAB_READ_TOKEN and GITLAB_WEBHOOK_SECRET,
+// GITLAB_FINDINGS: review (default) or discussions, and GITLAB_BOT_ALIASES: the bot's former usernames, by commas.
+type Config struct{ URL, Token, ReadToken, Secret, Findings, Aliases string }
 
 // Setup checks cfg and learns the bot's username. ok is false when no GITLAB_TOKEN is set.
 func Setup(cfg Config) (h *Hub, ok bool, err error) {
@@ -68,7 +71,19 @@ func Setup(cfg Config) (h *Hub, ok bool, err error) {
 		return nil, true, fmt.Errorf("gitlab GET /user: %w", err)
 	}
 	Bot, Name = u.Username, u.Name
+	aliases = nil
+	for a := range strings.SplitSeq(cfg.Aliases, ",") {
+		if a = strings.TrimPrefix(strings.TrimSpace(a), "@"); a != "" && !strings.EqualFold(a, Bot) {
+			aliases = append(aliases, a)
+		}
+	}
 	return h, true, nil
+}
+
+// alias reports whether user is one of the bot's former usernames. Only the operator's env names them: a
+// walkthrough's state decides what gets reviewed, so nobody else's may count as ours.
+func alias(user string) bool {
+	return slices.ContainsFunc(aliases, func(a string) bool { return strings.EqualFold(a, user) })
 }
 
 // Bot is the token user's username.
@@ -391,7 +406,7 @@ func (h *Hub) Parse(hd http.Header, body []byte) (*forge.Event, error) {
 		if a.Position != nil {
 			c.Path = a.Position.NewPath
 		}
-		c.Ours = w.User.Username == Bot
+		c.Ours = w.User.Username == Bot || alias(w.User.Username)
 		if c.Ours || otherBot.MatchString(w.User.Username) {
 			c.User.Type = "Bot"
 			return e, nil
@@ -437,7 +452,8 @@ type note struct {
 }
 
 func (n note) forge() forge.Note {
-	return forge.Note{ID: n.ID, Login: n.Author.Username, Body: n.Body, Ours: n.Author.Username == Bot, Edited: n.Updated != n.Created}
+	a := alias(n.Author.Username)
+	return forge.Note{ID: n.ID, Login: n.Author.Username, Body: n.Body, Ours: n.Author.Username == Bot || a, Alias: a, Edited: n.Updated != n.Created}
 }
 
 func discussion(project string, iid int, id string) ([]note, error) {

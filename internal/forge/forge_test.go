@@ -283,6 +283,41 @@ func TestSticky(t *testing.T) {
 	}
 }
 
+// notesPR is a PR with only its notes.
+type notesPR struct {
+	PR
+	ns []Note
+}
+
+func (p notesPR) Notes() ([]Note, error) { return p.ns, nil }
+
+// A former bot user's walkthrough lends its state to a new one; ours comes first; nobody else's counts.
+func TestLoadStickyAlias(t *testing.T) {
+	walk := func(sha string) string { return State{SHA: sha, Secret: "S"}.render("", "", "", nil) }
+	own := Note{ID: 9, Login: "new-bot", Body: walk("own"), Ours: true}
+	old := Note{ID: 7, Login: "old-bot", Body: walk("old"), Ours: true, Alias: true}
+	human := Note{ID: 3, Login: "kev", Body: walk("forged")}
+	for _, c := range []struct {
+		name    string
+		ns      []Note
+		id      int64
+		sha     string
+		replace bool
+	}{
+		{"alias", []Note{human, old}, 0, "old", true},
+		{"own first", []Note{old, own}, 9, "own", false},
+		{"not an alias", []Note{human}, 0, "", false},
+	} {
+		s, err := LoadSticky(notesPR{ns: c.ns})
+		if err != nil || s.id != c.id || s.State.SHA != c.sha || (s.State.Replaces != "") != c.replace {
+			t.Fatalf("%s: %+v %v", c.name, s, err)
+		}
+		if c.replace && (s.State.Secret != "S" || !strings.Contains(s.State.render("", "", "", nil), "[the walkthrough](#note_7) of @old-bot")) {
+			t.Fatalf("%s: %+v", c.name, s.State)
+		}
+	}
+}
+
 func TestStickyOutline(t *testing.T) {
 	st := State{}.Update(review.Result{
 		Summary:     "s",
