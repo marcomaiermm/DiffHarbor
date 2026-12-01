@@ -895,3 +895,29 @@ func TestPushed(t *testing.T) {
 		t.Errorf("unchanged: %v", got)
 	}
 }
+
+// A PR that adds, changes or deletes review.json says the change applies after the merge, and why a broken one fails.
+func TestConfigNote(t *testing.T) {
+	no := func(review.Settings) bool { return false }
+	wider := func(h review.Settings) bool { return h.Parts(false) > 4 }
+	const changes = " · ⚠️ review.json changes in this MR and applies after the merge; this review used "
+	for _, c := range []struct {
+		name, base, head string
+		defaults         bool
+		wider            func(review.Settings) bool
+		want             string
+	}{
+		{"unchanged", `{"tests":false}`, `{"tests":false}`, false, no, ""},
+		{"none on either", "", "", false, no, ""},
+		{"changed", `{"tests":false}`, `{"tests":true}`, false, no, changes + "`main`'s"},
+		{"head only", "", `{"large_pr":"all"}`, false, no, changes + "the defaults"},
+		{"broken base", `{`, `{"tests":true}`, true, no, changes + "the defaults"},
+		{"deleted", `{"tests":false}`, "", false, no, changes + "`main`'s"},
+		{"broken head", "", `{"ignore":`, false, no, changes + "the defaults; the new one is broken: unexpected end of JSON input"},
+		{"wider", "", `{"max_parts":"auto"}`, false, wider, changes + "the defaults; the new one would review more of its files"},
+	} {
+		if got := configNote(c.base, c.head, "main", "MR", c.defaults, c.wider); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}

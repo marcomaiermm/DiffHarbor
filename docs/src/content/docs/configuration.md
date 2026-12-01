@@ -5,6 +5,8 @@ description: Server settings as environment variables.
 
 All settings are environment variables in `.env` next to `compose.yml`.
 
+A repo's own settings, its [`review.json`](../per-repo/), come from the PR's base branch, so a PR can't change its own review. A PR that adds, changes or deletes it is reviewed with the base branch's (or the defaults), and the walkthrough says the change applies after the merge, with the error if the new one doesn't load.
+
 ## Forges
 
 ### GitHub

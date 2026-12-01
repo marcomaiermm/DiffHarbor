@@ -83,7 +83,8 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	}
 	pr, sha := e.PullRequest, e.PullRequest.Head.SHA
 	manual := e.Action == "manual" || e.Action == "large"
-	cfg, cfgErr := review.LoadSettings(p.File(pr.Base.SHA, "review.json"))
+	baseJSON := p.File(pr.Base.SHA, "review.json")
+	cfg, cfgErr := review.LoadSettings(baseJSON)
 	profile = cmp.Or(profile, bodyProfile(pr.Body))
 	cfg.Override = profile
 	p.Configure(cfg)
@@ -347,6 +348,13 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	if cfgErr != nil {
 		kind += " · ⚠️ review.json ignored: " + text.OneLine(cfgErr.Error(), 120)
 	}
+	word := "PR"
+	if e.Forge == "gitlab" {
+		word = "MR"
+	}
+	kind += configNote(baseJSON, p.File(sha, "review.json"), pr.Base.Ref, word, cfgErr != nil, func(h review.Settings) bool {
+		return len(omitted) > 0 && h.Parts(s.State.Large) > cfg.Parts(s.State.Large)
+	})
 	n := 0
 	lines := diff.NewLines(raw)
 	posted := posts(only == nil, post, seen, lines)
@@ -462,6 +470,28 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 		sp.Result = "partial"
 	}
 	return nil
+}
+
+// configNote is the kind line's note on a PR that adds, changes or deletes review.json: the review reads ref's, so
+// the change applies after the merge. A head version that doesn't load says why, before it's merged. defaults: ref
+// has none or a broken one. wider: the head's settings would have reviewed files this review left out.
+// ponytail: File reads "" on any error, so a failed read of the head looks like a deleted review.json.
+func configNote(base, head, ref, word string, defaults bool, wider func(review.Settings) bool) string {
+	if base == head {
+		return ""
+	}
+	used := "`" + ref + "`'s"
+	if defaults || strings.TrimSpace(base) == "" {
+		used = "the defaults"
+	}
+	note := fmt.Sprintf(" · ⚠️ review.json changes in this %s and applies after the merge; this review used %s", word, used)
+	switch h, err := review.LoadSettings(head); {
+	case err != nil:
+		note += "; the new one is broken: " + text.OneLine(err.Error(), 120)
+	case wider(h):
+		note += "; the new one would review more of its files"
+	}
+	return note
 }
 
 // greenPR is a PR whose failed statuses post as success, their description unchanged: review.json's allow_failure.
