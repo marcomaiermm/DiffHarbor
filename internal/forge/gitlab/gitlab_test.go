@@ -612,6 +612,46 @@ func TestThreadsReplies(t *testing.T) {
 	}
 }
 
+// GITLAB_BOT_ALIASES: a former bot user's threads are still ours, but its notes aren't ours to edit.
+func TestAliases(t *testing.T) {
+	saved := []string{APIURL, Bot, Name, token, readToken, Findings}
+	t.Cleanup(func() {
+		APIURL, Bot, Name, token, readToken, Findings = saved[0], saved[1], saved[2], saved[3], saved[4], saved[5]
+		aliases = nil
+	})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v4/user":
+			fmt.Fprint(w, `{"username":"group_2_bot_new"}`)
+		default:
+			fmt.Fprint(w, `[{"id":"d1","notes":[{"id":1,"body":"finding\n\n`+forge.Mark+`","author":{"username":"project_1_bot_old"},"position":{"new_path":"a.ts","new_line":3}},`+
+				`{"id":2,"body":"won't fix","author":{"username":"kev"}}]},`+
+				`{"id":"d2","notes":[{"id":3,"body":"finding\n\n`+forge.Mark+`","author":{"username":"project_9_bot_else"},"position":{"new_path":"a.ts","new_line":4}}]}]`)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	if _, _, err := Setup(Config{URL: srv.URL, Token: "t", Secret: "s", Aliases: " @project_1_bot_old, Group_2_Bot_New ,,"}); err != nil ||
+		!slices.Equal(aliases, []string{"project_1_bot_old"}) {
+		t.Fatalf("%v %q", err, aliases)
+	}
+	n := note{Body: "x"}
+	n.Author.Username = "Project_1_Bot_Old"
+	if f := n.forge(); !f.Ours || !f.Alias {
+		t.Fatalf("alias note: %+v", f)
+	}
+	n.Author.Username = "group_2_bot_new"
+	if f := n.forge(); !f.Ours || f.Alias {
+		t.Fatalf("own note: %+v", f)
+	}
+	e := &forge.Event{Forge: "gitlab"}
+	e.Repository.ID, e.PullRequest.Number = 5, 3
+	p, _ := (&Hub{}).Open(e)
+	ts, err := p.Threads()
+	if err != nil || len(ts) != 1 || ts[0].Comment != 1 || ts[0].Replies != "\n\n**@kev**: won't fix" {
+		t.Fatalf("%+v %v", ts, err)
+	}
+}
+
 // Voted reads the award emoji of each finding but an addressed one, every page.
 func TestVoted(t *testing.T) {
 	Bot = "review-bot"

@@ -71,7 +71,7 @@ func (p *pr) Members() ([]string, error) {
 	}
 	var ls []string
 	for _, m := range ms {
-		if m.State == "active" && m.Username != Bot && !otherBot.MatchString(m.Username) {
+		if m.State == "active" && m.Username != Bot && !alias(m.Username) && !otherBot.MatchString(m.Username) {
 			ls = append(ls, m.Username)
 		}
 	}

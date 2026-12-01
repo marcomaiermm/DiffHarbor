@@ -116,7 +116,9 @@ type Note struct {
 	ID    int64
 	Login string
 	Body  string
-	Ours  bool
+	Ours  bool // the bot wrote it, as its user now or as an alias
+	// Alias: Ours, but by a former bot user (GitLab's GITLAB_BOT_ALIASES): read like ours, not ours to edit.
+	Alias bool
 	// Edited after it was posted: chat skips edits, so what it says now was never queued.
 	Edited bool
 }
