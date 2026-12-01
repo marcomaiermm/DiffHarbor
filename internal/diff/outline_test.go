@@ -149,6 +149,14 @@ func TestUnread(t *testing.T) {
 	if u, note := Analyze(three("f%d.go", "return true", "return false")).Unread("", all); len(u) != 0 || note != "" {
 		t.Errorf("a code edit can mean something else in another function: %v", u)
 	}
+	for _, d := range [][2]string{{"//go:build linux", "//go:build darwin"}, {"//nolint:errcheck", "//nolint:gosec"}, {"# type: ignore", "# type: ignore[attr]"}} {
+		if u, _ := Analyze(three("d%d.go", d[0], d[1])).Unread("", all); len(u) != 0 {
+			t.Errorf("a directive changes what each file builds or reports: %q %v", d[0], u)
+		}
+	}
+	if u, _ := Analyze(three("c%d.go", "// Deprecated: use New.", "// Deprecated: use Open.")).Unread("", all); len(u) != 2 {
+		t.Errorf("a plain comment edit: %v", u)
+	}
 	if u, _ := Analyze(three("f%d.py", `"admin"`, `"user"`)).Unread("", all); len(u) != 0 {
 		t.Errorf("a string outside a Go import block: %v", u)
 	}

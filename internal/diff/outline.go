@@ -53,6 +53,10 @@ var (
 	// rote matches a changed line, trimmed, that means the same wherever it stands: blank, an import, include or
 	// use line, a comment. Any other line can mean something else in another function: return true, a default.
 	rote = regexp.MustCompile(`^(?:$|import\b|from\s+\S+\s+import\b|#\s*include\b|use\s|using\s+(?:static\s+)?[\w.]+\s*;$|package\s|@import\b|require\(|(?:const|let|var)\s+[\w{}, ]+=\s*require\(|(?:export\s.*|\}\s*)from\s+['"]|//|/\*|\*(?:\s|/|$)|#(?:\s|$)|<!--)`)
+	// directive matches a comment a tool reads: a build constraint, embed, lint or type-checker switch, an encoding.
+	// It changes what each file builds or reports, so it is never rote.
+	// ponytail: a list of the common ones; add a tool's when one slips through.
+	directive = regexp.MustCompile(`(?i)^(?://|#|/\*)\s*(?:go:|\+build|nolint|lint:|eslint|prettier-ignore|@ts-|istanbul|c8\s|type:|noqa|pylint:|mypy:|pyright:|pragma|rubocop:|swiftlint:|clang-format|-\*-)`)
 	// goImport matches a line of a Go import block: a path, maybe named.
 	goImport = regexp.MustCompile(`^(?:[\w.]+\s+)?"[^"]*"$`)
 )
@@ -137,7 +141,7 @@ func Analyze(diff string) Outline {
 		edits[key] = append(edits[key], p)
 		genHead[p] = generated.MatchString(f)
 		if deleted.MatchString(f) || slices.ContainsFunc(append(minus, plus...), func(l string) bool {
-			return !rote.MatchString(l) && !(strings.HasSuffix(p, ".go") && goImport.MatchString(l))
+			return directive.MatchString(l) || !rote.MatchString(l) && !(strings.HasSuffix(p, ".go") && goImport.MatchString(l))
 		}) {
 			plain[key] = true
 		}
