@@ -95,13 +95,14 @@ const reactDoctorRules = `,
 "react-doctor/no-array-index-as-key":"error",
 "react-doctor/no-random-key":"error"`
 
-// oxlintrc is oxlintConfig with React Doctor's rules when the plugin is there: oxlint refuses a config whose plugin
-// it can't load, and the section would read as no findings.
-func oxlintrc() string {
-	if _, err := os.Stat(reactDoctor); err != nil {
+// oxlintrc is oxlintConfig, with React Doctor's rules when plugin is set and its file exists. oxlint refuses a config
+// whose plugin it can't load and the section would read as no findings: Run then goes again without.
+func oxlintrc(plugin bool) string {
+	if _, err := os.Stat(reactDoctor); !plugin || err != nil {
 		return fmt.Sprintf(oxlintConfig, "", "")
 	}
-	return fmt.Sprintf(oxlintConfig, `"jsPlugins":[{"name":"react-doctor","specifier":`+strconv.Quote(reactDoctor)+`}],`, reactDoctorRules)
+	path, _ := json.Marshal(reactDoctor)
+	return fmt.Sprintf(oxlintConfig, `"jsPlugins":[{"name":"react-doctor","specifier":`+string(path)+`}],`, reactDoctorRules)
 }
 
 // drizzleRules: a Drizzle delete or update without .where() hits every row. Written for TypeScript, copied for Tsx.
@@ -302,10 +303,17 @@ func Run(ctx context.Context, sb *proc.Sandbox, scripts []Script, patch string, 
 		}
 		addedHere := under(dir, added)
 		if at("tsconfig.json") && len(rel) > 0 {
-			section("oxlint --type-aware (added lines)"+where, grep(run("oxlint", append([]string{
-				"--type-aware", "--disable-nested-config",
-				"-c", config("oxlintrc.json", oxlintrc()), "-f", "unix",
-			}, rel...)...), func(l string) bool {
+			oxlint := func(plugin bool) string {
+				return run("oxlint", append([]string{
+					"--type-aware", "--disable-nested-config", "-c", config("oxlintrc.json", oxlintrc(plugin)), "-f", "unix",
+				}, rel...)...)
+			}
+			res := oxlint(true)
+			if strings.Contains(res, "Failed to load JS plugin") { // the rest of the rules still run
+				log.Println("oxlint: React Doctor didn't load, going without:", lines(res, 4))
+				res = oxlint(false)
+			}
+			section("oxlint --type-aware (added lines)"+where, grep(res, func(l string) bool {
 				m := atLine.FindStringSubmatch(l)
 				return m != nil && addedHere[m[1]+":"+m[2]] &&
 					(!strings.Contains(l, "no-floating-promises") || !fireAndForget.MatchString(lineOf(filepath.Join(dir, m[1]), m[2])))

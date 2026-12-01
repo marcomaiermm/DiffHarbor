@@ -358,7 +358,8 @@ func TestBaseCI(t *testing.T) {
 func TestOxlintrc(t *testing.T) {
 	defer func(p string) { reactDoctor = p }(reactDoctor)
 	for _, have := range []bool{false, true} {
-		reactDoctor = filepath.Join(t.TempDir(), "index.js")
+		reactDoctor = filepath.Join(t.TempDir(), "a\x01\"b", "index.js") // a byte JSON must escape
+		os.MkdirAll(filepath.Dir(reactDoctor), 0o755)
 		if have {
 			os.WriteFile(reactDoctor, nil, 0o644)
 		}
@@ -366,7 +367,7 @@ func TestOxlintrc(t *testing.T) {
 			JSPlugins []struct{ Specifier string }
 			Rules     map[string]any
 		}
-		if err := json.Unmarshal([]byte(oxlintrc()), &c); err != nil {
+		if err := json.Unmarshal([]byte(oxlintrc(true)), &c); err != nil {
 			t.Fatal(have, err)
 		}
 		if c.Rules["react/exhaustive-deps"] == nil {
@@ -376,5 +377,35 @@ func TestOxlintrc(t *testing.T) {
 		if gotPlugin != have || (c.Rules["react-doctor/no-random-key"] != nil) != have {
 			t.Errorf("have %v: plugin %+v, rules %v", have, c.JSPlugins, c.Rules)
 		}
+		if strings.Contains(oxlintrc(false), "react-doctor") {
+			t.Error("oxlintrc(false) has React Doctor")
+		}
+	}
+}
+
+// A React Doctor that doesn't load costs its rules, not the section: oxlint goes again without it.
+func TestOxlintWithoutPlugin(t *testing.T) {
+	sb, repo := sandbox(t)
+	defer func(p string) { reactDoctor = p }(reactDoctor)
+	reactDoctor = filepath.Join(t.TempDir(), "index.js")
+	os.WriteFile(reactDoctor, nil, 0o644)
+	bin := t.TempDir()
+	for _, tool := range []string{"gitleaks", "fallow"} {
+		os.WriteFile(filepath.Join(bin, tool), []byte("#!/bin/sh\n"), 0o755)
+	}
+	os.WriteFile(filepath.Join(bin, "oxlint"), []byte("#!/bin/sh\nfor a; do case $a in *.json) c=$a;; esac; done\n"+
+		"grep -q react-doctor \"$c\" && { echo 'Failed to load JS plugin: x'; exit 1; }\necho 'src/a.ts:1:1: no deps [Error/react-hooks(exhaustive-deps)]'\n"), 0o755)
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	defer func(pi bool) { proc.AsPi = pi }(proc.AsPi)
+	proc.AsPi = false
+	for f, s := range map[string]string{"package.json": "{}", "tsconfig.json": "{}", "src/a.ts": "x"} {
+		os.MkdirAll(filepath.Join(repo, filepath.Dir(f)), 0o755)
+		os.WriteFile(filepath.Join(repo, f), []byte(s), 0o644)
+	}
+	patch := filepath.Join(t.TempDir(), "pr.diff")
+	os.WriteFile(patch, []byte("diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -0,0 +1 @@\n+x\n"), 0o644)
+	out, _ := Run(context.Background(), sb, nil, patch, []string{"src/a.ts"}, func(string) bool { return false }, false, nil)
+	if !strings.Contains(out, "src/a.ts:1:1: no deps") {
+		t.Errorf("oxlint's findings lost with the plugin:\n%s", out)
 	}
 }
