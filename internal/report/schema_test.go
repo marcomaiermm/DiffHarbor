@@ -475,6 +475,11 @@ func TestDatabaseCode(t *testing.T) {
 	if o := v.database().Order; o.Mixed != "" {
 		t.Errorf("two migrations: mixed %q", o.Mixed)
 	}
+	// without a map the dropped table's places come from Drops
+	v.Drops, v.Map = v.Map.Tables, nil
+	if old := v.database().Tables[1]; len(old.After) != 1 || len(old.After[0].Rows) != 2 || old.After[0].Rows[1].Name != "b/b.go:9" {
+		t.Errorf("dropped table without a map: %+v", old.After)
+	}
 	// a search that stopped early with nothing found has no card: its table says so
 	v.Schema = []Table{{Name: "orders", Path: "db/m/2.sql", Kind: "changed", Cols: []Column{{Name: "fax", State: "dropped", NamedCut: true}}}}
 	if o := v.database().Tables[0]; !o.NamedCut || slices.ContainsFunc(o.After, func(c dbCode) bool { return c.Kind == "names" }) {

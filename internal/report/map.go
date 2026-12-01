@@ -1691,6 +1691,14 @@ func (b *mapper) tables(sb *proc.Sandbox) {
 	b.m.Tables = ts
 }
 
+// Drops is Map.Tables for a change with no map to draw (BuildMap is nil, a PR of only a migration among them): the
+// tables its migrations drop and what the head still has. Their Parts stay empty: nothing draws them.
+func Drops(sb *proc.Sandbox, d Data) []MapTable {
+	b := &mapper{d: d, m: &Map{}}
+	b.tables(sb)
+	return b.m.Tables
+}
+
 // findImporters is the files of ref ("" the head) that import the declaration d, and whether a search was cut at limit
 // files. A search reads the files that name its id and one of the modules that hold it (the file, the barrels that
 // re-export it): the first round the declaring file's, a second the barrels the first found. seed: the modules the

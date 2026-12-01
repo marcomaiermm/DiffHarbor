@@ -1675,11 +1675,13 @@ func (v *view) dbParts(db *dbView) {
 
 // dbNamed adds per table what still names its dropped and renamed columns, or the table itself when the PR drops it.
 func (v *view) dbNamed(db *dbView) {
-	gone := map[string]MapTable{}
+	drops := v.Drops // without a map
 	if v.Map != nil {
-		for _, t := range v.Map.Tables {
-			gone[t.Name] = t
-		}
+		drops = v.Map.Tables
+	}
+	gone := map[string]MapTable{}
+	for _, t := range drops {
+		gone[t.Name] = t
 	}
 	for i := range db.Tables {
 		t := &db.Tables[i]

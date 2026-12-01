@@ -422,7 +422,10 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 		d.Outside = report.Outside(d.Symbols)
 		d.Rules, d.Parts = ruleSet, len(parts)
 		report.Static(ctx, sb, &d, diff.Paths(strings.Join(parts, ""))) // before the map: its Before merging reads Env
-		d.Map = report.BuildMap(sb, d, d.Outside)
+		// no map to draw: code can still name a table the PR drops
+		if d.Map = report.BuildMap(sb, d, d.Outside); d.Map == nil {
+			d.Drops = report.Drops(sb, d)
+		}
 		d.Tickets, d.FollowUps, d.TicketErrs, d.TicketsCapped = tickets.Tickets, tickets.FollowUps, tickets.Failed, tickets.Capped
 		d.Split = report.SplitTickets(tickets.Keys, changes, d.Flow)
 		d.SplitOff = cfg.SuggestSplit.Lines == 0 && cfg.SuggestSplit.Files == 0

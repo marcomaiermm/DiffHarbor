@@ -350,6 +350,15 @@ func TestMapTables(t *testing.T) {
 	if !mapPart(m, "src/db").DB || mapPart(m, "src/feature").DB != true || mapPart(m, "src/lib").DB != true {
 		t.Errorf("marks %+v", m.Parts)
 	}
+	// a PR of only the migration has no map to draw: what the head still has is searched all the same
+	only := Data{Diff: newFile("drizzle/0059_drop_items.sql", "DROP TABLE \"items\";\nDROP TABLE \"expansions\";\n")}
+	if BuildMap(sb, only, nil) != nil {
+		t.Fatal("a map of one migration")
+	}
+	ds := Drops(sb, only)
+	if i := slices.IndexFunc(ds, func(t MapTable) bool { return t.Name == "items" }); i < 0 || !slices.Equal(ds[i].Named, tb.Named) || !slices.Equal(ds[i].Imports, tb.Imports) || ds[i].Cut {
+		t.Errorf("without a map: %+v", ds)
+	}
 }
 
 func TestMapTrace(t *testing.T) {
