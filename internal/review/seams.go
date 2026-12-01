@@ -17,26 +17,30 @@ import (
 )
 
 // seamQuery reads the review's codegraph indexes for the uses that cross parts: the declarations whose lines a part
-// changes (the innermost one of each changed line), and every use of one from a file of the diff. Node's built-in
-// SQLite, as Go's stdlib has none. An index below the root (a Go module's) holds its files' paths without its prefix.
+// changes (the innermost one of each changed line, a removed line at the line after it), and every use of one from a
+// file of the diff. Node's built-in SQLite, as Go's stdlib has none. An index below the root (a Go module's) holds its
+// files' paths without its prefix; one that is missing or unreadable is skipped.
 const seamQuery = `
 const { DatabaseSync } = require("node:sqlite");
 const { dbs, lines, files } = JSON.parse(require("fs").readFileSync(0, "utf8"));
 const out = [];
-for (const { db: file, prefix } of dbs) {
+for (const { db: file, prefix } of dbs) try {
   const db = new DatabaseSync(file, { readOnly: true });
   const own = files.filter(p => p.startsWith(prefix)).map(p => p.slice(prefix.length));
   const nodes = db.prepare("select id, name, file_path path, start_line line, end_line end from nodes where kind not in ('file', 'import')" +
     " and file_path in (select value from json_each(?))").all(JSON.stringify(own));
-  const changed = new Map();
+  const byPath = Map.groupBy(nodes, n => n.path);
+  const changed = new Map(); // id -> the declaration, with every part that changes it
   for (const [at, part] of Object.entries(lines)) {
     const i = at.lastIndexOf(":"), p = at.slice(0, i), l = +at.slice(i + 1);
     if (!p.startsWith(prefix)) continue;
     let best;
-    for (const n of nodes) {
-      if (n.path === p.slice(prefix.length) && n.line <= l && l <= n.end && (!best || n.end - n.line < best.end - best.line)) best = n;
+    for (const n of byPath.get(p.slice(prefix.length)) ?? []) {
+      if (n.line <= l && l <= n.end && (!best || n.end - n.line < best.end - best.line)) best = n;
     }
-    if (best && !changed.has(best.id)) changed.set(best.id, { ...best, path: prefix + best.path, part });
+    if (!best) continue;
+    if (!changed.has(best.id)) changed.set(best.id, { ...best, path: prefix + best.path, parts: new Set() });
+    changed.get(best.id).parts.add(part);
   }
   if (!changed.size) continue;
   const uses = db.prepare("select e.target tid, e.kind, e.line, s.name sname, s.file_path spath from edges e join nodes s on s.id = e.source" +
@@ -44,9 +48,9 @@ for (const { db: file, prefix } of dbs) {
     " and s.file_path in (select value from json_each(?2))").all(JSON.stringify([...changed.keys()]), JSON.stringify(own));
   for (const u of uses) {
     const t = changed.get(u.tid);
-    out.push({ name: t.name, path: t.path, line: t.line, part: t.part, kind: u.kind, by: u.sname, at: prefix + u.spath, use: u.line });
+    for (const part of t.parts) out.push({ name: t.name, path: t.path, line: t.line, part, kind: u.kind, by: u.sname, at: prefix + u.spath, use: u.line });
   }
-}
+} catch {}
 process.stdout.write(JSON.stringify(out));
 `
 
@@ -62,13 +66,15 @@ const maxSeams = 30
 // seams is, for each of parts, the uses of a declaration it changes from another part's file, and of one another
 // part changes from its own files: what a reviewer of one part alone misses. mods are the directories below repo
 // with an index of their own. "" for a part with none; nil without an index or past a minute.
-func seams(sb *proc.Sandbox, repo string, mods []string, parts []string) []string {
-	lines := map[string]int{} // "path:line" a part adds or changes -> that part, 1-based
+func seams(ctx context.Context, sb *proc.Sandbox, repo string, mods []string, parts []string) []string {
+	lines := map[string]int{} // "path:line" a part adds, changes or removes a line at -> that part, 1-based
 	in := map[string][]int{}  // file -> the parts that hold a piece of it
 	for k, d := range parts {
-		for at := range diff.RightLines(d, false) {
-			lines[at] = k + 1
-		}
+		diff.EachLine(d, func(at, l string) {
+			if l[0] != ' ' {
+				lines[at] = k + 1
+			}
+		})
 		for _, p := range diff.Paths(d) {
 			in[p] = append(in[p], k+1)
 		}
@@ -84,7 +90,7 @@ func seams(sb *proc.Sandbox, repo string, mods []string, parts []string) []strin
 	// the root's index holds a module's files too, as plain code: a deeper index answers for its own
 	slices.SortFunc(dbs, func(a, b db) int { return len(b.Prefix) - len(a.Prefix) })
 	b, _ := json.Marshal(map[string]any{"dbs": dbs, "lines": lines, "files": slices.Collect(maps.Keys(in))})
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	cmd := sb.Command(ctx, "/", nil, "node", "-e", seamQuery)
 	cmd.Stdin = bytes.NewReader(b)
@@ -106,10 +112,11 @@ func seamNotes(ss []seam, in map[string][]int, n int) []string {
 		}
 		decl := fmt.Sprintf("`%s` (%s:%d)", s.Name, s.Path, s.Line)
 		at := s.At + ":" + strconv.Itoa(s.Use)
-		if seen[decl+at] {
+		key := fmt.Sprint(decl, at, s.Part)
+		if seen[key] {
 			continue
 		}
-		seen[decl+at] = true
+		seen[key] = true
 		for _, k := range in[s.At] {
 			into[k-1] = append(into[k-1], fmt.Sprintf("- %s in `%s` %s %s, changed in part %d", at, s.By, s.Kind, decl, s.Part))
 		}

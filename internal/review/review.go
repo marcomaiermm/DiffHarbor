@@ -378,7 +378,7 @@ func Analyze(ctx context.Context, in Input) (Result, string, error) {
 	} else {
 		hints.WriteString("## Code graph (indexed)\n\n`codegraph callers|callees|impact <symbol>` lists cross-file users of a changed function or type, `codegraph node <symbol>` its source.\n\n")
 		if len(in.Parts) > 1 {
-			seam = seams(in.Sandbox, repo, mods, in.Parts)
+			seam = seams(ctx, in.Sandbox, repo, mods, in.Parts)
 		}
 	}
 	if len(in.Prior) > 0 {
