@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"os/exec"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -59,9 +60,9 @@ var (
 	ddlDropIndex = regexp.MustCompile(`(?is)^DROP\s+INDEX\s+(?:CONCURRENTLY\s+)?(?:IF\s+EXISTS\s+)?([^\s,;]+)`)
 	ddlDrop      = regexp.MustCompile(`(?is)^DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?(.+?)(?:\s+(CASCADE|RESTRICT))?$`)
 	// mysqlTable is a CREATE TABLE only MySQL and its kin run: an AUTO_INCREMENT column, or a table option after the body.
-	// ponytail: a MySQL schema with neither among the tables read is taken for Postgres; the dialect from the repo's
-	// config when that is missed.
 	mysqlTable = regexp.MustCompile(`(?i)\bAUTO_INCREMENT\b|\)[^()]*\b(?:ENGINE|CHARSET|CHARACTER\s+SET)\b[^()]*$`)
+	// mysqlTool is MySQL in a migration tool's own file: Drizzle's journal, Prisma's lock.
+	mysqlTool = regexp.MustCompile(`"dialect":\s*"mysql"|provider\s*=\s*"mysql"`)
 	// colStop ends a column's type: what follows is a constraint
 	colStop = map[string]bool{
 		"NOT": true, "NULL": true, "DEFAULT": true, "PRIMARY": true, "REFERENCES": true, "UNIQUE": true, "CHECK": true,
@@ -443,10 +444,14 @@ func schemaRisks(t Table, b, h *stab, head sdb) []string {
 	if h == nil {
 		return nil
 	}
-	// what a NOT NULL column with no default does to the rows the table has: MySQL takes it and fills them
-	onRows := fmt.Sprintf("adding it fails while `%s` has rows", t.Name)
-	if head.mysql() {
-		onRows = fmt.Sprintf("MySQL fills the rows `%s` has with the type's implicit default (0 or an empty string)", t.Name)
+	// onRows is what adding c NOT NULL with no default does to the rows the table has. MySQL takes it and fills them
+	// with the type's implicit default; a date has none it accepts (NO_ZERO_DATE, on by default), so that add fails too.
+	mysql := head.mysql()
+	onRows := func(c *scol) string {
+		if mysql && !strings.HasPrefix(strings.ToLower(c.typ), "date") {
+			return fmt.Sprintf("MySQL fills the rows `%s` has with the type's implicit default (0 or an empty string)", t.Name)
+		}
+		return fmt.Sprintf("adding it fails while `%s` has rows", t.Name)
 	}
 	for _, c := range h.cols {
 		if c.line == 0 {
@@ -465,13 +470,13 @@ func schemaRisks(t Table, b, h *stab, head sdb) []string {
 			}
 			continue
 		case fresh && c.bare:
-			out = append(out, fmt.Sprintf("`%s` is NOT NULL with no default: %s, and once it is there an insert that leaves it out fails.", c.name, onRows))
+			out = append(out, fmt.Sprintf("`%s` is NOT NULL with no default: %s, and once it is there an insert that leaves it out fails.", c.name, onRows(c)))
 		case fresh && c.strict: // added with a default that filled the rows, dropped by a later statement
 			out = append(out, fmt.Sprintf("`%s` stays NOT NULL once its default is dropped: an insert that leaves it out fails from then on.", c.name))
 		case fresh: // added nullable, set NOT NULL by a later statement: the backfill between them isn't read
 			out = append(out, fmt.Sprintf("Setting `%s` NOT NULL fails while any row holds a null, and with no default an insert that leaves it out fails from then on.", c.name))
 		case added && c.bare: // a default or DROP NOT NULL in a later statement: the add has run by then
-			out = append(out, fmt.Sprintf("`%s` is added NOT NULL with no default: %s, whatever a later statement sets.", c.name, onRows))
+			out = append(out, fmt.Sprintf("`%s` is added NOT NULL with no default: %s, whatever a later statement sets.", c.name, onRows(c)))
 		case was != nil && !was.notNull && !was.pk && (c.notNull || c.pk): // a primary key is NOT NULL too
 			out = append(out, fmt.Sprintf("Setting `%s` NOT NULL fails while any row holds a null.", c.name))
 		}
@@ -496,7 +501,7 @@ func keyRisks(c, was *scol, h *stab, head sdb) []string {
 		cols := strings.FieldsFunc(ix.Cols, func(r rune) bool { return r == ',' || r == ' ' })
 		return ix.State != "dropped" && len(cols) > 0 && strings.EqualFold(bareName(cols[0]), c.name)
 	})
-	if !indexed && (was == nil || was.ref == "") {
+	if !indexed && (was == nil || was.ref == "") && !head.mysql() { // MySQL creates the index with the key
 		out = append(out, fmt.Sprintf("No index on `%s`: Postgres doesn't create one for a foreign key.", c.name))
 	}
 	return out
@@ -657,6 +662,25 @@ func baseSchema(ctx context.Context, sb *proc.Sandbox, names []string) (db sdb, 
 		slices.Sort(all)
 		if all = slices.Compact(all); len(all) > len(specs) {
 			read(all)
+		}
+	}
+	// what the statements don't give away, the migration tool may: its own file beside the migrations (Drizzle's
+	// meta/_journal.json) or a folder up (Prisma's migration_lock.toml)
+	// ponytail: a MySQL schema with no such file and no mark in the tables read (mysqlTable) is taken for Postgres
+	if len(db) > 0 && !db.mysql() {
+		var at []string
+		for _, sp := range specs {
+			dir := path.Dir(strings.TrimPrefix(sp, "refs/base:"))
+			at = append(at, "refs/base:"+path.Join(dir, "meta/_journal.json"), "refs/base:"+path.Join(path.Dir(dir), "migration_lock.toml"))
+		}
+		slices.Sort(at)
+		for _, text := range catFiles(ctx, sb, slices.Compact(at)) {
+			if mysqlTool.MatchString(text) {
+				for _, t := range db {
+					t.mysql = true
+				}
+				break
+			}
 		}
 	}
 	return db, partial || failed
