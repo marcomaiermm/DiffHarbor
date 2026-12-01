@@ -17,6 +17,8 @@ type Outline struct {
 	Weakened   []Flag   `json:"weakened,omitempty"`
 	Snapshots  int      `json:"snapshots,omitempty"` // snapshot and golden files it updates
 	Mechanical []Group  `json:"mechanical,omitempty"`
+
+	rote [][]string // the same-edit groups whose copies a review needn't read, for Unread
 }
 
 // Flag is a test change a person should look at: "path:line" or a path, and what happened there.
@@ -48,6 +50,11 @@ var (
 	oldPath  = regexp.MustCompile(`(?m)^--- a/(.+)$`)
 	moved    = regexp.MustCompile(`(?m)^similarity index 100%\nrename from (.+)\nrename to (.+)$`)
 	space    = regexp.MustCompile(`\s+`)
+	// rote matches a changed line, trimmed, that means the same wherever it stands: blank, an import, include or
+	// use line, a comment. Any other line can mean something else in another function: return true, a default.
+	rote = regexp.MustCompile(`^(?:$|import\b|from\s+\S+\s+import\b|#\s*include\b|use\s|using\s+(?:static\s+)?[\w.]+\s*;$|package\s|@import\b|require\(|(?:const|let|var)\s+[\w{}, ]+=\s*require\(|(?:export\s.*|\}\s*)from\s+['"]|//|/\*|\*(?:\s|/|$)|#(?:\s|$)|<!--)`)
+	// goImport matches a line of a Go import block: a path, maybe named.
+	goImport = regexp.MustCompile(`^(?:[\w.]+\s+)?"[^"]*"$`)
 )
 
 // Kind sorts a path into code, test, data or doc.
@@ -76,6 +83,7 @@ func Analyze(diff string) Outline {
 	var asserts []count
 	gone, more := 0, 0
 	edits := map[string][]string{} // fingerprint of a file's changed lines -> files
+	plain := map[string]bool{}     // fingerprint -> a file has it in a line that isn't rote, or deletes the file
 	desc := map[string]string{}
 	var gen, blank []string
 	idx := fileStart.FindAllStringIndex(diff, -1)
@@ -126,6 +134,11 @@ func Analyze(diff string) Outline {
 		h := sha256.Sum256([]byte(strings.Join(minus, "\n") + "\x00" + strings.Join(plus, "\n")))
 		key := string(h[:])
 		edits[key] = append(edits[key], p)
+		if deleted.MatchString(f) || slices.ContainsFunc(append(minus, plus...), func(l string) bool {
+			return !rote.MatchString(l) && !(strings.HasSuffix(p, ".go") && goImport.MatchString(l))
+		}) {
+			plain[key] = true
+		}
 		if _, ok := desc[key]; !ok {
 			desc[key] = edit(minus, plus)
 		}
@@ -152,6 +165,9 @@ func Analyze(diff string) Outline {
 	for key, fs := range edits {
 		if len(fs) >= sameEdit {
 			ms = append(ms, Group{What: fmt.Sprintf("Same edit in %d files: %s", len(fs), desc[key]), Files: fs})
+			if !plain[key] {
+				o.rote = append(o.rote, fs)
+			}
 		}
 	}
 	slices.SortFunc(ms, func(a, b Group) int { return len(b.Files) - len(a.Files) })
@@ -183,32 +199,29 @@ func (o Outline) Skippable() map[string]bool {
 	return s
 }
 
-// Unread is the mechanical files a review needn't read, and a note for its diff naming them: of a repeated edit
-// every file but the first, which shows the edit; moved and whitespace-only files whole. Generated ones Filter drops.
-func (o Outline) Unread() (map[string]bool, string) {
+// Unread is the files a review needn't read, and a note for its diff naming them: of an import or comment edit
+// repeated across files, each file but the first one the review reads (eligible). Whitespace-only changes stay in:
+// an indent is code in Python and YAML. Moves stay too: they have no lines to read.
+func (o Outline) Unread(eligible func(string) bool) (map[string]bool, string) {
 	skip := map[string]bool{}
 	var names []string
-	for _, g := range o.Mechanical {
-		fs := g.Files
-		switch {
-		case strings.HasPrefix(g.What, "Same edit"):
-			fs = fs[1:]
-		case strings.HasPrefix(g.What, "Lockfiles"):
-			continue
-		}
+	for _, fs := range o.rote {
+		shown := false
 		for _, f := range fs {
-			_, to, ok := strings.Cut(f, " → ")
-			if !ok {
-				to = f
+			switch {
+			case !eligible(f):
+			case !shown:
+				shown = true
+			default:
+				skip[f] = true
+				names = append(names, f)
 			}
-			skip[to] = true
-			names = append(names, f)
 		}
 	}
 	if len(names) == 0 {
 		return skip, ""
 	}
-	return skip, fmt.Sprintf("\n# %d mechanical file(s) left out (the same edit as a file shown, moved without changes, or whitespace only): %s\n", len(names), strings.Join(names[:min(len(names), 100)], ", "))
+	return skip, fmt.Sprintf("\n# %d file(s) left out: the same import or comment edit as a file above. Changed too, read them in the repo: %s\n", len(names), strings.Join(names[:min(len(names), 100)], ", "))
 }
 
 // cases lists "path: name" for each test case by name.

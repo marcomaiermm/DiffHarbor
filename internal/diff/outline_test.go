@@ -119,9 +119,43 @@ new file mode 100644
 	if s := o.Skippable(); !s["b.go"] || !s["pkg1/x.go"] || s["auth_test.go"] {
 		t.Errorf("skippable %v", s)
 	}
-	// the first file of a repeated edit stays, it shows the edit; lockfiles Filter drops itself
-	if u, note := o.Unread(); u["pkg0/x.go"] || !u["pkg1/x.go"] || !u["pkg2/x.go"] || !u["b.go"] || !u["fmt.go"] || u["go.sum"] || !strings.HasPrefix(note, "\n# 4 mechanical file(s) left out") {
+	// of the repeated import edit the first file stays, it shows it; moves and whitespace changes stay in
+	if u, note := o.Unread(func(string) bool { return true }); len(u) != 2 || !u["pkg1/x.go"] || !u["pkg2/x.go"] || !strings.HasPrefix(note, "\n# 2 file(s) left out") {
 		t.Errorf("unread %v %q", u, note)
+	}
+}
+
+// Only an import or comment edit repeated across files goes unread, and only files this review reads count.
+func TestUnread(t *testing.T) {
+	three := func(path, minus, plus string) string {
+		var d strings.Builder
+		for i := range 3 {
+			p := fmt.Sprintf(path, i)
+			fmt.Fprintf(&d, "diff --git a/%s b/%s\n--- a/%s\n+++ b/%s\n@@ -1 +1 @@\n-%s\n+%s\n", p, p, p, p, minus, plus)
+		}
+		return d.String()
+	}
+	all := func(string) bool { return true }
+	block := Analyze(three("p%d/x.go", `	"old/log"`, `	"new/log"`)) // a line of an import block
+	if u, _ := block.Unread(all); len(u) != 2 || u["p0/x.go"] {
+		t.Errorf("import block: %v", u)
+	}
+	// an incremental review of the second and third: the second shows the edit
+	if u, note := block.Unread(func(p string) bool { return p != "p0/x.go" }); len(u) != 1 || !u["p2/x.go"] || strings.Contains(note, "p0") {
+		t.Errorf("incremental: %v %q", u, note)
+	}
+	if u, note := Analyze(three("f%d.go", "return true", "return false")).Unread(all); len(u) != 0 || note != "" {
+		t.Errorf("a code edit can mean something else in another function: %v", u)
+	}
+	if u, _ := Analyze(three("f%d.py", `"admin"`, `"user"`)).Unread(all); len(u) != 0 {
+		t.Errorf("a string outside a Go import block: %v", u)
+	}
+	var gone strings.Builder
+	for i := range 3 {
+		fmt.Fprintf(&gone, "diff --git a/g%d.go b/g%d.go\ndeleted file mode 100644\n--- a/g%d.go\n+++ /dev/null\n@@ -1 +0,0 @@\n-// Package g\n", i, i, i)
+	}
+	if u, _ := Analyze(gone.String()).Unread(all); len(u) != 0 {
+		t.Errorf("deleted files stay in the deletion note: %v", u)
 	}
 }
 

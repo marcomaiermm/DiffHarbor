@@ -59,7 +59,7 @@ func Tree(ctx context.Context, sb *proc.Sandbox, cwd, title string, closed []Com
 		}
 	}
 	raw := diff.Unquote(string(out))
-	skip, note := diff.Analyze(raw).Unread()
+	skip, note := diff.Analyze(raw).Unread(func(p string) bool { return !cfg.Ignored(p) })
 	parts, _ := diff.Filter(raw, cwd, nil, func(p string) bool { return skip[p] || cfg.Ignored(p) }, cfg.Parts(large))
 	if len(parts) > 0 {
 		parts[len(parts)-1] += note
