@@ -421,9 +421,24 @@ parent dropped base=true db/migrations/0015_idx.sql:4
   zone "text" new was="" ref= [not null default 'a'] @7
   risk: Setting 'region' NOT NULL fails while any row holds a null, and with no default an insert that leaves it out fails from then on.
   risk: 'tier' stays NOT NULL once its default is dropped: an insert that leaves it out fails from then on.
-  risk: 'zone' is added NOT NULL with no default: that fails while 'orders' has rows, whatever a later statement sets.
+  risk: 'zone' is added NOT NULL with no default: adding it fails while 'orders' has rows, whatever a later statement sets.
 users context base=true :0
   id "bigserial"  was="" ref= [primary key] @0
+`,
+	}, {
+		name: "MySQL, by an AUTO_INCREMENT column or a table option: the add fills the rows",
+		diff: newFile("db/migrations/0017_my.sql", "ALTER TABLE items ADD COLUMN qty int NOT NULL;\nALTER TABLE tags ADD COLUMN kind varchar(20) NOT NULL;\n"+
+			"ALTER TABLE tags ALTER COLUMN kind SET DEFAULT 'a';\n"),
+		base: "CREATE TABLE items (\n  id int NOT NULL AUTO_INCREMENT PRIMARY KEY\n);\n" +
+			"CREATE TABLE tags (\n  id char(36) NOT NULL PRIMARY KEY\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n",
+		want: `items changed base=true db/migrations/0017_my.sql:1
+  id "int"  was="" ref= [primary key] @0
+  qty "int" new was="" ref= [not null] @1
+  risk: 'qty' is NOT NULL with no default: MySQL fills the rows 'items' has with the type's implicit default (0 or an empty string), and once it is there an insert that leaves it out fails.
+tags changed base=true db/migrations/0017_my.sql:2
+  id "char(36)"  was="" ref= [primary key] @0
+  kind "varchar(20)" new was="" ref= [not null default 'a'] @3
+  risk: 'kind' is added NOT NULL with no default: MySQL fills the rows 'tags' has with the type's implicit default (0 or an empty string), whatever a later statement sets.
 `,
 	}}
 	for _, c := range cases {
@@ -438,6 +453,22 @@ users context base=true :0
 		}))
 		if got != c.want {
 			t.Errorf("%s:\n%s\nwant:\n%s", c.name, got, c.want)
+		}
+	}
+}
+
+// TestMySQLTable: what marks a CREATE TABLE as MySQL's, and what only looks like it.
+func TestMySQLTable(t *testing.T) {
+	for s, want := range map[string]bool{
+		"CREATE TABLE a (id int AUTO_INCREMENT PRIMARY KEY)":                                            true,
+		"CREATE TABLE a (id char(36)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4":                            true,
+		"CREATE TABLE `a` (`id` varchar(191)) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci": true,
+		"CREATE TABLE a (engine text, CHECK (engine = 'v8'))":                                           false,
+		"CREATE TABLE a (id bigserial PRIMARY KEY) PARTITION BY RANGE (id)":                             false,
+		"CREATE TABLE a (id integer PRIMARY KEY AUTOINCREMENT)":                                         false,
+	} {
+		if mysqlTable.MatchString(s) != want {
+			t.Errorf("%s: MySQL's = %v, want %v", s, !want, want)
 		}
 	}
 }

@@ -58,6 +58,10 @@ var (
 	ddlIndex     = regexp.MustCompile(`(?is)^CREATE\s+(UNIQUE\s+)?INDEX\s+(?:CONCURRENTLY\s+)?(?:IF\s+NOT\s+EXISTS\s+)?(\S+?\s+)?ON\s+(?:ONLY\s+)?([^\s(]+)\s*(?:USING\s+\w+\s*)?\(`)
 	ddlDropIndex = regexp.MustCompile(`(?is)^DROP\s+INDEX\s+(?:CONCURRENTLY\s+)?(?:IF\s+EXISTS\s+)?([^\s,;]+)`)
 	ddlDrop      = regexp.MustCompile(`(?is)^DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?(.+?)(?:\s+(CASCADE|RESTRICT))?$`)
+	// mysqlTable is a CREATE TABLE only MySQL and its kin run: an AUTO_INCREMENT column, or a table option after the body.
+	// ponytail: a MySQL schema with neither among the tables read is taken for Postgres; the dialect from the repo's
+	// config when that is missed.
+	mysqlTable = regexp.MustCompile(`(?i)\bAUTO_INCREMENT\b|\)[^()]*\b(?:ENGINE|CHARSET|CHARACTER\s+SET)\b[^()]*$`)
 	// colStop ends a column's type: what follows is a constraint
 	colStop = map[string]bool{
 		"NOT": true, "NULL": true, "DEFAULT": true, "PRIMARY": true, "REFERENCES": true, "UNIQUE": true, "CHECK": true,
@@ -92,6 +96,17 @@ type stab struct {
 	named         map[string]named // a constraint's name, lower case, as declared or as Postgres names it
 	from          string           // its name before the PR renames it
 	created, gone bool
+	mysql         bool // its CREATE TABLE is MySQL's (mysqlTable)
+}
+
+// mysql: one of the tables read is MySQL's, so they all are.
+func (db sdb) mysql() bool {
+	for _, t := range db {
+		if t.mysql {
+			return true
+		}
+	}
+	return false
 }
 
 // named is a constraint by name: kind "p" primary key, "u" unique, "f" foreign key, and its columns.
@@ -428,6 +443,11 @@ func schemaRisks(t Table, b, h *stab, head sdb) []string {
 	if h == nil {
 		return nil
 	}
+	// what a NOT NULL column with no default does to the rows the table has: MySQL takes it and fills them
+	onRows := fmt.Sprintf("adding it fails while `%s` has rows", t.Name)
+	if head.mysql() {
+		onRows = fmt.Sprintf("MySQL fills the rows `%s` has with the type's implicit default (0 or an empty string)", t.Name)
+	}
 	for _, c := range h.cols {
 		if c.line == 0 {
 			continue
@@ -445,13 +465,13 @@ func schemaRisks(t Table, b, h *stab, head sdb) []string {
 			}
 			continue
 		case fresh && c.bare:
-			out = append(out, fmt.Sprintf("`%s` is NOT NULL with no default: adding it fails while `%s` has rows, and once it is there an insert that leaves it out fails.", c.name, t.Name))
+			out = append(out, fmt.Sprintf("`%s` is NOT NULL with no default: %s, and once it is there an insert that leaves it out fails.", c.name, onRows))
 		case fresh && c.strict: // added with a default that filled the rows, dropped by a later statement
 			out = append(out, fmt.Sprintf("`%s` stays NOT NULL once its default is dropped: an insert that leaves it out fails from then on.", c.name))
 		case fresh: // added nullable, set NOT NULL by a later statement: the backfill between them isn't read
 			out = append(out, fmt.Sprintf("Setting `%s` NOT NULL fails while any row holds a null, and with no default an insert that leaves it out fails from then on.", c.name))
-		case added && c.bare: // a default or DROP NOT NULL in a later statement: the add has failed by then
-			out = append(out, fmt.Sprintf("`%s` is added NOT NULL with no default: that fails while `%s` has rows, whatever a later statement sets.", c.name, t.Name))
+		case added && c.bare: // a default or DROP NOT NULL in a later statement: the add has run by then
+			out = append(out, fmt.Sprintf("`%s` is added NOT NULL with no default: %s, whatever a later statement sets.", c.name, onRows))
 		case was != nil && !was.notNull && !was.pk && (c.notNull || c.pk): // a primary key is NOT NULL too
 			out = append(out, fmt.Sprintf("Setting `%s` NOT NULL fails while any row holds a null.", c.name))
 		}
@@ -736,7 +756,7 @@ func (db sdb) apply(s sqlLine, pr bool, touch func(string)) {
 			return
 		}
 		body, _ := inParens(text, m[1]-1)
-		t := &stab{name: name, created: pr}
+		t := &stab{name: name, created: pr, mysql: mysqlTable.MatchString(text)}
 		db[name] = t
 		var keys [][]string
 		for _, def := range splitTop(body) { // the columns first: a table constraint may come before them
