@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.14.0](https://github.com/marcomaiermm/DiffHarbor/compare/v0.13.1...v0.14.0) (2026-12-01)
+
+
+### Features
+
+* **checks:** React bugs on added lines: missing hook deps, leaking effects, unstable keys ([#147](https://github.com/marcomaiermm/DiffHarbor/issues/147)) ([fddb7cc](https://github.com/marcomaiermm/DiffHarbor/commit/fddb7ccef467dc49430e07953a93a9830599377b))
+* **diff:** mechanical files stay out of the model's diff ([#152](https://github.com/marcomaiermm/DiffHarbor/issues/152)) ([563e916](https://github.com/marcomaiermm/DiffHarbor/commit/563e9164eecc25f73572e0f2667fa3c2e338c123))
+* **gitlab:** keep the walkthrough and threads across a bot user change ([#149](https://github.com/marcomaiermm/DiffHarbor/issues/149)) ([62c889e](https://github.com/marcomaiermm/DiffHarbor/commit/62c889e083b58a5d3f60c301a4ddb5f1314362f7))
+* **report:** infrastructure changes on a canvas, and the code around a schema change ([#145](https://github.com/marcomaiermm/DiffHarbor/issues/145)) ([c20ef67](https://github.com/marcomaiermm/DiffHarbor/commit/c20ef67931101455d844a6458988ea8cddb8a728))
+* **review:** say when a PR changes review.json, and check the new one ([#150](https://github.com/marcomaiermm/DiffHarbor/issues/150)) ([5cdf64d](https://github.com/marcomaiermm/DiffHarbor/commit/5cdf64ddd0d38f81c6995734f7d6f77c9bcfe95a))
+* **review:** tell each part the uses that cross into other parts ([#154](https://github.com/marcomaiermm/DiffHarbor/issues/154)) ([49a3a45](https://github.com/marcomaiermm/DiffHarbor/commit/49a3a4541aee5af3f5f6d023029130c68aea4a02))
+* **server:** pause running reviews on SIGTERM, resume them after the restart ([#151](https://github.com/marcomaiermm/DiffHarbor/issues/151)) ([e2b8367](https://github.com/marcomaiermm/DiffHarbor/commit/e2b8367fda43f9175b27d36cfabb7863cdb59ee5))
+
+
+### Bug Fixes
+
+* **checks:** skip installs when an npm registry does not answer ([#148](https://github.com/marcomaiermm/DiffHarbor/issues/148)) ([4de12a2](https://github.com/marcomaiermm/DiffHarbor/commit/4de12a269939b4fe17e853f32cbcafd2f6b79e89))
+* **review:** a caller nobody wrote is no trigger outside a library ([#144](https://github.com/marcomaiermm/DiffHarbor/issues/144)) ([6ee4dc3](https://github.com/marcomaiermm/DiffHarbor/commit/6ee4dc3acccf0a8cbb4798f7cacc14db4c3b319b))
+* **review:** a library rule read in its installed source is no premise ([#153](https://github.com/marcomaiermm/DiffHarbor/issues/153)) ([f45bdc7](https://github.com/marcomaiermm/DiffHarbor/commit/f45bdc74b9adcfbd0415837bb4b0f55aee425ede))
+
 ## [0.13.1](https://github.com/marcomaiermm/DiffHarbor/compare/v0.13.0...v0.13.1) (2026-11-25)
 
 
