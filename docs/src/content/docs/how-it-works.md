@@ -25,6 +25,7 @@ Your own go in [`.review/checks.sh`](../per-repo/).
 
 - Up to 60k characters per pass: code first, then tests, data, stylesheets and docs. Larger PRs can be reviewed [in parts](../per-repo/#large-prs).
 - Left out: lockfiles, build output, vendored code, binaries and generated code (by name, Drizzle's migration snapshots or a "Code generated … DO NOT EDIT" header).
+- Left out too, but named to the model: the same import or comment edit repeated across 3 or more files. The first file stays, it shows the edit. Other repeated edits, build and lint directives and whitespace changes stay in the diff. Deleted files stay in the list of deleted files the model checks for remaining uses.
 
 ## Pushes
 
