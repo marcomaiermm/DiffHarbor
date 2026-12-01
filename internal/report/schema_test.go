@@ -433,3 +433,49 @@ func TestDatabaseItems(t *testing.T) {
 		t.Errorf("items %v", got)
 	}
 }
+
+// The code cards and the order at deploy: a part that writes stands before its table, one that only reads after it,
+// with what still names a dropped column or a dropped table; a PR that only adds has no order to say.
+func TestDatabaseCode(t *testing.T) {
+	v := &view{}
+	v.Migrations = []Migration{{Path: "db/m/2.sql"}}
+	v.Schema = []Table{
+		{Name: "orders", Path: "db/m/2.sql", Kind: "changed", Cols: []Column{{Name: "id"}, {Name: "note", State: "new"}, {Name: "fax", State: "dropped", Named: []string{"a/a.go:3"}, NamedCut: true}, {Name: "tel", State: "renamed", Was: "phone", Named: []string{"b/b.go:1", "b/b.go:2", "b/b.go:3", "b/b.go:4", "b/b.go:5", "b/b.go:6", "b/b.go:7"}}}},
+		{Name: "old", Path: "db/m/2.sql", Kind: "dropped"},
+		{Name: "users", Kind: "context"},
+	}
+	v.Map = &Map{
+		Parts:  []MapPart{{ID: "a", Label: "a"}, {ID: "b", Label: "b"}},
+		Tables: []MapTable{{Name: "old", Imports: []string{"a/old.ts"}, Named: []string{"b/b.go:9"}}},
+		Stores: []MapStore{{Name: "public.orders", Parts: []MapStorePart{
+			{Part: "a", Uses: []MapStoreUse{{Kind: "writes", Decl: "Save", At: "a/a.go:1", N: 2}, {Kind: "reads", Decl: "Load", At: "a/a.go:2", N: 1}}},
+			{Part: "b", Uses: []MapStoreUse{{Kind: "reads", Decl: "List", At: "a/a.go:2", Through: true, N: 1}}},
+		}}},
+	}
+	db := v.database()
+	orders, old := db.Tables[0], db.Tables[1]
+	if len(orders.Before) != 1 || orders.Before[0].ID != "dbp-a" || !orders.Before[0].Writes || len(orders.Before[0].Rows) != 2 || orders.Before[0].Rows[0] != (dbUse{Name: "Save", What: "writes", Of: "orders", Text: "2 queries", Ref: "db-orders"}) {
+		t.Errorf("before: %+v", orders.Before)
+	}
+	if len(orders.After) != 2 || orders.After[0].ID != "dbp-b" || orders.After[0].Writes || orders.After[0].Rows[0].Text != "through 1 call" {
+		t.Fatalf("after: %+v", orders.After)
+	}
+	if n := orders.After[1]; n.Kind != "names" || !n.Cut || len(n.Rows) != 1+maxUses || n.More != 2 || n.Rows[0] != (dbUse{Name: "a/a.go:3", What: "names", Of: "fax", Ref: "db-orders", Col: "fax"}) || n.Rows[1].Of != "phone" || n.Rows[1].Col != "tel" {
+		t.Errorf("named: %+v", n)
+	}
+	if len(old.After) != 1 || len(old.After[0].Rows) != 2 || old.After[0].Rows[0].What != "imports" || old.After[0].Rows[1] != (dbUse{Name: "b/b.go:9", What: "names", Of: "old", Ref: "db-old"}) {
+		t.Errorf("dropped table: %+v", old.After)
+	}
+	o := db.Order
+	if o == nil || !slices.Equal(o.First, []string{"orders.note"}) || !slices.Equal(o.Last, []string{"orders.fax", "old"}) || len(o.Renames) != 1 || o.Mixed != "Migration 2" || o.Named != 10 || !db.Uses || !db.Names {
+		t.Errorf("order: %+v", o)
+	}
+	v.Migrations = append(v.Migrations, Migration{Path: "db/m/3.sql"})
+	if o := v.database().Order; o.Mixed != "" {
+		t.Errorf("two migrations: mixed %q", o.Mixed)
+	}
+	v.Schema = []Table{{Name: "orders", Path: "db/m/2.sql", Kind: "created"}}
+	if o := v.database().Order; o != nil {
+		t.Errorf("only adds: %+v", o)
+	}
+}

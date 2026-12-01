@@ -267,6 +267,41 @@ func TestGrepHead(t *testing.T) {
 	}
 }
 
+// The head's code that still names a column the PR drops or renames: the lines with its old name in the files that
+// name its table too. A file that names only the column, a test, a doc and the migrations' own folder stay out.
+func TestStillNamed(t *testing.T) {
+	sb, raw := staticRepo(t, map[string]string{
+		"db/migrations/0001_init.sql":   "CREATE TABLE customers (id bigserial PRIMARY KEY, fax text, phone text, name text);\n",
+		"internal/reports/revenue.sql":  "SELECT name,\n  fax\nFROM customers;\n",
+		"internal/crm/customer.go":      "package crm\n\nconst q = `SELECT id, Fax, phone FROM customers`\n",
+		"internal/crm/customer_test.go": "package crm\n\nconst t = `SELECT fax FROM customers`\n",
+		"internal/fax/send.go":          "package fax\n\nvar fax = 1\n",
+		"README.md":                     "customers have a fax\n",
+	}, map[string]string{
+		"db/migrations/0002_drop.sql": "ALTER TABLE customers DROP COLUMN fax;\nALTER TABLE customers RENAME COLUMN phone TO phone_number;\n",
+	})
+	defer func(pi bool) { proc.AsPi = pi }(proc.AsPi)
+	proc.AsPi = false
+	ctx := context.Background()
+	d := Data{Diff: raw}
+	d.Schema = schema(d, func(names []string) sdb { db, _ := baseSchema(ctx, sb, names); return db })
+	stillNamed(func(limit int, args ...string) ([]hit, bool) { return grepHead(ctx, sb, limit, args...) }, d.Schema)
+	got := map[string][]string{}
+	for _, c := range d.Schema[0].Cols {
+		if c.NamedCut {
+			t.Errorf("%s: cut", c.Name)
+		}
+		got[c.Name] = c.Named
+	}
+	want := map[string][]string{"id": nil, "name": nil, "fax": {"internal/crm/customer.go:3", "internal/reports/revenue.sql:2"}, "phone_number": {"internal/crm/customer.go:3"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("named: %v, want %v", got, want)
+	}
+	if at := spans(d); len(at) != 3 {
+		t.Errorf("spans: %v", at)
+	}
+}
+
 func TestReadRules(t *testing.T) {
 	long := strings.Repeat("r", 20)
 	r := ReadRules("abc", "AGENTS text\n"+long[:5], [][2]string{{".review/rules.md", long}, {"AGENTS.md", "AGENTS text"}, {"AGENTS.md", "AGENTS text"}})

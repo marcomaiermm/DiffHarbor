@@ -289,10 +289,10 @@
   document.addEventListener("click", e => { const r = e.target.closest(".dbits a.selrow"); if (r) { e.preventDefault(); peekItem(r); } });
   // Database: each foreign key a line from its column to the one it references, lit while its row is (decision 42).
   // On a wide screen with a mouse ELK lays the cards out, a port per column, as the step graphs do: the cards drag,
-  // the canvas pans, Ctrl+scroll zooms; elsewhere the cards wrap
-  const erd = $("[data-erd]");
-  if (erd) {
-    const stage = $(".dbst", erd), svg = $(".dbln", erd), cards = $$(".dbt", erd), tools = $(".graph-tools", erd), hint = $(".dbhint");
+  // the canvas pans, Ctrl+scroll zooms; elsewhere the cards wrap. Infrastructure's canvas is a second one: a row there
+  // may name several cards (data-ref and data-ln hold a word per line)
+  for (const erd of $$("[data-erd]")) {
+    const stage = $(".dbst", erd), svg = $(".dbln", erd), cards = $$(".dbt", erd), tools = $(".graph-tools", erd), hint = $(".dbhint", erd.parentElement);
     const pairs = new Map(), NS = "http://www.w3.org/2000/svg", roomy = matchMedia("(min-width: 768px) and (hover: hover)");
     let k = 1, tx = 0, ty = 0, size = [0, 0], elk;
     const laid = () => erd.classList.contains("laid");
@@ -305,9 +305,9 @@
       svg.replaceChildren();
       pairs.clear();
       if (getComputedStyle(svg).display === "none") return;
-      for (const r of $$("tr[data-ref]", erd)) {
-        const card = document.getElementById(r.dataset.ref);
-        if (!card || !r.getClientRects().length) continue;
+      for (const r of $$("tr[data-ref]", erd)) r.dataset.ref.split(" ").forEach((id, n) => {
+        const card = document.getElementById(id);
+        if (!card || !r.getClientRects().length) return;
         const to = target(r, card);
         const ca = box(r.closest(".dbt")), cb = box(card), y1 = box(r).y, y2 = box(to).y;
         // each end a straight stub that carries its marks, the curve between the stubs; one card above the other:
@@ -326,8 +326,14 @@
         // or one
         const bar = (x, y) => `M${x} ${y - 6}V${y + 6}`;
         const ring = (x, y) => { const e = document.createElementNS(NS, "circle"); e.setAttribute("cx", x); e.setAttribute("cy", y); e.setAttribute("r", 3.5); marks.push(e); };
-        const need = "need" in r.dataset;
-        if ("guess" in r.dataset) p.classList.add("guess");
+        const need = "need" in r.dataset, ln = r.dataset.ln?.split(" ")[n];
+        // a code card's row: an arrow the way the rows go, into the table it writes, out of the one it reads; what
+        // still names a dropped column has no arrow, the search doesn't know what the line does with it
+        const tip = (x, y, s) => `M${x + s * 7} ${y - 4}L${x} ${y}L${x + s * 7} ${y + 4}`;
+        if (ln === "writes" || ln === "uses") m.setAttribute("d", tip(x2, y2, s2));
+        else if (ln === "reads") m.setAttribute("d", tip(x1, y1, s1));
+        else if (ln) p.classList.add("nm");
+        else if ("guess" in r.dataset) p.classList.add("guess");
         else {
           const key = "one" in r.dataset ? bar(x1 + s1 * 7, y1) : `M${x1} ${y1 - 6}L${x1 + s1 * 11} ${y1}L${x1} ${y1 + 6}`;
           m.setAttribute("d", key + bar(x2 + s2 * 7, y2) + (need ? bar(x2 + s2 * 12, y2) : ""));
@@ -335,14 +341,15 @@
           if (!need) ring(x2 + s2 * 15, y2);
         }
         svg.append(p, m, ...marks);
-        pairs.set(r, [p, m, ...marks, to]);
-      }
+        pairs.set(r, [...(pairs.get(r) ?? []), p, m, ...marks, to]);
+      });
     };
     const light = r => { // two keys may share a target: what r lights, then everything else off
       const on = new Set(pairs.get(r));
       for (const xs of pairs.values()) for (const x of xs) x.classList.toggle(x.matches("tr, .dbh") ? "pk" : "on", on.has(x));
     };
-    const show = () => { stage.style.transform = `translate(${tx}px, ${ty}px) scale(${k})`; };
+    // --k: the mark of the card a canvas opens on keeps its width on screen at any zoom
+    const show = () => { stage.style.transform = `translate(${tx}px, ${ty}px) scale(${k})`; stage.style.setProperty("--k", k); };
     // all of it in view, but never below least: the first view stays readable, left-aligned, the rest a pan away
     const fit = (least = 0.2) => {
       const [w, h] = size;
@@ -359,7 +366,9 @@
       tools.hidden = true;
       if (hint) hint.hidden = true;
     };
-    // ELK, layered left to right: a key's table before the one it references, each line between two columns' ports
+    // ELK, layered left to right: a key's table before the one it references, each line between two columns' ports.
+    // Code that writes a table stands before it, as does what still names what it loses (a line to the named, as a
+    // key's); code that only reads it after it
     const arrange = async () => {
       elk ??= import("https://cdn.jsdelivr.net/npm/elkjs@0.12.2/lib/elk.bundled.js/+esm").then(m => new m.default());
       unlay();
@@ -370,11 +379,11 @@
         ports.get(card.id).set(id, { id, x: east ? card.offsetWidth : 0, y: box(row).y - box(card).t, width: 1, height: 1, layoutOptions: { "elk.port.side": east ? "EAST" : "WEST" } });
         return id;
       };
-      for (const r of $$("tr[data-ref]", erd)) {
-        const card = document.getElementById(r.dataset.ref);
+      for (const r of $$("tr[data-ref]", erd)) for (const id of r.dataset.ref.split(" ")) {
+        const card = document.getElementById(id);
         if (!card || card === r.closest(".dbt")) continue;
-        const to = target(r, card);
-        edges.push({ id: `k${edges.length}`, sources: [port(r, true)], targets: [port(to, false)] });
+        const to = target(r, card), own = r.closest(".dbt"), back = own.dataset.kind === "part" && !("writes" in own.dataset);
+        edges.push({ id: `k${edges.length}`, sources: [back ? port(to, true) : port(r, true)], targets: [back ? port(r, false) : port(to, false)] });
       }
       const g = await (await elk).layout({
         id: "db",
@@ -392,6 +401,9 @@
       tools.hidden = false;
       if (hint) hint.hidden = false;
       fit(0.85);
+      // a card the list went to while ELK loaded, else the one a canvas under a list opens on
+      const at = stage.contains(document.activeElement) ? document.activeElement : $("[data-open]", stage);
+      if (at) reach(at);
       draw();
     };
     const lay = () => (roomy.matches ? arrange().catch(unlay) : unlay(), draw());
@@ -428,14 +440,23 @@
       show();
     }, { passive: false });
     // the keyboard reaches a card out of view: the canvas moves to it, the browser doesn't scroll the frame
-    erd.addEventListener("focusin", e => {
-      light(e.target.closest("tr[data-ref]"));
+    const reach = el => {
       if (!laid()) return;
       erd.scrollTop = erd.scrollLeft = 0;
-      const o = erd.getBoundingClientRect(), r = e.target.getBoundingClientRect();
+      const o = erd.getBoundingClientRect(), r = el.getBoundingClientRect();
       if (r.left < o.left || r.right > o.right) tx += o.left + o.width / 2 - (r.left + r.right) / 2;
       if (r.top < o.top || r.bottom > o.bottom) ty += o.top + o.height / 2 - (r.top + r.bottom) / 2;
       show();
+    };
+    erd.addEventListener("focusin", e => { light(e.target.closest("tr[data-ref]")); reach(e.target); });
+    // a link to a card (Order at deploy's count, an entry of the list above a canvas) goes to it on the canvas
+    document.addEventListener("click", e => {
+      const card = document.getElementById(e.target.closest("a[data-dbgo]")?.hash.slice(1));
+      if (!card || !erd.contains(card)) return;
+      e.preventDefault();
+      card.focus({ preventScroll: true });
+      reach(card);
+      (laid() ? erd : card).scrollIntoView({ block: "nearest" });
     });
     erd.addEventListener("pointerover", e => light(e.target.closest("tr[data-ref]")));
     erd.addEventListener("pointerleave", () => light(null));

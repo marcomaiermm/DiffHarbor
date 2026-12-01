@@ -1,0 +1,272 @@
+package report
+
+import (
+	"context"
+	"diffharbor/internal/proc"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func TestHCLBlocks(t *testing.T) {
+	src := `# a comment with resource "x" "y" {
+resource "aws_sqs_queue" "orders" { # trailing
+  name = "orders-${var.env}-${local.names["q"]}" // after
+  tags = {
+    Team = "shop" /* inline */
+    Note = "see aws_sqs_queue.old }"
+  }
+  policy = <<-EOT
+    { "Resource": "${aws_sqs_queue.dead.arn}", "x": "}" }
+  EOT
+  redrive { dead = aws_sqs_queue.dead.arn }
+  ingress { port = 1 }
+  ingress { port = 2 }
+  versioning {}
+  count = var.on == true ? 1 : 0
+}
+locals {
+  names = { q = "orders" }
+  both  = "$${not.this} ${module.net.id}"
+}
+moved {
+  from = aws_sqs_queue.a
+  to   = aws_sqs_queue.orders
+}
+import { to = aws_sqs_queue.orders }
+}
+variable "env" { default = "dev" }
+`
+	got := map[string][]string{}
+	var order []string
+	for _, b := range hclBlocks("m/main.tf", src) {
+		order = append(order, b.typ+" "+b.addr)
+		for _, a := range b.attrs {
+			got[b.addr] = append(got[b.addr], a.name+" = "+a.val)
+		}
+	}
+	if want := "resource aws_sqs_queue.orders|local local.names|local local.both|moved |import |variable var.env"; strings.Join(order, "|") != want {
+		t.Errorf("blocks: %q, want %q", strings.Join(order, "|"), want)
+	}
+	want := []string{
+		`name = "orders-${var.env}-${local.names["q"]}"`,
+		`tags = { Team = "shop" Note = "see aws_sqs_queue.old }" }`,
+		`policy = { "Resource": "${aws_sqs_queue.dead.arn}", "x": "}" }`,
+		`redrive.dead = aws_sqs_queue.dead.arn`,
+		`ingress.port = 1`,
+		`ingress[1].port = 2`,
+		`versioning = {}`,
+		`count = var.on == true ? 1 : 0`,
+	}
+	if !reflect.DeepEqual(got["aws_sqs_queue.orders"], want) {
+		t.Errorf("attrs:\n%s\nwant\n%s", strings.Join(got["aws_sqs_queue.orders"], "\n"), strings.Join(want, "\n"))
+	}
+	b := hclBlocks("m/main.tf", src)[0]
+	if b.line != 2 || b.attrs[2].line != 8 || b.attrs[3].line != 11 {
+		t.Errorf("lines: block %d, policy %d, redrive %d", b.line, b.attrs[2].line, b.attrs[3].line)
+	}
+	// a string's text names nothing, its ${…} does; a heredoc's too
+	known := func(string) bool { return true }
+	for i, want := range [][]string{{"var.env", "local.names"}, nil, {"aws_sqs_queue.dead"}, {"aws_sqs_queue.dead"}} {
+		if r := refs(b.attrs[i].code, b.addr, known); !reflect.DeepEqual(r, want) {
+			t.Errorf("refs of %s: %v, want %v", b.attrs[i].name, r, want)
+		}
+	}
+	if r := refs(hclBlocks("m/main.tf", src)[2].attrs[0].code, "", known); !reflect.DeepEqual(r, []string{"module.net"}) {
+		t.Errorf("refs of local.both: %v", r)
+	}
+	// what isn't HCL ends: no loop, no panic
+	for _, s := range []string{"", "}", `a = "`, `a = "${`, "x {", "a = <<EOT\n", "= = =", `r "a" "b" { x = [1,`, "/* open", strings.Repeat("a {", 100)} {
+		hclBlocks("x.tf", s)
+	}
+	if v := hclBlocks("env/prod.tfvars", "size = 3\nzones = [\n  \"a\",\n]\n"); len(v) != 1 || v[0].addr != "prod.tfvars" || len(v[0].attrs) != 2 || v[0].attrs[1].val != `[ "a", ]` {
+		t.Errorf("tfvars: %+v", v)
+	}
+}
+
+func TestInfra(t *testing.T) {
+	sb, raw := staticRepo(t, map[string]string{
+		"infra/main.tf": `resource "aws_sqs_queue" "orders" {
+  name = "orders"
+  visibility_timeout_seconds = 30
+}
+resource "aws_sqs_queue" "legacy" {
+  name = "legacy"
+}
+resource "aws_ssm_parameter" "url" {
+  name  = "/shop/url"
+  value = "https://x"
+}
+resource "aws_iam_role" "api" {
+  name = "api"
+}
+import {
+  to = aws_sqs_queue.orders
+  id = "old"
+}
+`,
+		"infra/iam.tf": `resource "aws_iam_role_policy" "api" {
+  role   = aws_iam_role.api.id
+  policy = jsonencode({ Statement = [{ Action = "sqs:SendMessage", Resource = aws_sqs_queue.orders.arn }] })
+}
+output "legacy_url" {
+  value = aws_sqs_queue.legacy.url
+}
+output "param" {
+  value = aws_ssm_parameter.url.name
+}
+`,
+		"live/prod/main.tf": "module \"shop\" {\n  source = \"../../infra\"\n}\n",
+		"other/main.tf":     "resource \"null_resource\" \"x\" {}\n",
+	}, map[string]string{
+		// orders changes, legacy goes (an output still names it), url moves to queue.tf untouched and is renamed by a
+		// moved block, a queue is new and a moved block brings it from an instance, a new import block adopts the role
+		"infra/main.tf": `resource "aws_sqs_queue" "orders" {
+  name = "orders"
+  visibility_timeout_seconds = 60
+}
+resource "aws_iam_role" "api" {
+  name = "api"
+}
+import {
+  to = aws_sqs_queue.orders
+  id = "old"
+}
+`,
+		"infra/queue.tf": `resource "aws_sqs_queue" "dead" {
+  name = "dead"
+}
+resource "aws_ssm_parameter" "shop_url" {
+  name  = "/shop/url"
+  value = "https://x"
+}
+moved {
+  from = aws_ssm_parameter.url
+  to   = aws_ssm_parameter.shop_url
+}
+moved {
+  from = aws_sqs_queue.all["dead"]
+  to   = aws_sqs_queue.dead
+}
+import {
+  to = aws_iam_role.api
+  id = "api"
+}
+`,
+		"infra/iam.tf": `resource "aws_iam_role_policy" "api" {
+  role   = aws_iam_role.api.id
+  policy = jsonencode({ Statement = [{ Action = "sqs:SendMessage", Resource = "*" }] })
+}
+output "legacy_url" {
+  value = aws_sqs_queue.legacy.url
+}
+output "param" {
+  value = aws_ssm_parameter.url.name
+}
+`,
+	})
+	defer func(pi bool) { proc.AsPi = pi }(proc.AsPi)
+	proc.AsPi = false
+	ctx := context.Background()
+	in := infra(ctx, sb, func(limit int, args ...string) ([]hit, bool) { return grepHead(ctx, sb, limit, args...) }, raw)
+	if in == nil || in.Cut {
+		t.Fatalf("infra: %+v", in)
+	}
+	got := map[string]string{}
+	risks, notes := map[string][]string{}, map[string][]string{}
+	for _, r := range in.Resources {
+		notes[r.Addr] = append([]string{r.By}, r.Notes...)
+		var attrs []string
+		for _, a := range r.Attrs {
+			attrs = append(attrs, strings.TrimSpace(a.State+" "+a.Name)+pick(len(a.Refs) > 0, " ->"+strings.Join(a.Refs, ","), "")+pick(len(a.Gone) > 0, " !"+strings.Join(a.Gone, ","), ""))
+		}
+		got[r.Addr] = r.State + ": " + strings.Join(attrs, "; ")
+		risks[r.Addr] = r.Risks
+	}
+	want := map[string]string{
+		"aws_sqs_queue.orders":       "changed: changed visibility_timeout_seconds",
+		"aws_sqs_queue.dead":         "new: name",
+		"aws_ssm_parameter.shop_url": "moved: ",
+		"aws_iam_role_policy.api":    "changed: role ->aws_iam_role.api; changed policy",
+		"aws_iam_role.api":           "changed: ",
+		"aws_sqs_queue.legacy":       "removed: name",
+		"output.legacy_url":          ": value !aws_sqs_queue.legacy",
+		"output.param":               ": value !aws_ssm_parameter.shop_url",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("resources:\n%v\nwant\n%v", got, want)
+	}
+	if r := risks["aws_sqs_queue.legacy"]; len(r) != 1 || !strings.HasPrefix(r[0], "`output.legacy_url` still names it (`iam.tf:6`)") {
+		t.Errorf("legacy risks: %v", r)
+	}
+	if r := risks["aws_ssm_parameter.shop_url"]; len(r) != 1 || !strings.Contains(r[0], "output.param") {
+		t.Errorf("moved risks: %v", r)
+	}
+	if r := risks["aws_iam_role_policy.api"]; len(r) != 1 || r[0] != "`policy` sets resource to `*`: it holds for every resource." {
+		t.Errorf("policy risks: %v", r)
+	}
+	// a new import or moved block says the apply creates nothing; the base's import block is history
+	if n := notes["aws_iam_role.api"]; !reflect.DeepEqual(n, []string{"imported", "A new import block (`queue.tf:16`) adopts the existing `api`: the apply takes it into the state instead of creating it."}) {
+		t.Errorf("imported: %q", n)
+	}
+	if n := notes["aws_sqs_queue.dead"]; !reflect.DeepEqual(n, []string{"moved", "A new moved block (`queue.tf:12`) brings what the state holds as `aws_sqs_queue.all[\"dead\"]` here: the apply moves it instead of creating it."}) {
+		t.Errorf("moved in: %q", n)
+	}
+	if n := notes["aws_sqs_queue.orders"]; !reflect.DeepEqual(n, []string{""}) {
+		t.Errorf("an import block of the base: %q", n)
+	}
+	if c := in.Calls; !reflect.DeepEqual(c, map[string][]string{"infra": {"live/prod/main.tf:2"}}) {
+		t.Errorf("calls: %v", c)
+	}
+	if in := infra(ctx, sb, nil, "diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-a\n+b\n"); in != nil {
+		t.Errorf("no Terraform file: %+v", in)
+	}
+}
+
+// The list above the canvas: none while the cards fit one view; then a module a group, what an apply takes away first,
+// in a row what it manages before the rest, and no card from outside the PR. The canvas opens on what the PR does most
+// to, whichever module holds it, and of that on what an apply manages.
+func TestInfraList(t *testing.T) {
+	res := func(dir, addr, state string) Resource {
+		return Resource{Dir: dir, Addr: addr, State: state, Path: dir + "/main.tf"}
+	}
+	rs := []Resource{
+		res("a", "var.x", "new"), res("a", "data.aws_ami.x", "new"), res("a", "aws_sqs_queue.q", "new"), res("a", "aws_iam_role.gone", "removed"),
+		res("a", "aws_s3_bucket.b", "changed"), res("a", "aws_sqs_queue.ctx", ""), res("b", "module.m", "new"), res("b", "local.l", "new"),
+	}
+	if l := (&view{Data: Data{Infra: &Infra{Resources: rs}}}).infrastructure().List; l != nil {
+		t.Errorf("8 cards have a list: %v", l)
+	}
+	rs = append(rs, Resource{Dir: "b", Addr: "aws_db_instance.db", State: "new", By: "imported", Path: "b/main.tf"})
+	iv := (&view{Data: Data{Infra: &Infra{Resources: rs}}}).infrastructure()
+	var got []string
+	for _, l := range iv.List {
+		for _, r := range l.Rows {
+			s := l.Dir + " " + r.Chip + ":"
+			for _, c := range r.Cards {
+				s += " " + c.Addr
+			}
+			got = append(got, s)
+		}
+	}
+	want := []string{"a removed: aws_iam_role.gone", "a changed: aws_s3_bucket.b", "a new: aws_sqs_queue.q data.aws_ami.x var.x", "b imported: aws_db_instance.db", "b new: module.m local.l"}
+	if !slices.Equal(got, want) {
+		t.Errorf("list\n got %q\nwant %q", got, want)
+	}
+	for _, c := range iv.Cards {
+		if c.Listed != (c.Addr != "aws_sqs_queue.ctx") {
+			t.Errorf("%s: Listed %v", c.Addr, c.Listed)
+		}
+		if c.Open != (c.Addr == "aws_iam_role.gone") {
+			t.Errorf("%s: Open %v", c.Addr, c.Open)
+		}
+	}
+	l := []infList{
+		{Dir: "a", Rows: []infListRow{{Chip: "changed", Cards: []infCard{{ID: "a-var", Rank: 2}}}, {Chip: "new", Cards: []infCard{{ID: "a-new"}}}}},
+		{Dir: "b", Rows: []infListRow{{Chip: "changed", Cards: []infCard{{ID: "b-res"}}}}},
+	}
+	if got := infOpen(l); got != "b-res" || !l[1].Rows[0].Cards[0].Open || l[0].Rows[0].Cards[0].Open {
+		t.Errorf("the canvas opens on %s, want b-res and its entry alone marked: %+v", got, l)
+	}
+}

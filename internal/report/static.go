@@ -198,7 +198,7 @@ func grepHead(ctx context.Context, sb *proc.Sandbox, limit int, args ...string) 
 }
 
 // Static fills what the page takes from the diff, git and path rules, without a model: TestChanges, Kinds, Env,
-// Migrations and Excerpts. entered is the files the review's parts held. Its searches share staticTime, Before you
+// Migrations, Schema, Infra and Excerpts. entered is the files the review's parts held. Its searches share staticTime, Before you
 // merge's first; Excerpts has its own excerptTime.
 func Static(ctx context.Context, sb *proc.Sandbox, d *Data, entered []string) {
 	sctx, cancel := context.WithTimeout(ctx, staticTime)
@@ -217,9 +217,61 @@ func Static(ctx context.Context, sb *proc.Sandbox, d *Data, entered []string) {
 	}
 	d.TestChanges = testChanges(g, d.Diff, d.Outline)
 	d.Kinds = fileKinds(g, sb.Repo(), *d, entered)
+	stillNamed(g, d.Schema)
+	d.Infra = infra(sctx, sb, g, d.Diff)
 	ectx, cancel := context.WithTimeout(ctx, excerptTime)
 	defer cancel()
 	d.Excerpts = Excerpts(ectx, sb, *d, spans(*d))
+}
+
+// maxNamedCols is the dropped and renamed columns stillNamed searches for: each costs one git grep.
+const maxNamedCols = 12
+
+// stillNamed notes, on each column the PR drops or renames, the head's code lines that still name it by its old name
+// (Column.Named): a word search in the files that name its table too. Docs, tests and the .sql files beside the PR's
+// migrations (the schema's history) don't count.
+// ponytail: a text search. A same-named field of something else in such a file counts, and code that never spells
+// the table's name (a model class, a path) is missed; a parser per language when that misleads.
+func stillNamed(g search, ts []Table) {
+	history := map[string]bool{}
+	for _, t := range ts {
+		if t.Path != "" {
+			history[path.Dir(t.Path)] = true
+		}
+	}
+	searched := 0
+	for i := range ts {
+		t := &ts[i]
+		if t.Kind != "changed" {
+			continue
+		}
+		for j := range t.Cols {
+			c := &t.Cols[j]
+			old := map[string]string{"dropped": c.Name, "renamed": c.Was}[c.State]
+			if old == "" {
+				continue
+			}
+			if searched == maxNamedCols {
+				c.NamedCut = true
+				continue
+			}
+			searched++
+			word := regexp.MustCompile(`(?i)\b` + regexp.QuoteMeta(old) + `\b`)
+			// --all-match: the file has a line for each name; the lines it prints match either
+			hits, cut := g(maxHits, "-i", "-w", "-F", "--all-match", "-e", old, "-e", t.Name)
+			for _, h := range hits {
+				if !code(h.Path) || diff.Skip.MatchString(h.Path) || path.Ext(h.Path) == ".sql" && history[path.Dir(h.Path)] || !word.MatchString(h.Text) {
+					continue
+				}
+				if len(c.Named) == maxPlaces {
+					cut = true
+					break
+				}
+				c.Named = append(c.Named, h.at())
+			}
+			c.NamedCut = cut
+		}
+	}
 }
 
 // code is whether p is code a search counts: no doc, no test.
@@ -629,6 +681,13 @@ func spans(d Data) []Span {
 	for _, m := range d.Migrations {
 		for _, at := range slices.Concat(m.Docs, m.Tests) {
 			add(at)
+		}
+	}
+	for _, t := range d.Schema {
+		for _, c := range t.Cols {
+			for _, at := range c.Named {
+				add(at)
+			}
 		}
 	}
 	return out

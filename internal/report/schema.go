@@ -31,13 +31,16 @@ type Table struct {
 // Column is one column. State "new", "changed", "renamed", "dropped", or "" when the PR leaves it alone; Was what a
 // change changed ("text, nullable"), a rename's old name; Ref the table.column it references, OnDelete and OnUpdate
 // its key's actions ("cascade"); Guess: no key, the column's name points there (customer_id); Line the PR's line that
-// changes it.
+// changes it. Named: the head's code lines (path:line) that still name a column the PR drops or renames, by its old
+// name (Static, stillNamed); NamedCut: that search stopped early or wasn't run.
 type Column struct {
 	Name, Type, State, Was, Ref string
 	OnDelete, OnUpdate          string
 	Guess, Part                 bool     // Part: its primary key or unique constraint spans other columns too
 	Notes                       []string // "primary key", "not null", "unique", "default now()"
 	Line                        int
+	Named                       []string
+	NamedCut                    bool
 }
 
 // Index is an index the PR creates or drops: State "new" or "dropped".
@@ -1458,17 +1461,52 @@ type dbView struct {
 	Ref, New, Changed, Dropped bool
 	Guess, Context             bool
 	Many, ZeroOne, Exact       bool // the ends the lines show: zero or many, zero or one, exactly one
+	Uses, Names                bool // the code cards' lines: a part writes or reads a table, the head still names what goes
+	Order                      *dbOrder
 	Items                      []prow2
 }
 
 // dbTable is a table's card: Label its migration's ("Migration 0008"); Who the parts that write and read it (6.13);
 // Join what a join table joins; Cols its rows, More the columns the PR leaves alone when a changed table has more
-// than maxCols.
+// than maxCols. Before and After are the code cards beside it, in the page's order: what writes it, then what only
+// reads it or still names what the PR takes from it. The laid canvas reads left to right the way the rows go; there
+// what still names stands before the table, as a key's table does.
 type dbTable struct {
 	Table
 	ID, Label, Who, Join string
 	Cols, More           []dbCol
+	Before, After        []dbCode
 }
+
+// dbCode is a card of code beside a table's. Kind "part": a part of the map whose code writes or reads the tables
+// on the canvas (6.13), a row per use, Writes when one of them writes; Kind "names": the head's lines that still
+// name what the PR drops or renames (Static's search, the map's for a dropped table). More: the rows past maxUses;
+// Cut: a search stopped early.
+type dbCode struct {
+	ID, Kind, Label, Href string
+	Writes, Cut           bool
+	Rows                  []dbUse
+	More                  int
+}
+
+// dbUse is a row of a code card: Name the declaration or the place, Href where the page shows it, What it does
+// ("writes", "reads", "names", "imports") to Of, Text the count or the line it holds; Ref and Col the card and the
+// row its line ends at.
+type dbUse struct{ Name, Href, What, Of, Text, Ref, Col string }
+
+// dbOrder is Order at deploy, for a deploy where the code that runs today keeps running while the migration lands:
+// First what the migrations add (code that doesn't know it keeps running), Last what they take away (code that still
+// names it fails), by table and column. Renames: a sentence per column renamed in place, which is both at once.
+// Mixed: the one migration that adds and takes away, so no moment suits both. Named: the head's places that still
+// name what goes or is renamed, as the code cards list them, At the first of those cards.
+type dbOrder struct {
+	First, Last, Renames []string
+	Mixed, At            string
+	Named                int
+}
+
+// maxUses is the rows a code card shows, and the places it shows per column.
+const maxUses = 5
 
 // dbCol is a column's row: Sign the diff's mark for what the PR does (+ new, ~ changed or renamed, − dropped), Note
 // what it was and its constraints but the key, RefID and RefCol the card and row its reference points at when the
@@ -1544,6 +1582,8 @@ func (v *view) database() *dbView {
 		return cmp.Compare(pick(x.Kind == "dropped", "1", "0"), pick(y.Kind == "dropped", "1", "0"))
 	})
 	db.Tables = nextTo(db.Tables)
+	v.dbCode(db)
+	v.dbOrder(db)
 	// the items in the migrations' files, each once: what Before you merge and the parts hold about them
 	seen := map[string]bool{}
 	for _, k := range slices.Concat(v.Page.Before, v.lead, v.found) {
@@ -1555,6 +1595,165 @@ func (v *view) database() *dbView {
 		db.Items = append(db.Items, prow2{Kind: k.Kind, Title: k.Title, Place: k.Place, Href: "#" + k.ID})
 	}
 	return db
+}
+
+// dbOrder sets db's deploy order, and counts on it what the cards say still names a dropped column.
+func (v *view) dbOrder(db *dbView) {
+	if db.Order = deployOrder(v.Schema, len(v.Migrations) < 2); db.Order == nil {
+		return
+	}
+	for _, t := range db.Tables {
+		for _, c := range t.After {
+			if c.Kind == "names" {
+				db.Order.Named += len(c.Rows) + c.More
+				db.Order.At = cmp.Or(db.Order.At, c.ID)
+			}
+		}
+	}
+}
+
+// dbCode adds the code cards to db's tables: each part that writes or reads them, at the first table it uses, and
+// per table what still names its dropped and renamed columns, or the table itself when the PR drops it.
+func (v *view) dbCode(db *dbView) {
+	if v.Map != nil {
+		v.dbParts(db)
+	}
+	v.dbNamed(db)
+}
+
+// dbParts adds a card per part of the map whose code writes or reads db's tables, at the first table it uses.
+func (v *view) dbParts(db *dbView) {
+	label := map[string]string{}
+	for _, p := range v.Map.Parts {
+		label[p.ID] = p.Label
+	}
+	cards, at := map[string]*dbCode{}, map[string]int{}
+	var parts []string
+	for ti, t := range db.Tables {
+		if t.Kind == "context" || t.Kind == "dropped" {
+			continue
+		}
+		for _, st := range v.Map.Stores {
+			if !strings.EqualFold(bareName(st.Name), t.Name) {
+				continue
+			}
+			for _, sp := range st.Parts {
+				c := cards[sp.Part]
+				if c == nil {
+					c = &dbCode{ID: "dbp-" + slug(sp.Part), Kind: "part", Label: cmp.Or(label[sp.Part], sp.Part), Href: "#part-" + slug(sp.Part)}
+					cards[sp.Part], at[sp.Part] = c, ti
+					parts = append(parts, sp.Part)
+				}
+				for _, u := range sp.Uses {
+					c.Writes = c.Writes || u.Kind == "writes"
+					if len(c.Rows) == maxUses {
+						c.More++
+						continue
+					}
+					text := plural(u.N, "query", "queries")
+					if u.Through {
+						text = "through " + plural(u.N, "call", "calls")
+					}
+					c.Rows = append(c.Rows, dbUse{Name: u.Decl, Href: v.placeHref(u.At), What: u.Kind, Of: t.Name, Text: text, Ref: t.ID})
+				}
+			}
+		}
+	}
+	for _, p := range parts {
+		t := &db.Tables[at[p]]
+		if cards[p].Writes {
+			t.Before = append(t.Before, *cards[p])
+		} else {
+			t.After = append(t.After, *cards[p])
+		}
+		db.Uses = true
+	}
+}
+
+// dbNamed adds per table what still names its dropped and renamed columns, or the table itself when the PR drops it.
+func (v *view) dbNamed(db *dbView) {
+	gone := map[string]MapTable{}
+	if v.Map != nil {
+		for _, t := range v.Map.Tables {
+			gone[t.Name] = t
+		}
+	}
+	for i := range db.Tables {
+		t := &db.Tables[i]
+		c := dbCode{ID: t.ID + "-named", Kind: "names", Label: "Still named"}
+		row := func(place, what, of, col string) {
+			p, n, _ := span(place)
+			text := strings.Join(strings.Fields(v.headLine(p, n)), " ")
+			if r := []rune(text); len(r) > 60 {
+				text = string(r[:59]) + "…"
+			}
+			c.Rows = append(c.Rows, dbUse{Name: place, Href: v.placeHref(place), What: what, Of: of, Text: text, Ref: t.ID, Col: col})
+		}
+		for _, col := range t.Table.Cols {
+			c.Cut = c.Cut || col.NamedCut
+			for k, place := range col.Named {
+				if k == maxUses {
+					c.More += len(col.Named) - k
+					break
+				}
+				row(place, "names", cmp.Or(col.Was, col.Name), col.Name)
+			}
+		}
+		if m, ok := gone[t.Name]; ok && t.Kind == "dropped" {
+			c.Cut = c.Cut || m.Cut
+			for k, place := range slices.Concat(m.Imports, m.Named) {
+				if k == maxUses {
+					c.More += len(m.Imports) + len(m.Named) - k
+					break
+				}
+				row(place, pick(k < len(m.Imports), "imports", "names"), t.Name, "")
+			}
+		}
+		if len(c.Rows) > 0 {
+			t.After = append(t.After, c)
+			db.Names = true
+		}
+	}
+}
+
+// deployOrder is Order at deploy from the schema's cards; nil when the PR takes nothing away and renames nothing.
+// oneFile: the PR has one migration, so what it adds and takes away lands at the same moment.
+// ponytail: a column keeps its table's first file, not its own, so with more migrations Mixed stays empty; a file
+// per column when that is missed.
+func deployOrder(ts []Table, oneFile bool) *dbOrder {
+	o := &dbOrder{}
+	file := ""
+	for _, t := range ts {
+		switch t.Kind {
+		case "context":
+			continue
+		case "created":
+			o.First = append(o.First, t.Name)
+		case "dropped":
+			o.Last = append(o.Last, t.Name)
+		}
+		file = t.Path
+		if t.Kind != "changed" {
+			continue
+		}
+		for _, c := range t.Cols {
+			switch c.State {
+			case "new":
+				o.First = append(o.First, t.Name+"."+c.Name)
+			case "dropped":
+				o.Last = append(o.Last, t.Name+"."+c.Name)
+			case "renamed":
+				o.Renames = append(o.Renames, "`"+t.Name+"."+c.Was+"` is renamed in place: code from before the deploy names it, code from after it `"+c.Name+"`.")
+			}
+		}
+	}
+	if len(o.Last)+len(o.Renames) == 0 {
+		return nil
+	}
+	if oneFile && len(o.First) > 0 && len(o.Last) > 0 {
+		o.Mixed = migrationLabel(file)
+	}
+	return o
 }
 
 // nextTo is ts with each table outside the PR moved after the first of the PR's that a key joins it to.
