@@ -919,6 +919,7 @@ func TestConfigNote(t *testing.T) {
 		{"head only", added, "the defaults", `{"large_pr":"all"}`, no, changes + "the defaults"},
 		{"deleted", deleted, "`main`'s", "unread", no, changes + "`main`'s"},
 		{"broken head", added, "the defaults", `{"ignore":`, no, changes + "the defaults; the new one is broken: unexpected end of JSON input"},
+		{"head unreadable", changed, "`main`'s", "", wider, changes + "`main`'s; the new one couldn't be read to check it"},
 		{"wider", changed, "the defaults", `{"max_parts":"auto"}`, wider, changes + "the defaults; the new one would review more of its files"},
 	} {
 		head := func() string {

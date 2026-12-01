@@ -484,7 +484,6 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 // configNote is the walkthrough's note on a PR whose diff (raw) adds, changes or deletes review.json: the review read
 // the base branch's (used: "`main`'s" or "the defaults"), so the change applies after the merge. The head's version
 // (read only then) that doesn't load says why, before it's merged. wider: the head's settings would read more files.
-// A failed read of the head is "": the defaults, no error, the note still right.
 func configNote(raw, used, word string, head func() string, wider func(review.Settings) bool) string {
 	deleted := slices.Contains(diff.Deleted(raw), "review.json")
 	if !deleted && !slices.Contains(diff.Paths(raw), "review.json") {
@@ -494,7 +493,13 @@ func configNote(raw, used, word string, head func() string, wider func(review.Se
 	if deleted {
 		return note
 	}
-	switch h, err := review.LoadSettings(head()); {
+	// a file in the diff with a +++ line has content: "" is a failed read
+	// ponytail: a review.json the PR empties reads as unreadable too; rare, the File API would need an error to tell
+	h := head()
+	if h == "" {
+		return note + "; the new one couldn't be read to check it"
+	}
+	switch h, err := review.LoadSettings(h); {
 	case err != nil:
 		note += "; the new one is broken: " + text.OneLine(err.Error(), 120)
 	case wider(h):
