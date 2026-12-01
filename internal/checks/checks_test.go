@@ -3,6 +3,7 @@ package checks
 import (
 	"context"
 	"diffharbor/internal/proc"
+	"encoding/json"
 	"maps"
 	"os"
 	"os/exec"
@@ -350,5 +351,30 @@ func TestBaseCI(t *testing.T) {
 	}
 	if got := CITests(t.Context(), sb); got != "added.yml" {
 		t.Errorf("the head's: %q", got)
+	}
+}
+
+// TestOxlintrc: the config is JSON with React Doctor's plugin and rules when it's there, and without both when not.
+func TestOxlintrc(t *testing.T) {
+	defer func(p string) { reactDoctor = p }(reactDoctor)
+	for _, have := range []bool{false, true} {
+		reactDoctor = filepath.Join(t.TempDir(), "index.js")
+		if have {
+			os.WriteFile(reactDoctor, nil, 0o644)
+		}
+		var c struct { // json matches keys case-insensitively
+			JSPlugins []struct{ Specifier string }
+			Rules     map[string]any
+		}
+		if err := json.Unmarshal([]byte(oxlintrc()), &c); err != nil {
+			t.Fatal(have, err)
+		}
+		if c.Rules["react/exhaustive-deps"] == nil {
+			t.Errorf("have %v: no exhaustive-deps", have)
+		}
+		gotPlugin := len(c.JSPlugins) == 1 && c.JSPlugins[0].Specifier == reactDoctor
+		if gotPlugin != have || (c.Rules["react-doctor/no-random-key"] != nil) != have {
+			t.Errorf("have %v: plugin %+v, rules %v", have, c.JSPlugins, c.Rules)
+		}
 	}
 }

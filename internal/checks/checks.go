@@ -72,13 +72,37 @@ linters:
 `
 
 // oxlintConfig: type-aware bug classes tsc and biome don't check (floating and misused promises, non-exhaustive
-// switches over unions, hooks called conditionally). Reported on added lines only: a large TS repo had 49 older hits.
-const oxlintConfig = `{"plugins":["typescript","react"],"categories":{"correctness":"off"},"rules":{
+// switches over unions, hooks called conditionally or missing a dependency). Reported on added lines only: a large TS
+// repo had 49 older hits.
+const oxlintConfig = `{"plugins":["typescript","react"],"categories":{"correctness":"off"},%s"rules":{
 "typescript/no-floating-promises":["error",{"ignoreVoid":true,"ignoreIIFE":true}],
 "typescript/no-misused-promises":["error",{"checksVoidReturn":{"attributes":false}}],
 "typescript/await-thenable":"error",
 "typescript/switch-exhaustiveness-check":["error",{"considerDefaultExhaustiveForUnions":true}],
-"react/rules-of-hooks":"error"}}`
+"react/rules-of-hooks":"error",
+"react/exhaustive-deps":"error"%s}}`
+
+// reactDoctor is oxlint-plugin-react-doctor's entry; its rules below are React bugs the react plugin misses: state
+// mutated in place, effects that leak or race, keys that reset a list. exhaustive-deps already flags an async effect.
+var reactDoctor = cmp.Or(os.Getenv("DIFFHARBOR_REACT_DOCTOR"), "/usr/local/lib/node_modules/oxlint-plugin-react-doctor/dist/index.js")
+
+const reactDoctorRules = `,
+"react-doctor/no-direct-state-mutation":"error",
+"react-doctor/no-fetch-in-effect":"error",
+"react-doctor/no-derived-state":"error",
+"react-doctor/effect-observer-needs-disconnect":"error",
+"react-doctor/effect-raf-loop-needs-cancel":"error",
+"react-doctor/no-array-index-as-key":"error",
+"react-doctor/no-random-key":"error"`
+
+// oxlintrc is oxlintConfig with React Doctor's rules when the plugin is there: oxlint refuses a config whose plugin
+// it can't load, and the section would read as no findings.
+func oxlintrc() string {
+	if _, err := os.Stat(reactDoctor); err != nil {
+		return fmt.Sprintf(oxlintConfig, "", "")
+	}
+	return fmt.Sprintf(oxlintConfig, `"jsPlugins":[{"name":"react-doctor","specifier":`+strconv.Quote(reactDoctor)+`}],`, reactDoctorRules)
+}
 
 // drizzleRules: a Drizzle delete or update without .where() hits every row. Written for TypeScript, copied for Tsx.
 const drizzleRules = `id: drizzle-delete-without-where
@@ -280,7 +304,7 @@ func Run(ctx context.Context, sb *proc.Sandbox, scripts []Script, patch string, 
 		if at("tsconfig.json") && len(rel) > 0 {
 			section("oxlint --type-aware (added lines)"+where, grep(run("oxlint", append([]string{
 				"--type-aware", "--disable-nested-config",
-				"-c", config("oxlintrc.json", oxlintConfig), "-f", "unix",
+				"-c", config("oxlintrc.json", oxlintrc()), "-f", "unix",
 			}, rel...)...), func(l string) bool {
 				m := atLine.FindStringSubmatch(l)
 				return m != nil && addedHere[m[1]+":"+m[2]] &&
