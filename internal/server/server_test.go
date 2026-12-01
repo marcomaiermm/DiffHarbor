@@ -953,3 +953,55 @@ func TestResumeChat(t *testing.T) {
 		t.Fatal("a comment for a forge that is off isn't kept")
 	}
 }
+
+// A shutdown pauses the running jobs, whatever error they end with, and starts no queued one: the review's pending file and the comment's chat file
+// stay for the next start, neither start counted against maxStarts.
+func TestShutdownPauses(t *testing.T) {
+	proc.DataDir = t.TempDir()
+	started := make(chan string, 3)
+	p := newPool(2, func(ctx context.Context, e *forge.Event) error {
+		wait := func() { started <- e.Key(); <-ctx.Done() }
+		if e.Kind != "pull_request" {
+			wait()
+			return errors.New("signal: killed") // a pass killed with its process group
+		}
+		// as runJob: an error from before Review's own pause (a failed Refresh) keeps the review too
+		return review(e, nil, func() error { wait(); return paused(ctx, errors.New("refresh: EOF")) })
+	})
+	r, queued, c := ev("o/r", 1, ""), ev("o/q", 2, ""), ev("o/c", 3, "issue_comment")
+	r.PullRequest.Head.SHA, queued.PullRequest.Head.SHA = "abc", "def"
+	t.Cleanup(func() { latest.Lock(); clear(latest.m); latest.Unlock(); chats.Clear() })
+	pushed(r)
+	pushed(queued)
+	if asked(c) != nil {
+		t.Fatal("chat not saved")
+	}
+	chat, _ := chats.Load(c)
+	p.add(r)
+	p.add(c)
+	p.add(queued)
+	for range 2 {
+		select {
+		case <-started:
+		case <-time.After(10 * time.Second):
+			t.Fatal("jobs didn't start")
+		}
+	}
+	if !p.close(10 * time.Second) {
+		t.Fatal("jobs still running")
+	}
+	if len(started) != 0 {
+		t.Fatal("a queued job started during the shutdown:", <-started)
+	}
+	if !proc.Exists(pendingFile(prKey(r))) || !proc.Exists(pendingFile(prKey(queued))) || !proc.Exists(chat.(string)) {
+		t.Fatal("a paused or queued job is off disk")
+	}
+	if n := pendingStarts(t, prKey(r)); n != 0 {
+		t.Fatal("the paused review counted a start:", n)
+	}
+	pc := pending{Event: &forge.Event{}}
+	b, _ := os.ReadFile(chat.(string))
+	if json.Unmarshal(b, &pc) != nil || pc.Starts != 0 || pc.PullRequest.Number != 3 {
+		t.Fatalf("the paused chat: %s", b)
+	}
+}

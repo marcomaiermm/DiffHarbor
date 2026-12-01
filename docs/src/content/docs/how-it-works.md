@@ -83,7 +83,8 @@ Runners for both:
 - Up to 100 jobs wait. Past that the webhook gets a 503.
 - GitHub doesn't retry a 503 on its own: DiffHarbor asks GitHub to redeliver what got no 2xx in the last 6 hours, on start and every 30 minutes ([GitHub](../configuration/#github)). A GitLab webhook is retried only briefly.
 - Waiting reviews survive a restart, as many as the queue takes. The rest run on their PR's next push or the next restart. Waiting answers to comments survive it too, each delivery on its own.
-- A review or an answer that was running each of the last 3 times the server stopped isn't run again: the review's head is marked failed, the answer dropped. A push starts a review's count over. Every job running at a crash or deploy counts it, also one that didn't cause it.
+- A deploy pauses a running review: on `SIGTERM` (or Ctrl-C) the server takes no more webhooks, stops the running jobs and their processes, and the walkthrough says "⏸️ Review of `abc1234` paused: the server is restarting, it resumes on its own." The commit status stays pending. After the restart the review runs again from the beginning, not from where it stopped. A running answer to a comment is answered after the restart, without a note.
+- A review or an answer that was running each of the last 3 times the server stopped isn't run again: the review's head is marked failed, the answer dropped. A push starts a review's count over. Every job running at a crash, or at a stop that didn't shut down within 20 seconds, counts it, also one that didn't cause it. A clean deploy doesn't.
 
 ## Talking to the bot
 

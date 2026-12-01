@@ -1,6 +1,7 @@
 package job
 
 import (
+	"context"
 	"diffharbor/internal/checks"
 	"diffharbor/internal/forge"
 	"diffharbor/internal/proc"
@@ -129,6 +130,46 @@ func TestReviewPanicFails(t *testing.T) {
 		err := Review(t.Context(), panicForge{skipForge{pr: pr}}, e, "")
 		if err == nil || !strings.HasPrefix(err.Error(), "panic: boom") || pr.status != want {
 			t.Fatalf("%s: %v %q", cfg, err, pr.status)
+		}
+	}
+}
+
+// stopPR's forge call ends the job's ctx with cause, as a server shutdown or a push does mid-review.
+type stopPR struct {
+	*skipPR
+	stop func()
+}
+
+func (p stopPR) ReadToken() (string, error) { p.stop(); return "", errors.New("killed") }
+
+type stopForge struct {
+	skipForge
+	pr stopPR
+}
+
+func (f stopForge) Open(*forge.Event) (forge.PR, error) { return f.pr, nil }
+func (stopForge) Instance() string                      { return "test" }
+
+// A shutdown mid-review pauses it: the walkthrough says so, the status stays pending and the server gets ErrShutdown
+// to keep the job. A push or a close stops it as before.
+func TestReviewPausedOnShutdown(t *testing.T) {
+	proc.CacheDir = t.TempDir()
+	for _, c := range []struct {
+		cause      error
+		note, want string
+		err        error
+	}{
+		{ErrShutdown, "⏸️ Review of `aaaaaaa` paused: the server is restarting, it resumes on its own.", "pending Review paused: server restarting", ErrShutdown},
+		{nil, "⏹️ Review of `aaaaaaa` stopped.", "error Review stopped", nil},
+	} {
+		ctx, cancel := context.WithCancelCause(t.Context())
+		pr := &skipPR{cfg: `{"allow_failure":false}`}
+		e := &forge.Event{Action: "opened"}
+		e.Repository.ID, e.Repository.DefaultBranch = 1, "main"
+		e.PullRequest.State, e.PullRequest.Head.SHA, e.PullRequest.Base.Ref = "open", strings.Repeat("a", 40), "main"
+		err := Review(ctx, stopForge{pr: stopPR{pr, func() { cancel(c.cause) }}}, e, "")
+		if !errors.Is(err, c.err) || err != nil && c.err == nil || pr.status != c.want || !strings.Contains(pr.notes[len(pr.notes)-1], c.note) {
+			t.Fatalf("cause %v: %v %q %q", c.cause, err, pr.status, pr.notes[len(pr.notes)-1])
 		}
 	}
 }

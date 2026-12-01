@@ -140,6 +140,11 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 			}
 			s.Write(fmt.Sprintf("⚠️ Review of `%s` not started: cleaning up after the last job failed, %s.", sha[:7], retry), "")
 			p.Status(sha, "error", "Review not started: cleanup failed, "+retry)
+		case err != nil && !panicked && errors.Is(context.Cause(ctx), ErrShutdown): // a deploy: the server keeps it queued
+			log.Println(key, sha[:7], "paused")
+			s.Write(fmt.Sprintf("⏸️ Review of `%s` paused: the server is restarting, it resumes on its own.", sha[:7]), "")
+			p.Status(sha, "pending", "Review paused: server restarting")
+			err = ErrShutdown
 		case err != nil && ctx.Err() != nil && !panicked: // PR closed or a newer push: that one gets the review
 			log.Println(key, sha[:7], "stopped")
 			s.Write(fmt.Sprintf("⏹️ Review of `%s` stopped.", sha[:7]), "")
@@ -529,6 +534,10 @@ func allowFailure(p forge.PR, cfg review.Settings) forge.PR {
 
 // ErrMoved is GiveUp's for a PR whose head isn't the queued one any more: the runs that stopped were on another.
 var ErrMoved = errors.New("the head moved")
+
+// ErrShutdown is the cause the server cancels its running jobs with on SIGTERM: a review says it is paused and returns
+// it, the server keeps the job on disk for the next start.
+var ErrShutdown = errors.New("server shutting down")
 
 // GiveUp marks e's review failed without running it: the server stopped during each of its last tries times. Another
 // error: the walkthrough's note isn't out, the server tries again.
