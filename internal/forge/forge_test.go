@@ -296,6 +296,7 @@ func TestLoadStickyAlias(t *testing.T) {
 	walk := func(sha string) string { return State{SHA: sha, Secret: "S"}.render("", "", "", nil) }
 	own := Note{ID: 9, Login: "new-bot", Body: walk("own"), Ours: true}
 	old := Note{ID: 7, Login: "old-bot", Body: walk("old"), Ours: true, Alias: true}
+	older := Note{ID: 5, Login: "older-bot", Body: walk("older"), Ours: true, Alias: true}
 	human := Note{ID: 3, Login: "kev", Body: walk("forged")}
 	for _, c := range []struct {
 		name    string
@@ -304,8 +305,9 @@ func TestLoadStickyAlias(t *testing.T) {
 		sha     string
 		replace bool
 	}{
-		{"alias", []Note{human, old}, 0, "old", true},
-		{"own first", []Note{old, own}, 9, "own", false},
+		{"alias", []Note{older, human, old}, 0, "old", true},
+		{"own first", []Note{own, old}, 9, "own", false},
+		{"own after an alias", []Note{old, own}, 9, "own", false},
 		{"not an alias", []Note{human}, 0, "", false},
 	} {
 		s, err := LoadSticky(notesPR{ns: c.ns})

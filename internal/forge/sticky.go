@@ -79,7 +79,7 @@ func LargeTicked(from, to string) bool {
 }
 
 // LoadSticky finds the walkthrough comment. Only our bot's comment counts: its state decides what gets re-reviewed.
-// Without one of its own, an alias's walkthrough (a former bot user) gives its state to a new one: not ours to edit.
+// Without one of its own, the newest alias's walkthrough (a former bot user) gives its state to a new one: not ours to edit.
 func LoadSticky(pr PR) (*Sticky, error) {
 	ns, err := pr.Notes()
 	if err != nil {
@@ -95,9 +95,7 @@ func LoadSticky(pr PR) (*Sticky, error) {
 			s.id, s.State = n.ID, parseState(n.Body)
 			return s, nil
 		}
-		if old == nil {
-			old = &n
-		}
+		old = &n // notes come oldest first: after two token changes the last alias's state is the newest
 	}
 	if old != nil { // #note_: only GitLab has aliases
 		s.State = parseState(old.Body)
