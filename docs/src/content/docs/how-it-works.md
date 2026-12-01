@@ -25,6 +25,7 @@ Your own go in [`.review/checks.sh`](../per-repo/).
 
 - Up to 60k characters per pass: code first, then tests, data, stylesheets and docs. Larger PRs can be reviewed [in parts](../per-repo/#large-prs).
 - Left out: lockfiles, build output, vendored code, binaries and generated code (by name, Drizzle's migration snapshots or a "Code generated … DO NOT EDIT" header).
+- Left out too, but named to the model: mechanical changes static analysis has already checked. The same edit repeated across files (the first file stays, it shows the edit), files moved without changes and whitespace-only changes. The walkthrough lists them.
 
 ## Pushes
 

@@ -191,7 +191,11 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	guide := ReportURL != "" && cfg.Reports(len(prFiles)) // a large PR: a reading order and a report
 	// A diff past diff.Max: in parts once someone asked for them on this PR, else code first up to diff.Max.
 	s.State.Large = s.State.Large || e.Action == "large"
-	parts, omitted := diff.Filter(raw, sb.Repo(), only, cfg.Ignored, cfg.Parts(s.State.Large))
+	skip, note := outline.Unread()
+	parts, omitted := diff.Filter(raw, sb.Repo(), only, func(p string) bool { return skip[p] || cfg.Ignored(p) }, cfg.Parts(s.State.Large))
+	if len(parts) > 0 {
+		parts[len(parts)-1] += note
+	}
 	d := strings.Join(parts, "")
 	sp.DiffChars = utf8.RuneCountInString(d)
 	if strings.TrimSpace(d) == "" {

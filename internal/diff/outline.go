@@ -183,6 +183,34 @@ func (o Outline) Skippable() map[string]bool {
 	return s
 }
 
+// Unread is the mechanical files a review needn't read, and a note for its diff naming them: of a repeated edit
+// every file but the first, which shows the edit; moved and whitespace-only files whole. Generated ones Filter drops.
+func (o Outline) Unread() (map[string]bool, string) {
+	skip := map[string]bool{}
+	var names []string
+	for _, g := range o.Mechanical {
+		fs := g.Files
+		switch {
+		case strings.HasPrefix(g.What, "Same edit"):
+			fs = fs[1:]
+		case strings.HasPrefix(g.What, "Lockfiles"):
+			continue
+		}
+		for _, f := range fs {
+			_, to, ok := strings.Cut(f, " → ")
+			if !ok {
+				to = f
+			}
+			skip[to] = true
+			names = append(names, f)
+		}
+	}
+	if len(names) == 0 {
+		return skip, ""
+	}
+	return skip, fmt.Sprintf("\n# %d mechanical file(s) left out (the same edit as a file shown, moved without changes, or whitespace only): %s\n", len(names), strings.Join(names[:min(len(names), 100)], ", "))
+}
+
 // cases lists "path: name" for each test case by name.
 func cases(m map[string][]string) []string {
 	var s []string

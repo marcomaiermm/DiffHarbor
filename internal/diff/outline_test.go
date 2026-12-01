@@ -119,6 +119,10 @@ new file mode 100644
 	if s := o.Skippable(); !s["b.go"] || !s["pkg1/x.go"] || s["auth_test.go"] {
 		t.Errorf("skippable %v", s)
 	}
+	// the first file of a repeated edit stays, it shows the edit; lockfiles Filter drops itself
+	if u, note := o.Unread(); u["pkg0/x.go"] || !u["pkg1/x.go"] || !u["pkg2/x.go"] || !u["b.go"] || !u["fmt.go"] || u["go.sum"] || !strings.HasPrefix(note, "\n# 4 mechanical file(s) left out") {
+		t.Errorf("unread %v %q", u, note)
+	}
 }
 
 // A CI workflow runs with the repo's secrets: code, like the Dockerfile beside it, not data like renovate.json.
