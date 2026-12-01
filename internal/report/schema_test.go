@@ -403,6 +403,25 @@ orders changed base=true db/migrations/0015_idx.sql:3
 parent dropped base=true db/migrations/0015_idx.sql:4
   id "bigint"  was="" ref= [primary key] @0
 `,
+	}, {
+		name: "a column filled before it is set NOT NULL, a default dropped after the add",
+		diff: newFile("db/migrations/0016_fill.sql", "ALTER TABLE orders ADD COLUMN region text;\nUPDATE orders SET region = 'eu';\n"+
+			"ALTER TABLE orders ALTER COLUMN region SET NOT NULL;\nALTER TABLE orders ADD COLUMN tier text NOT NULL DEFAULT 'free';\n"+
+			"ALTER TABLE orders ALTER COLUMN tier DROP DEFAULT;\n"),
+		base: schemaBase,
+		want: `orders changed base=true db/migrations/0016_fill.sql:1
+  id "bigserial"  was="" ref= [primary key] @0
+  user_id "bigint"  was="" ref=users.id [] @0
+  total "numeric(10, 2)"  was="" ref= [] @0
+  note "text"  was="" ref= [] @0
+  legacy_code "text"  was="" ref= [] @0
+  region "text" new was="" ref= [not null] @3
+  tier "text" new was="" ref= [not null] @5
+  risk: Setting 'region' NOT NULL fails while any row holds a null, and with no default an insert that leaves it out fails from then on.
+  risk: 'tier' stays NOT NULL once its default is dropped: an insert that leaves it out fails from then on.
+users context base=true :0
+  id "bigserial"  was="" ref= [primary key] @0
+`,
 	}}
 	for _, c := range cases {
 		d := Data{Diff: c.diff}

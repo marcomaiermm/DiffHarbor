@@ -77,6 +77,12 @@ type scol struct {
 	line                int
 	gone, guess         bool
 	auto                bool // its value fills itself: GENERATED, AUTO_INCREMENT
+	strict, bare        bool // as its own declaration has it: NOT NULL, and NOT NULL with nothing that fills it
+}
+
+// unfilled: NOT NULL with nothing that fills it, so a row that leaves it out is refused.
+func (c *scol) unfilled() bool {
+	return (c.notNull || c.pk) && (c.def == "" || strings.EqualFold(c.def, "null")) && !c.auto && !strings.Contains(c.typ, "serial")
 }
 
 type stab struct {
@@ -430,14 +436,19 @@ func schemaRisks(t Table, b, h *stab, head sdb) []string {
 		if b != nil {
 			was = b.find(cmp.Or(c.from, c.name))
 		}
+		fresh := !h.created && was == nil && !c.guess && c.unfilled() // new on a table the base has, and nothing fills it
 		switch {
 		case c.gone:
 			if by := head.refsTo(t.Name, c.name); by != "" {
 				out = append(out, fmt.Sprintf("`%s` is dropped while %s still references it.", c.name, by))
 			}
 			continue
-		case !h.created && was == nil && !c.guess && (c.notNull || c.pk) && (c.def == "" || strings.EqualFold(c.def, "null")) && !c.auto && !strings.Contains(c.typ, "serial"):
+		case fresh && c.bare:
 			out = append(out, fmt.Sprintf("`%s` is NOT NULL with no default: adding it fails while `%s` has rows, and once it is there an insert that leaves it out fails.", c.name, t.Name))
+		case fresh && c.strict: // added with a default that filled the rows, dropped by a later statement
+			out = append(out, fmt.Sprintf("`%s` stays NOT NULL once its default is dropped: an insert that leaves it out fails from then on.", c.name))
+		case fresh: // added nullable, set NOT NULL by a later statement: the backfill between them isn't read
+			out = append(out, fmt.Sprintf("Setting `%s` NOT NULL fails while any row holds a null, and with no default an insert that leaves it out fails from then on.", c.name))
 		case was != nil && !was.notNull && !was.pk && (c.notNull || c.pk): // a primary key is NOT NULL too
 			out = append(out, fmt.Sprintf("Setting `%s` NOT NULL fails while any row holds a null.", c.name))
 		}
@@ -1114,6 +1125,7 @@ func colDef(ws []string) (*scol, [][2]string) {
 		}
 		name = ""
 	}
+	c.strict, c.bare = c.notNull || c.pk, c.unfilled()
 	return c, keys
 }
 
