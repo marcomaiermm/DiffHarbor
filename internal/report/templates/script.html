@@ -451,6 +451,7 @@
     erd.addEventListener("focusin", e => { light(e.target.closest("tr[data-ref]")); reach(e.target); });
     // a link to a card (Order at deploy's count, an entry of the list above a canvas) goes to it on the canvas
     document.addEventListener("click", e => {
+      if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; // a new tab or window is the browser's
       const card = document.getElementById(e.target.closest("a[data-dbgo]")?.hash.slice(1));
       if (!card || !erd.contains(card)) return;
       e.preventDefault();

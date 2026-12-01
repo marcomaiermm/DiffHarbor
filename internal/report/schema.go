@@ -1470,12 +1470,14 @@ type dbView struct {
 // Join what a join table joins; Cols its rows, More the columns the PR leaves alone when a changed table has more
 // than maxCols. Before and After are the code cards beside it, in the page's order: what writes it, then what only
 // reads it or still names what the PR takes from it. The laid canvas reads left to right the way the rows go; there
-// what still names stands before the table, as a key's table does.
+// what still names stands before the table, as a key's table does. NamedCut: the search for what still names stopped
+// early and found nothing, so no card says it.
 type dbTable struct {
 	Table
 	ID, Label, Who, Join string
 	Cols, More           []dbCol
 	Before, After        []dbCode
+	NamedCut             bool
 }
 
 // dbCode is a card of code beside a table's. Kind "part": a part of the map whose code writes or reads the tables
@@ -1646,7 +1648,8 @@ func (v *view) dbParts(db *dbView) {
 				}
 				for _, u := range sp.Uses {
 					c.Writes = c.Writes || u.Kind == "writes"
-					if len(c.Rows) == maxUses {
+					// past maxUses a table's first use still gets its row: it is the card's line to that table
+					if len(c.Rows) >= maxUses && slices.ContainsFunc(c.Rows, func(r dbUse) bool { return r.Ref == t.ID }) {
 						c.More++
 						continue
 					}
@@ -1712,6 +1715,8 @@ func (v *view) dbNamed(db *dbView) {
 		if len(c.Rows) > 0 {
 			t.After = append(t.After, c)
 			db.Names = true
+		} else {
+			t.NamedCut = c.Cut
 		}
 	}
 }

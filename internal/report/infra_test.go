@@ -5,6 +5,7 @@ import (
 	"diffharbor/internal/proc"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -221,6 +222,63 @@ output "param" {
 	}
 	if in := infra(ctx, sb, nil, "diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-a\n+b\n"); in != nil {
 		t.Errorf("no Terraform file: %+v", in)
+	}
+	// git can't list the modules (out of time): the section stays and says it is short
+	done, cancel := context.WithCancel(ctx)
+	cancel()
+	if in := infra(done, sb, nil, raw); in == nil || !in.Cut || len(in.Resources) != 0 {
+		t.Errorf("no listing: %+v", in)
+	}
+}
+
+// The fixed rules read a "*" anywhere in a list and name the range that is open, IPv6's too; egress and a path's /*
+// are none.
+func TestInfraRisks(t *testing.T) {
+	rs := []Resource{{Addr: "aws_iam_policy.p", State: "new", Attrs: []Attr{
+		{Name: "statement.actions", Value: `["s3:GetObject", "*"]`},
+		{Name: "statement.resources", Value: `[aws_s3_bucket.b.arn, "${aws_s3_bucket.b.arn}/*"]`},
+		{Name: "ingress.ipv6_cidr_blocks", Value: `["::/0"]`},
+		{Name: "ingress.cidr_blocks", Value: `["10.0.0.0/8", "0.0.0.0/0"]`},
+		{Name: "egress.cidr_blocks", Value: `["0.0.0.0/0"]`},
+	}}}
+	infraRisks(rs)
+	want := []string{
+		"`statement.actions` sets action to `*`: every action is allowed.",
+		"`ingress.ipv6_cidr_blocks` holds `::/0`: every address on the internet.",
+		"`ingress.cidr_blocks` holds `0.0.0.0/0`: every address on the internet.",
+	}
+	if !slices.Equal(rs[0].Risks, want) {
+		t.Errorf("risks\n got %q\nwant %q", rs[0].Risks, want)
+	}
+}
+
+// Of the cards' room the blocks the PR touches come first, a later module's too: a module's context cards don't crowd
+// them out. A module's callers past maxPlaces are counted, not dropped.
+func TestInfraRoom(t *testing.T) {
+	hub := func(v string) string {
+		s := "resource \"null_resource\" \"hub\" {\n  triggers = { v = \"" + v + "\" }\n}\n"
+		for i := range maxResources + 10 {
+			s += "resource \"null_resource\" \"s" + strconv.Itoa(i) + "\" {\n  triggers = { h = null_resource.hub.id }\n}\n"
+		}
+		return s
+	}
+	x := func(v string) string {
+		return "resource \"null_resource\" \"x\" {\n  triggers = { v = \"" + v + "\" }\n}\n"
+	}
+	files := []string{"a/main.tf", "b/main.tf"}
+	texts := map[string]string{"refs/base:a/main.tf": hub("1"), "HEAD:a/main.tf": hub("2"), "refs/base:b/main.tf": x("1"), "HEAD:b/main.tf": x("2")}
+	in := &Infra{}
+	changed := in.read([]string{"a", "b"}, files, files, texts, map[string]bool{})
+	if n := len(in.Resources); n != maxResources || !in.Cut || !changed["a"] || !changed["b"] || in.Resources[n-1].Addr != "null_resource.x" || in.Resources[n-1].State != "changed" {
+		t.Errorf("%d cards, cut %v, changed %v, last %+v", len(in.Resources), in.Cut, changed, in.Resources[len(in.Resources)-1])
+	}
+	calls := make([]string, maxPlaces+5)
+	for i := range calls {
+		calls[i] = "live/" + strconv.Itoa(i) + "/main.tf:2"
+	}
+	iv := (&view{Data: Data{Infra: &Infra{Resources: in.Resources, Calls: map[string][]string{"b": calls}}}}).infrastructure()
+	if len(iv.Calls) != 1 || len(iv.Calls[0].At) != maxPlaces || iv.Calls[0].More != 5 {
+		t.Errorf("calls: %+v", iv.Calls)
 	}
 }
 

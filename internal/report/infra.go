@@ -598,7 +598,8 @@ func compareMod(dir string, b, h tfmod) []Resource {
 
 var (
 	openCIDR = regexp.MustCompile(`(?:^|[^0-9.])0\.0\.0\.0/0|::/0`)
-	wildcard = regexp.MustCompile(`(?i)\b(action|resource|principal|identifier)s?"?\s*[=:]\s*\[?\s*"\*"`)
+	// a "*" alone or anywhere in the list: ["s3:GetObject", "*"]
+	wildcard = regexp.MustCompile(`(?i)\b(action|resource|principal|identifier)s?"?\s*[=:]\s*(?:\[[^\]]*?)?"\*"`)
 	wildSays = map[string]string{"action": "every action is allowed", "resource": "it holds for every resource", "principal": "it holds for everyone", "identifier": "it holds for everyone"}
 )
 
@@ -631,8 +632,8 @@ func infraRisks(rs []Resource) {
 			if m := wildcard.FindStringSubmatch(leaf + " = " + a.Value); m != nil && !wildcard.MatchString(leaf+" = "+a.Was) {
 				add(i, fmt.Sprintf("`%s` sets %s to `*`: %s.", a.Name, strings.ToLower(m[1]), wildSays[strings.ToLower(m[1])]))
 			}
-			if openCIDR.MatchString(a.Value) && !openCIDR.MatchString(a.Was) && !strings.Contains(strings.ToLower(a.Name), "egress") {
-				add(i, fmt.Sprintf("`%s` holds `0.0.0.0/0`: every address on the internet.", a.Name))
+			if m := openCIDR.FindString(a.Value); m != "" && !openCIDR.MatchString(a.Was) && !strings.Contains(strings.ToLower(a.Name), "egress") {
+				add(i, fmt.Sprintf("`%s` holds `%s`: every address on the internet.", a.Name, pick(strings.HasSuffix(m, "::/0"), "::/0", "0.0.0.0/0")))
 			}
 		}
 	}
@@ -744,8 +745,8 @@ func tfList(ctx context.Context, sb *proc.Sandbox, ref string, dirs []string) (f
 }
 
 // infra reads the modules whose Terraform files the diff touches, whole, at refs/base and at the head, and compares
-// them block by block: a block that moves between a module's files is the same block. nil when the diff touches none
-// or git can't list them.
+// them block by block: a block that moves between a module's files is the same block. nil when the diff touches none;
+// Cut alone when git can't list them.
 // ponytail: a module is its directory; one the PR renames reads as removed and new. Pair the directories by the
 // diff's renames if that shows up.
 func infra(ctx context.Context, sb *proc.Sandbox, g search, raw string) *Infra {
@@ -765,8 +766,8 @@ func infra(ctx context.Context, sb *proc.Sandbox, g search, raw string) *Infra {
 	}
 	base, ok := tfList(ctx, sb, "refs/base", dirs)
 	head, ok2 := tfList(ctx, sb, "HEAD", dirs)
-	if !ok || !ok2 {
-		return nil
+	if !ok || !ok2 { // out of time, mostly: the page says the view is short, not that the PR touches no Terraform
+		return &Infra{Cut: true}
 	}
 	in := &Infra{}
 	var specs []string
@@ -788,7 +789,8 @@ func infra(ctx context.Context, sb *proc.Sandbox, g search, raw string) *Infra {
 		}
 	}
 	changed := in.read(dirs, base, head, texts, unread)
-	// who calls a changed module: the head's source lines with a local path that ends in its directory
+	// who calls a changed module: the head's source lines with a local path that ends in its directory. All the search
+	// hands over (maxHits at most): the page shows the first and counts the rest
 	hits, cut := g(maxHits, "-E", "-e", `source[[:space:]]*=[[:space:]]*"\.\.?/`, "--", "*.tf", "*.tofu")
 	in.Cut = in.Cut || cut
 	for _, h := range hits {
@@ -796,7 +798,7 @@ func infra(ctx context.Context, sb *proc.Sandbox, g search, raw string) *Infra {
 		if m == nil {
 			continue
 		}
-		if d := path.Join(path.Dir(h.Path), m[1]); changed[d] && len(in.Calls[d]) < maxPlaces {
+		if d := path.Join(path.Dir(h.Path), m[1]); changed[d] {
 			if in.Calls == nil {
 				in.Calls = map[string][]string{}
 			}
@@ -810,21 +812,37 @@ func infra(ctx context.Context, sb *proc.Sandbox, g search, raw string) *Infra {
 }
 
 // read compares the modules in dirs, base's files against head's (texts by "refs/base:path" and "HEAD:path"), into
-// in's cards, skipping the unread; it answers which of them the PR changes.
+// in's cards, skipping the unread; it answers which of them the PR changes. Of maxResources a module's context cards
+// get what the blocks the PR touches leave, the later modules' too.
 func (in *Infra) read(dirs, base, head []string, texts map[string]string, unread map[string]bool) map[string]bool {
-	changed := map[string]bool{}
-	for _, d := range dirs {
+	touched := func(rs []Resource) (n int) {
+		for _, r := range rs {
+			if r.State != "" {
+				n++
+			}
+		}
+		return n
+	}
+	mods := make([][]Resource, len(dirs))
+	later := 0 // the blocks the PR touches in the modules still to come
+	for i, d := range dirs {
 		if unread[d] {
 			continue
 		}
-		rs := compareMod(d, module(d, base, "refs/base:", texts), module(d, head, "HEAD:", texts))
-		infraRisks(rs)
-		rs, more := infraCards(rs, maxResources-len(in.Resources))
+		mods[i] = compareMod(d, module(d, base, "refs/base:", texts), module(d, head, "HEAD:", texts))
+		infraRisks(mods[i])
+		later += touched(mods[i])
+	}
+	changed := map[string]bool{}
+	for i, d := range dirs {
+		own, room := touched(mods[i]), maxResources-len(in.Resources)
+		later -= own
+		rs, more := infraCards(mods[i], max(room-later, min(own, room)))
 		in.Cut = in.Cut || more
-		for i := range rs {
-			changed[d] = changed[d] || rs[i].State != ""
-			for j, a := range rs[i].Attrs {
-				rs[i].Attrs[j].Value, rs[i].Attrs[j].Was = clip(a.Value, a.Was)
+		for k := range rs {
+			changed[d] = changed[d] || rs[k].State != ""
+			for j, a := range rs[k].Attrs {
+				rs[k].Attrs[j].Value, rs[k].Attrs[j].Was = clip(a.Value, a.Was)
 			}
 		}
 		in.Resources = append(in.Resources, rs...)
@@ -926,8 +944,9 @@ func infBlocks(cards []infCard, dirs []string) []infList {
 }
 
 type infCall struct {
-	Dir string
-	At  []dbUse // Name the place, Href its link when the page shows the file
+	Dir  string
+	At   []dbUse // Name the place, Href its link when the page shows the file
+	More int     // the callers past maxPlaces
 }
 
 // infIcon is a card's icon by what its address starts with; a resource's is the default.
@@ -1047,7 +1066,11 @@ func (v *view) infrastructure() *infView {
 			continue
 		}
 		call := infCall{Dir: d}
-		for _, at := range v.Infra.Calls[d] {
+		for k, at := range v.Infra.Calls[d] {
+			if k == maxPlaces {
+				call.More = len(v.Infra.Calls[d]) - k
+				break
+			}
 			call.At = append(call.At, dbUse{Name: at, Href: v.placeHref(at)})
 		}
 		iv.Calls = append(iv.Calls, call)

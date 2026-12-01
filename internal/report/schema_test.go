@@ -3,6 +3,7 @@ package report
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -474,8 +475,34 @@ func TestDatabaseCode(t *testing.T) {
 	if o := v.database().Order; o.Mixed != "" {
 		t.Errorf("two migrations: mixed %q", o.Mixed)
 	}
+	// a search that stopped early with nothing found has no card: its table says so
+	v.Schema = []Table{{Name: "orders", Path: "db/m/2.sql", Kind: "changed", Cols: []Column{{Name: "fax", State: "dropped", NamedCut: true}}}}
+	if o := v.database().Tables[0]; !o.NamedCut || slices.ContainsFunc(o.After, func(c dbCode) bool { return c.Kind == "names" }) {
+		t.Errorf("a cut search without a place: NamedCut %v, after %+v", o.NamedCut, o.After)
+	}
 	v.Schema = []Table{{Name: "orders", Path: "db/m/2.sql", Kind: "created"}}
 	if o := v.database().Order; o != nil {
 		t.Errorf("only adds: %+v", o)
+	}
+}
+
+// A part's card keeps a row for each table it uses, past maxUses too: the row is the card's line to that table.
+func TestDatabasePartRows(t *testing.T) {
+	uses := make([]MapStoreUse, maxUses+1)
+	for i := range uses {
+		uses[i] = MapStoreUse{Kind: "reads", Decl: "Q" + strconv.Itoa(i), N: 1}
+	}
+	v := &view{}
+	v.Schema = []Table{{Name: "orders", Path: "db/m/2.sql", Kind: "created"}, {Name: "carts", Path: "db/m/2.sql", Kind: "created"}}
+	v.Map = &Map{Parts: []MapPart{{ID: "a", Label: "a"}}, Stores: []MapStore{
+		{Name: "orders", Parts: []MapStorePart{{Part: "a", Uses: uses}}},
+		{Name: "carts", Parts: []MapStorePart{{Part: "a", Uses: uses[:2]}}},
+	}}
+	var cards []dbCode
+	for _, t := range v.database().Tables {
+		cards = append(cards, t.After...)
+	}
+	if len(cards) != 1 || len(cards[0].Rows) != maxUses+1 || cards[0].More != 2 || cards[0].Rows[maxUses].Of != "carts" {
+		t.Errorf("cards: %+v", cards)
 	}
 }
