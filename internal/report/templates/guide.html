@@ -175,8 +175,8 @@ html[data-view] [data-gpage]:not(.on) { display: none }
     return `<svg viewBox="-4 0 ${W + 8} ${H}" width="${W + 8}" height="${H}" role="img" aria-label="Flow ${esc(f.id)}">${s}</svg>`;
   }
   function calls(f, here) {
-    const es = partOf(here).filter(e => e.flow === f.id);
-    return `<p class="fl" style="margin: 4px 12px">${esc(f.id)} · ${esc([f.method, f.route].filter(Boolean).join(" "))}</p><ol class="gcalls">${es.map(e =>
+    const es = partOf(here).filter(e => e.flow === f.id), lone = es.length ? "" : `<li><code>${esc(N.get(f.entry)?.label || f.route)}</code> <span class="k">calls nothing on the route</span></li>`;
+    return `<p class="fl" style="margin: 4px 12px">${esc(f.id)} · ${esc([f.method, f.route].filter(Boolean).join(" "))}</p><ol class="gcalls">${lone}${es.map(e =>
       `<li${touches(e, here) ? "" : ' class="dim"'}><span class="k">${e.order}.</span> <code>${esc(N.get(e.from).label)}</code> <span class="k">→ ${esc(what(e) || e.kind)}</span> <code>${esc(N.get(e.to).label)}</code></li>`).join("")}</ol>`;
   }
   // the Map's columns are call depth: the entries left, each callee a column right of its first caller, tables and
