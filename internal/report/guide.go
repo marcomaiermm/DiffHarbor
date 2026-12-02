@@ -3,7 +3,6 @@ package report
 import (
 	"cmp"
 	"slices"
-	"strings"
 
 	"diffharbor/internal/review"
 )
@@ -43,17 +42,15 @@ const maxGuideReach = 5
 
 // guideView is the Guide of v's reading order; nil without one (a PR the guide pass gave no steps).
 func (v *view) guideView() *guide {
-	if len(v.Flow) == 0 {
+	if len(v.Flow) == 0 || v.NSteps == 0 {
 		return nil
 	}
 	g := &guide{Story: v.Story}
-	for i, fs := range v.Flow {
-		if i >= len(v.Steps) {
-			break
-		}
+	for i, vs := range v.Steps[:v.NSteps] { // a step's texts and files from one Flow entry, numbered as the report's
+		fs := v.Flow[vs.Flow-1]
 		st := gstop{N: i + 1, Title: fs.Title, Why: fs.Why, Check: fs.Check, IO: fs.IO, Background: fs.Background, Detail: fs.Detail}
 		in := map[string]bool{}
-		for _, f := range v.Steps[i].Files {
+		for _, f := range vs.Files {
 			in[f.Path] = true
 			st.Files = append(st.Files, gfile{f.Path, f.Add, f.Del})
 		}
@@ -68,8 +65,7 @@ func (v *view) guideView() *guide {
 		slices.SortFunc(st.Reach, func(a, b greach) int { return cmp.Or(cmp.Compare(b.N, a.N), cmp.Compare(a.Name, b.Name)) })
 		st.Reach = st.Reach[:min(len(st.Reach), maxGuideReach)]
 		for _, k := range v.found {
-			p, _, _ := strings.Cut(k.Place, ":")
-			if !in[p] {
+			if !slices.ContainsFunc(k.Paths, func(p string) bool { return in[p] }) { // Place is the part's label, not the path
 				continue
 			}
 			st.Findings = append(st.Findings, k)

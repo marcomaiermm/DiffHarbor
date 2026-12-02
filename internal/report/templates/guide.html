@@ -6,7 +6,7 @@ shows, one after the other. */}}
 {{define "gfind"}}{{if .Blockers}}<span class="gf gf-c">{{plural .Blockers "blocker" "blockers"}}</span>{{end}}{{if .Majors}}<span class="gf gf-m">{{.Majors}} major</span>{{end}}{{if .Minors}}<span class="gf">{{.Minors}} minor</span>{{end}}{{end}}
 
 {{define "groute"}}<figure class="groute" data-here="{{.}}" hidden><div class="grh"><span class="seg" role="group" aria-label="Route view"><button type="button" data-rv="seq" aria-pressed="true">Sequence</button><button type="button" data-rv="map" aria-pressed="false">Map</button></span><span class="grk"><i class="gk-new"></i>new <i class="gk-chg"></i>changed <i class="gk-sig"></i>signature <i class="gk-aff"></i>outside, still calls it</span>
-<span class="ghint" hidden><b>Drag</b> to move · <b>Ctrl+scroll</b> zoom</span><span class="gtools btn-group" role="group" aria-label="Route" hidden><button type="button" class="btn" data-variant="outline" data-size="icon-sm" data-gact="fit" title="Fit to view" aria-label="Fit to view">{{icon "maximize" ""}}</button><button type="button" class="btn" data-variant="outline" data-size="icon-sm" data-gact="full" title="Full screen" aria-label="Full screen">{{icon "expand" ""}}</button></span></div><div class="grb"></div></figure>{{end}}
+<span class="ghint" hidden><b>Drag</b> to move · <b>Ctrl+scroll</b> zoom</span><span class="gtools btn-group" role="group" aria-label="Route" hidden><button type="button" class="btn" data-variant="outline" data-size="icon-sm" data-gact="fit" title="Fit to view" aria-label="Fit to view">{{icon "maximize" ""}}</button><button type="button" class="btn" data-variant="outline" data-size="icon-sm" data-gact="full" title="Full screen" aria-label="Full screen">{{icon "expand" ""}}</button></span></div><div class="grb"></div><p class="gcut" hidden>The route is larger than the drawing holds: part of it is left out.</p></figure>{{end}}
 
 {{define "guide"}}{{with .Page.Guide}}{{$n := len .Stops}}<div class="gv blockw" data-view="guide" id="guide">
 <svg width="0" height="0" style="position: absolute;" aria-hidden="true"><defs><marker id="g-ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 8 4 0 8z" fill="context-stroke"/></marker></defs></svg>
@@ -75,6 +75,7 @@ html[data-view] [data-gpage]:not(.on) { display: none }
 .grb.cv.pan { cursor: grabbing } .grb.cv .gst { position: absolute; left: 0; top: 0; width: max-content; transform-origin: 0 0 }
 .grb.cv svg { margin: 0 } .ghint { font-size: 12px; color: var(--ink3) } .grh .ghint { margin-left: auto } .gtools > .btn { width: 28px; height: 28px; padding: 0; color: var(--ink3) } .gtools > .btn:hover { color: var(--inkhi) } .gtools svg { width: 14px; height: 14px }
 .groute:fullscreen { display: flex; flex-direction: column; background: var(--surface) } .groute:fullscreen .grb { flex: 1; height: auto !important }
+.gcut { margin: 0; padding: 6px 12px; border-top: 1px solid var(--line); font-size: 12px; color: var(--ink3) }
 .grb svg { display: block; margin: 0 auto; font: 12px var(--sans) }
 .grb .fl { font: 600 12px var(--sans); fill: var(--ink3) }
 .rn rect { fill: var(--raised); stroke: var(--line3) } .rn text { fill: var(--ink) } .rn .sub { fill: var(--ink3); font: 11px var(--mono) }
@@ -118,16 +119,21 @@ html[data-view] [data-gpage]:not(.on) { display: none }
     }
   };
   const show = () => {
-    const h = decodeURIComponent(location.hash.slice(1));
+    let h = location.hash.slice(1);
+    try { h = decodeURIComponent(h); } catch {} // a malformed escape: the raw hash
     const page = h === "guide" || h === "" ? $("#g-overview") : /^stop-\d+$/.test(h) ? document.getElementById(h) : null;
     const to = page ? "guide" : h === "changes" || (view === "changes" && document.getElementById(h)?.closest("#read")) ? "changes" : "report";
     if (to !== view && to === "guide") window.scrollTo(0, 0);
+    const turned = view !== "" && !page?.classList.contains("on"); // focus moves on a turn, not on load
     view = to;
     root.dataset.view = to;
-    for (const a of $$(".views a")) a.toggleAttribute("aria-current", a.dataset.to === to);
+    for (const a of $$(".views a")) {
+      if (a.dataset.to === to) a.setAttribute("aria-current", "page");
+      else a.removeAttribute("aria-current");
+    }
     for (const p of $$("[data-gpage]")) p.classList.toggle("on", p === page);
     home(page?.dataset.stop ? page : null);
-    if (page) { draw(page); window.scrollTo(0, 0); }
+    if (page) { draw(page); window.scrollTo(0, 0); if (turned) $(".gh", page)?.focus({ preventScroll: true }); }
     else if (h && h !== "report" && h !== "changes") document.getElementById(h)?.scrollIntoView();
     else window.scrollTo(0, 0);
   };
@@ -200,8 +206,9 @@ html[data-view] [data-gpage]:not(.on) { display: none }
     const fig = $(".groute", page);
     if (!fig || !R) return;
     const here = +fig.dataset.here, rv = get("diffharbor:route") || "seq";
-    const flows = R.flows.filter(f => !here || R.edges.some(e => e.flow === f.id && touches(e, here)));
+    const flows = R.flows.filter(f => !here || N.get(f.entry)?.stop === here || R.edges.some(e => e.flow === f.id && touches(e, here)));
     fig.hidden = flows.length === 0;
+    $(".gcut", fig).hidden = !R.cut;
     for (const b of $$("[data-rv]", fig)) b.setAttribute("aria-pressed", b.dataset.rv === rv);
     const narrow = fig.clientWidth < 560;
     const grb = $(".grb", fig);

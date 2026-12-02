@@ -337,6 +337,7 @@ func (c change) said() string {
 type step struct {
 	Title, Why string
 	Check      string // what to check in it, the guide's
+	Flow       int    // its step in Data.Flow, 1-based; 0 for the rest of the code (a step whose files all went elsewhere has none)
 	Files      []*file
 	Graph      *flow    // how its changed declarations name each other, nil when they don't
 	Tests      []string // the tests that reach what it changes, the first maxTests: "a_test.go TestSave"
@@ -490,8 +491,8 @@ func prepare(d Data) view {
 		}
 		v.Mechanical = append(v.Mechanical, mg)
 	}
-	for _, s := range d.Flow {
-		st := step{Title: s.Title, Why: s.Why, Check: s.Check}
+	for i, s := range d.Flow {
+		st := step{Title: s.Title, Why: s.Why, Check: s.Check, Flow: i + 1}
 		for _, p := range s.Files {
 			if f := files[p]; f != nil && !used[p] && !skip[p] {
 				f.Open = f.Moved*5 < f.Add*4 // mostly moved: the folds would be all there is

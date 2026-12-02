@@ -16,8 +16,8 @@ import (
 type Route struct {
 	Nodes []RNode `json:"nodes"`
 	Edges []REdge `json:"edges"`
-	Flows []RFlow `json:"flows"` // one per entry, in the order the review's steps read them
-	Cut   int     `json:"cut,omitempty"`
+	Flows []RFlow `json:"flows"`         // one per entry, in the order the review's steps read them
+	Cut   int     `json:"cut,omitempty"` // what the budgets left out: nodes, edges, entries; the Guide says so
 }
 
 // RNode is a station of the route. Kind: entry, code, effect (a table or system), affected (outside the PR, names
@@ -121,11 +121,9 @@ func BuildRoute(d Data) *Route {
 		r: &Route{Edges: []REdge{}}, ids: map[string]int{}, edges: map[string]bool{}, syms: map[declKey]routeSym{},
 		added: diff.RightLines(d.Diff, false), stop: map[string]int{},
 	}
-	for i, st := range v.Steps {
-		if i < len(d.Flow) {
-			for _, f := range st.Files {
-				b.stop[f.Path] = i + 1
-			}
+	for i, st := range v.Steps[:v.NSteps] {
+		for _, f := range st.Files {
+			b.stop[f.Path] = i + 1
 		}
 	}
 	var changed []declKey
@@ -173,6 +171,7 @@ func BuildRoute(d Data) *Route {
 		return cmp.Or(cmp.Compare(a.stop, c.stop), cmp.Compare(a.route, c.route), cmp.Compare(a.method, c.method), cmp.Compare(a.id, c.id))
 	})
 	reached := map[declKey]bool{}
+	b.r.Cut += max(0, len(es)-maxFlows) // the entries past the budget
 	for _, e := range es[:min(len(es), maxFlows)] {
 		id := b.node(e.id, RNode{Label: e.route, Path: e.path, Line: e.line, Kind: "entry",
 			Type: map[bool]string{true: "call", false: "route"}[e.method == "CALL"], Col: "entry", Status: "unchanged"})
@@ -236,6 +235,7 @@ func (b *router) node(id string, n RNode) string {
 	}
 	if len(b.r.Nodes) >= maxRouteNodes {
 		b.full = true
+		b.r.Cut++
 		return ""
 	}
 	n.ID = id
