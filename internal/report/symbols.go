@@ -56,6 +56,7 @@ type Symbol struct {
 	// exact: the places past the maxRefs kept, path, line and the declaration they sit in: the uses pass counts the
 	// other lines of their declarations that name it (decision 28)
 	past []Ref
+	down []routeCall // exact, a declaration the diff adds or changes: its calls in line order, for the route
 }
 
 // Way is how the code reaches a declaration: from a route it registers ("GET", "/x/{id}", where), or from a

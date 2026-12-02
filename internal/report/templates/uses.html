@@ -84,6 +84,7 @@ const toks = ts => ts.map(t => { const s = el("span", "", t.content); if (t.colo
 // a signature as component 7's body: up to 10 lines whole, else the first 8 and "Show {n} more lines"; one the server
 // cut ends in "⋯ goes on in the file"
 const sig = async s => {
+  if (!s.sig?.trim()) return []; // no declaring line known: no box with a bare line number
   const ls = await colored(s.sig, s.path);
   const cut = ls.length > 1 && s.sig.split("\n").at(-1).trim() === "…";
   const rows = (cut ? ls.slice(0, -1) : ls).map((ts, i) => el("div", "cr", el("i", "", String(s.line + i)), ...toks(ts)));
@@ -788,6 +789,7 @@ const view = async (name, list) => {
 const showView = (e, top) => {
   const s = e.list[0];
   sbody.replaceChildren(e.v);
+  document.dispatchEvent(new CustomEvent("uses:shown", { detail: { name: e.name, path: s.path, body: e.v } })); // the Guide adds its graph
   sheet.querySelector(".us-k").replaceChildren(kindIcon(s.kind));
   title.replaceChildren(...(s.pkg ? [el("span", "nc-pk", s.pkg + ".")] : []), e.name);
   const p = stack.at(-1);

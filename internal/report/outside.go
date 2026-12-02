@@ -281,8 +281,9 @@ func (idx *cgIndex) outside(sb *proc.Sandbox, root *os.Root, changed, added map[
 				stores[i].Text = lines.text(p.TPath, p.TLine) + "\n" + lines.text(p.TPath, p.TLine+1)
 			}
 		}
+		down := downOf(g, k, at)
 		for _, s := range ss {
-			s.Requests, s.Stores = reqs, stores
+			s.Requests, s.Stores, s.down = reqs, stores, down
 		}
 	}
 }

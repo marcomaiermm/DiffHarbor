@@ -47,6 +47,7 @@ type page struct {
 	Infra      *infView // Changes, Infrastructure: the Terraform blocks the PR changes
 	Others     *pblock  // major findings in no part and no deploy box
 	Minors     []*card  // minor findings in files outside every part
+	Guide      *guide   // the Guide view; nil without a reading order
 	Open       int      // open items (5.3): Before, Read the change's, Test changes', the gap
 	Tests      tests
 	Tickets    tsec
@@ -216,6 +217,7 @@ func (v *view) build() {
 	p.Team = v.team()
 	p.Subs = v.subs()
 	p.Rail = v.rail()
+	p.Guide = v.guideView() // after the cards: a stop lists its findings
 }
 
 // subs is each section's status line under its title (decision 36): what the section holds beyond its count chip,
