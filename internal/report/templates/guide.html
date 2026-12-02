@@ -137,13 +137,23 @@ html[data-view] [data-gpage]:not(.on) { display: none }
   const short = (s, w = 136) => { const n = Math.floor((w - 12) / 6.6); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
   const sub = n => n.path ? n.path.split("/").pop() + (n.line ? ":" + n.line : "") : n.type;
   const touches = (e, here) => !here || N.get(e.from)?.stop === here || N.get(e.to)?.stop === here;
+  // a stop's part of the route: the calls into and out of its nodes, and the calls up to the entry; numbers stay
+  const partOf = here => {
+    if (!here) return R.edges;
+    const keep = new Set(R.edges.filter(e => touches(e, here))), up = new Set([...keep].map(e => e.from));
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const e of R.edges) if (e.flow && !keep.has(e) && up.has(e.to)) { keep.add(e); up.add(e.from); grew = true; }
+    }
+    return R.edges.filter(e => keep.has(e));
+  };
   const what = e => e.kind === "db" ? e.verb : e.kind === "request" ? "request" : e.kind === "http" ? "" : e.via ? "via " + e.via : "";
   const box = (n, x, y, w, here) => `<g class="rn ${n.kind === "affected" ? "affected" : n.status} ${n.kind}${here && n.stop !== here ? " dim" : ""}"${n.stop ? ` data-stop="${n.stop}"` : ""}>
     <title>${esc(n.label)}${n.path ? " · " + esc(n.path) + (n.line ? ":" + n.line : "") : ""}</title>
     <rect x="${x}" y="${y}" width="${w}" height="38" rx="6"/><text x="${x + w / 2}" y="${y + 16}" text-anchor="middle">${esc(short(n.label, w))}</text>
     <text class="sub" x="${x + w / 2}" y="${y + 31}" text-anchor="middle">${esc(short(sub(n), w))}</text></g>`;
   function seq(f, here, room) {
-    const es = R.edges.filter(e => e.flow === f.id);
+    const es = partOf(here).filter(e => e.flow === f.id);
     const cols = [f.entry];
     for (const e of es) for (const id of [e.from, e.to]) if (!cols.includes(id)) cols.push(id);
     const CW = Math.max(108, Math.min(150, Math.floor((room - 28) / cols.length))), W = cols.length * CW, top = 28, H = top + 52 + es.length * 30 + 12;
@@ -159,29 +169,31 @@ html[data-view] [data-gpage]:not(.on) { display: none }
     return `<svg viewBox="-4 0 ${W + 8} ${H}" width="${W + 8}" height="${H}" role="img" aria-label="Flow ${esc(f.id)}">${s}</svg>`;
   }
   function calls(f, here) {
-    const es = R.edges.filter(e => e.flow === f.id);
+    const es = partOf(here).filter(e => e.flow === f.id);
     return `<p class="fl" style="margin: 4px 12px">${esc(f.id)} · ${esc([f.method, f.route].filter(Boolean).join(" "))}</p><ol class="gcalls">${es.map(e =>
       `<li${touches(e, here) ? "" : ' class="dim"'}><span class="k">${e.order}.</span> <code>${esc(N.get(e.from).label)}</code> <span class="k">→ ${esc(what(e) || e.kind)}</span> <code>${esc(N.get(e.to).label)}</code></li>`).join("")}</ol>`;
   }
   // the Map's columns are call depth: the entries left, each callee a column right of its first caller, tables and
   // systems last; rows in the order the flows reach them
   function map(here) {
+    const ES = partOf(here), ids = new Set(ES.flatMap(e => [e.from, e.to]));
+    const NS = here ? R.nodes.filter(n => ids.has(n.id) || n.stop === here) : R.nodes;
     const depth = {};
     for (const f of R.flows) depth[f.entry] = 0;
-    for (const e of R.edges) if (e.flow) { depth[e.from] ??= 0; depth[e.to] ??= depth[e.from] + 1; }
-    for (const e of R.edges) if (!e.flow) depth[e.from] ??= Math.max(0, (depth[e.to] ?? 1) - 1);
-    const last = Math.max(0, ...R.nodes.filter(n => n.kind !== "effect").map(n => depth[n.id] ?? 0)) + 1, rows = {}, at = {};
-    for (const n of R.nodes) { const c = n.kind === "effect" ? last : depth[n.id] ?? 0; rows[c] = (rows[c] || 0) + 1; at[n.id] = [c, rows[c] - 1]; }
+    for (const e of ES) if (e.flow) { depth[e.from] ??= 0; depth[e.to] ??= depth[e.from] + 1; }
+    for (const e of ES) if (!e.flow) depth[e.from] ??= Math.max(0, (depth[e.to] ?? 1) - 1);
+    const last = Math.max(0, ...NS.filter(n => n.kind !== "effect").map(n => depth[n.id] ?? 0)) + 1, rows = {}, at = {};
+    for (const n of NS) { const c = n.kind === "effect" ? last : depth[n.id] ?? 0; rows[c] = (rows[c] || 0) + 1; at[n.id] = [c, rows[c] - 1]; }
     const used = [...new Set(Object.values(at).map(a => a[0]))].sort((a, b) => a - b);
     for (const id in at) at[id][0] = used.indexOf(at[id][0]);
     const CW = 190, RH = 58, BW = 150, H = Math.max(...Object.values(rows)) * RH + 20, W = used.length * CW - CW + BW + 20;
     const pos = id => [at[id][0] * CW + 10, at[id][1] * RH + 10];
-    let s = R.edges.map(e => {
+    let s = ES.map(e => {
       const [x1, y1] = pos(e.from), [x2, y2] = pos(e.to), fwd = x2 >= x1;
       const a = [fwd ? x1 + BW : x1, y1 + 19], b = [fwd ? x2 : x2 + BW, y2 + 19], m = (a[0] + b[0]) / 2;
       return `<g class="re ${e.status || ""}${touches(e, here) ? "" : " dim"}"><title>${esc(N.get(e.from).label)} → ${esc(N.get(e.to).label)} ${esc(e.at || "")}</title><path d="M${a} C${m},${a[1]} ${m},${b[1]} ${b}" marker-end="url(#g-ah)"/></g>`;
     }).join("");
-    s += R.nodes.map(n => box(n, ...pos(n.id), BW, here)).join("");
+    s += NS.map(n => box(n, ...pos(n.id), BW, here)).join("");
     return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Map of the route">${s}</svg>`;
   }
   function draw(page) {
