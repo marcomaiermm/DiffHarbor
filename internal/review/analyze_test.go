@@ -103,7 +103,7 @@ func TestAnalyzePanic(t *testing.T) {
 func TestAnalyze(t *testing.T) {
 	const (
 		finding = `{"summary":"s","comments":[{"path":"a.md","line":1,"severity":"major","title":"t","body":"b"}]}`
-		keep    = `{"verdicts":[{"i":0,"keep":true,"line":2,"evidence":"seen"}]}`
+		keep    = `{"verdicts":[{"i":0,"keep":true,"line":2,"evidence":"seen","trigger":"a.md:1 reads it"}]}`
 		drop    = `{"verdicts":[{"i":0,"keep":false,"evidence":"handled"}]}`
 	)
 	const md = "diff --git a/a.md b/a.md\n--- a/a.md\n+++ b/a.md\n@@ -1 +1,2 @@\n x\n+y\n"
@@ -117,6 +117,9 @@ func TestAnalyze(t *testing.T) {
 			t.Fatal(err)
 		}
 		f := &fakeAgent{replies: replies}
+		if s.VerifyMajors == "" { // its own test below: the call lists here stay the first pass's
+			s.VerifyMajors = "off"
+		}
 		if len(parts) == 0 {
 			parts = []string{md}
 		}
@@ -174,7 +177,7 @@ func TestAnalyze(t *testing.T) {
 	r, _, calls = run(map[string][]string{
 		"review":       {finding},
 		"review again": {`{"summary":"","comments":[{"path":"a.md","line":2,"severity":"critical","title":"c","body":"b"},{"path":"a.md","line":1,"severity":"minor","title":"m","body":"b"}]}`},
-		"verify":       {`{"verdicts":[{"i":0,"keep":true},{"i":1,"keep":true},{"i":2,"keep":true}]}`},
+		"verify":       {`{"verdicts":[{"i":0,"keep":true,"trigger":"a.md:1"},{"i":1,"keep":true,"trigger":"a.md:2"},{"i":2,"keep":true}]}`},
 	}, Settings{})
 	if len(r.Comments) != 2 || r.Comments[0].Severity != "critical" || r.Comments[1].Severity != "major" || strings.Join(calls, ",") != "review,review again,verify" {
 		t.Fatalf("second look: %+v %v", r.Comments, calls)
@@ -246,7 +249,7 @@ func TestAnalyze(t *testing.T) {
 	other := `{"summary":"o","comments":[{"path":"a.md","line":1,"severity":"critical","title":"c","body":"b"},{"path":"b.md","line":5,"severity":"minor","title":"m","body":"b"}]}`
 	r, stats, calls = run(map[string][]string{
 		"review1": {finding}, "verify1": {keep},
-		"review2": {other}, "review2 again": {"x"}, "verify2": {`{"verdicts":[{"i":0,"keep":true},{"i":1,"keep":true}]}`}, "review3": {"x", "y"},
+		"review2": {other}, "review2 again": {"x"}, "verify2": {`{"verdicts":[{"i":0,"keep":true,"trigger":"a.md:1"},{"i":1,"keep":true}]}`}, "review3": {"x", "y"},
 	}, Settings{}, md, md, md)
 	slices.Sort(calls)
 	var got []string
@@ -352,8 +355,8 @@ func TestAnalyzeRepro(t *testing.T) {
 		return string(b)
 	}
 	review := `{"summary":"s","comments":[{"path":"f.go","line":2,"severity":"major","title":"a","body":"b"},{"path":"f.go","line":1,"severity":"major","title":"c","body":"b"}]}`
-	verify := `{"verdicts":[{"i":0,"keep":true,"repro":` + repro("a_test.go", "TestA", "if F() == 1 { t.Fatal(\"F is 1\") }") +
-		`},{"i":1,"keep":true,"repro":` + repro("c_test.go", "TestC", "if F() != 1 { t.Fatal() }") + `}]}`
+	verify := `{"verdicts":[{"i":0,"keep":true,"trigger":"f.go:3","repro":` + repro("a_test.go", "TestA", "if F() == 1 { t.Fatal(\"F is 1\") }") +
+		`},{"i":1,"keep":true,"trigger":"f.go:3","repro":` + repro("c_test.go", "TestC", "if F() != 1 { t.Fatal() }") + `}]}`
 	run := func(s Settings) (Result, *fakeAgent) {
 		f := &fakeAgent{replies: map[string][]string{"review": {review}, "verify": {verify}}}
 		r, _, err := Analyze(context.Background(), Input{Agent: f, Sandbox: &proc.Sandbox{Dir: dir}, Title: "t", Settings: s, Parts: []string{d}})
@@ -362,7 +365,7 @@ func TestAnalyzeRepro(t *testing.T) {
 		}
 		return r, f
 	}
-	s, err := LoadSettings(`{"min_severity":"major"}`)
+	s, err := LoadSettings(`{"min_severity":"major","verify_majors":"off"}`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -384,5 +387,43 @@ func TestAnalyzeRepro(t *testing.T) {
 	r, f = run(off)
 	if len(r.Comments) != 2 || strings.HasPrefix(r.Comments[0].Evidence, Repro) || strings.Contains(f.systems["verify"], reproSystem) {
 		t.Errorf("tests off: %+v", r.Comments)
+	}
+}
+
+// A verified major goes through a second verify pass with the review model: one it drops is not posted but listed in
+// Dropped; verify_majors off runs none.
+func TestReverify(t *testing.T) {
+	const md = "diff --git a/a.md b/a.md\n--- a/a.md\n+++ b/a.md\n@@ -1 +1,2 @@\n x\n+y\n"
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "repo"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "repo", "a.md"), []byte("x\ny\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	review := `{"summary":"s","comments":[{"path":"a.md","line":2,"severity":"major","title":"leak","body":"b"},{"path":"a.md","line":1,"severity":"minor","title":"m","body":"b"}]}`
+	verify := `{"verdicts":[{"i":0,"keep":true,"trigger":"a.md:1 calls it","steps":[{"step":"s","at":"a.md:2"}]},{"i":1,"keep":true,"trigger":"a.md:1"}]}`
+	run := func(s Settings, again string) (Result, string, []string) {
+		t.Helper()
+		f := &fakeAgent{replies: map[string][]string{"review": {review}, "verify": {verify}, "verifymajors": {again}}}
+		r, stats, err := Analyze(context.Background(), Input{Agent: f, Sandbox: &proc.Sandbox{Dir: dir}, Title: "t", Settings: s, Parts: []string{md}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r, stats, f.calls
+	}
+	r, stats, calls := run(Settings{}, `{"verdicts":[{"i":0,"keep":false,"evidence":"sign-out reloads the page, a.md:1"}]}`)
+	if len(r.Comments) != 1 || r.Comments[0].Title != "m" || len(r.Dropped) != 1 || r.Dropped[0].Title != "leak" ||
+		r.Dropped[0].Evidence != "sign-out reloads the page, a.md:1" || !strings.HasSuffix(stats, " · majors re-verified") ||
+		strings.Join(calls, ",") != "review,review again,verify,verifymajors" {
+		t.Fatalf("dropped by the second pass: %+v %+v %q %v", r.Comments, r.Dropped, stats, calls)
+	}
+	r, _, _ = run(Settings{}, `{"verdicts":[{"i":0,"keep":true,"trigger":"a.md:1"}]}`)
+	if len(r.Comments) != 2 || r.Comments[0].Severity != "major" {
+		t.Fatalf("kept by the second pass: %+v", r.Comments)
+	}
+	r, stats, calls = run(Settings{VerifyMajors: "off"}, "")
+	if len(r.Comments) != 2 || strings.Contains(stats, "re-verified") || slices.Contains(calls, "verifymajors") {
+		t.Fatalf("off: %+v %q %v", r.Comments, stats, calls)
 	}
 }

@@ -40,6 +40,12 @@ Your own go in [`.review/checks.sh`](../per-repo/).
 - A defect with no trigger folds into the summary under every profile, unless it is major or critical.
 - A verify pass that gives no such answer folds nothing.
 
+**Steps.** For each kept defect the verifier also lists the steps of its failure chain, one sentence each, with the `path:line` that shows it. A step outside the diff needs its line too: what a caller does, a sign-out, reload, navigation or process start, how long a state lives in memory. A step without a line, or with a file the checkout doesn't have, is an assumption: the comment shows it under _Unverified premise_, without a one-click fix, and it never blocks the merge.
+
+**Severity floor.** A finding stays major or critical only if the trigger or a step cites a line in a file of the checkout and no premise is open. Otherwise it is lowered to minor, and its evidence says why (`lowered: …`). This is a check in code, not another model call.
+
+**Majors verified twice.** After the first verify, the major and critical findings it kept go through a second verify pass with the review model, with the same rules and only these findings. One it drops is not posted and is listed with the dropped findings, with its reason. The footer then says `· majors re-verified`, and the usage log lists the pass as `verifymajors`. A review without a major finding runs none. [`verify_majors`](../per-repo/#reviewjson-reference) `off` turns it off.
+
 **Design findings.** Up to 2 per pass, always minor: a helper built a second time, a simpler structure that deletes code, a structure that departs from how the repo already solves the same problem, a rule or [skill](../per-repo/) on structure.
 
 - Each names what it is measured against under _Based on_: the code that already does it, or the rule. One that cites nothing is treated like any other finding.
