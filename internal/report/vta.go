@@ -169,7 +169,7 @@ func vtaCalls(dir string, names []string) ([]cgEdge, error) {
 			kind = "method"
 		}
 		return cgEdge{
-			Line: at.Line, By: "vta", SName: s.Name(), SOwner: recvName(s.Signature), SKind: kind, SPath: rel(sp), SLine: sp.Line,
+			Line: at.Line, By: "vta", SName: s.Name(), SOwner: recvName(s.Syntax()), SKind: kind, SPath: rel(sp), SLine: sp.Line,
 			SEnd: prog.Fset.Position(s.Syntax().End()).Line,
 		}, rel(sp) != "" && rel(at) == rel(sp)
 	}
@@ -201,7 +201,7 @@ func vtaCalls(dir string, names []string) ([]cgEdge, error) {
 			}
 			seen[k] = true
 			c, _ := decl(s, at)
-			c.Kind, c.TName, c.TOwner, c.TPath, c.TLine = "calls", t.Name(), recvName(t.Signature), rel(tp), tp.Line
+			c.Kind, c.TName, c.TOwner, c.TPath, c.TLine = "calls", t.Name(), recvName(t.Syntax()), rel(tp), tp.Line
 			if e.Site != nil && e.Site.Common().IsInvoke() {
 				if n, ok := types.Unalias(e.Site.Common().Value.Type()).(*types.Named); ok {
 					c.Via = n.Obj().Name()
@@ -217,21 +217,30 @@ func vtaCalls(dir string, names []string) ([]cgEdge, error) {
 	return append(out, argEdges(pkgs, mod, rel)...), nil
 }
 
-// recvName is the name of sig's receiver type, a method's owner as the index has it ("Store" of (*Store[T]).Save); ""
-// for a function.
-func recvName(sig *types.Signature) string {
-	r := sig.Recv()
-	if r == nil {
+// recvName is the receiver type fn's declaration writes, a method's owner as the index has it: "Store" of
+// func (s *Store[T]) Save, an alias's own name; "" for a function.
+func recvName(fn ast.Node) string {
+	fd, ok := fn.(*ast.FuncDecl)
+	if !ok || fd.Recv == nil || len(fd.Recv.List) == 0 {
 		return ""
 	}
-	t := types.Unalias(r.Type())
-	if p, ok := t.(*types.Pointer); ok {
-		t = types.Unalias(p.Elem())
+	t := fd.Recv.List[0].Type
+	for {
+		switch x := t.(type) {
+		case *ast.StarExpr:
+			t = x.X
+		case *ast.ParenExpr:
+			t = x.X
+		case *ast.IndexExpr:
+			t = x.X
+		case *ast.IndexListExpr:
+			t = x.X
+		case *ast.Ident:
+			return x.Name
+		default:
+			return ""
+		}
 	}
-	if n, ok := t.(*types.Named); ok {
-		return n.Obj().Name()
-	}
-	return ""
 }
 
 // senders are the functions that send a request over the network: net/http's client and its package functions.
@@ -387,12 +396,9 @@ func (u argFinder) calls(fd *ast.FuncDecl) []cgEdge {
 	if u.rel(sp) == "" {
 		return nil
 	}
-	kind, owner := "function", ""
+	kind, owner := "function", recvName(fd)
 	if fd.Recv != nil {
 		kind = "method"
-		if f, ok := u.pkg.TypesInfo.Defs[fd.Name].(*types.Func); ok {
-			owner = recvName(f.Signature())
-		}
 	}
 	var out []cgEdge
 	done := map[*ast.CallExpr]bool{} // a chain's inner calls: the outer one, seen first, stands for them

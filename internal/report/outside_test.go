@@ -354,3 +354,43 @@ db.exec("create table nodes (id text, kind text, name text, file_path text, star
 		t.Errorf("the two Saves mixed:\n%s", got)
 	}
 }
+
+// An index node that starts at a long doc comment is still the declaration its lines hold, not the nearest one of
+// that name: B.Save keeps B, A.Save keeps A.
+func TestExactOwnerWithDocComment(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("no node")
+	}
+	sb, dir := sandbox(t)
+	src := "package a\ntype A struct{}\nfunc (A) Save() {}\ntype B struct{}\n" + strings.Repeat("// doc\n", 15) + "func (B) Save() {}\n"
+	if err := os.WriteFile(filepath.Join(dir, "a.go"), []byte(src), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	db := `const { DatabaseSync } = require("node:sqlite"); const db = new DatabaseSync(process.argv[1]);
+db.exec("create table nodes (id text, kind text, name text, file_path text, start_line int, end_line int, qualified_name text);" +
+  "create table edges (source text, target text, kind text, line int);" +
+  "insert into nodes values ('a', 'method', 'Save', 'a.go', 3, 3, 'A::Save'), ('b', 'method', 'Save', 'a.go', 5, 20, 'B::Save');")`
+	if err := os.MkdirAll(filepath.Join(dir, ".codegraph"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("node", "-e", db, filepath.Join(dir, ".codegraph", "codegraph.db")).CombinedOutput(); err != nil {
+		t.Fatal(err, string(out))
+	}
+	root, err := sb.Pinned()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	wanted := map[string]bool{"Save": true}
+	idx := codegraph(sb, dir, wanted, []string{"a.go"})
+	if idx == nil {
+		t.Fatal("no index")
+	}
+	syms := map[string][]Symbol{}
+	goDecls("a.go", []byte(src), wanted, syms)
+	idx.exact(root, map[string]bool{"a.go": true}, map[string]bool{}, syms)
+	ss := syms["Save"]
+	if len(ss) != 2 || ss[0].owner != "A" || ss[1].owner != "B" || ss[1].From != 5 {
+		t.Errorf("Save %+v", ss)
+	}
+}

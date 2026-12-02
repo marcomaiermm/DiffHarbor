@@ -344,3 +344,35 @@ db.exec("create table nodes (id text, kind text, name text, file_path text, star
 		t.Errorf("ways %+v: GET /rec runs Run, which runs Rec", s.Ways)
 	}
 }
+
+// A method on an alias is the alias's, as its declaration writes it and the index keys it.
+func TestVTAAliasOwner(t *testing.T) {
+	dir := t.TempDir()
+	for name, src := range map[string]string{
+		"go.mod": "module fix\n\ngo 1.26\n",
+		"main.go": `package main
+
+type Store struct{}
+
+type Alias = Store
+
+func (*Alias) Save() { write() }
+
+func write() {}
+
+func main() { (&Store{}).Save() }
+`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := vtaCalls(dir, []string{"Save"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(got, func(e cgEdge) bool { return e.SName == "Save" && e.TName == "write" })
+	if i < 0 || got[i].SOwner != "Alias" {
+		t.Fatalf("got %+v, want Save's call of write from owner Alias", got)
+	}
+}

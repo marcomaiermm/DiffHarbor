@@ -115,7 +115,7 @@ const inner = x => (x && is.isCallExpression(x) && is.isIdentifier(x.expression)
 const out = [], seen = new Set();
 const emit = (kind, s, line, t, url, via) => {
   if (!s || !t) return;
-  const k = [kind, s.path, s.owner, s.name, s.line, line, t.name, t.path, t.line].join("\0");
+  const k = [kind, s.path, s.owner, s.name, s.line, line, t.owner, t.name, t.path, t.line].join("\0");
   if (seen.has(k)) return;
   seen.add(k);
   out.push({ Line: line, Kind: kind, By: "ts", SName: s.name, SOwner: s.owner || undefined, SKind: s.kind, SPath: s.path, SLine: s.line, SEnd: s.end,

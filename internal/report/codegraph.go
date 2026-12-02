@@ -163,13 +163,35 @@ func (idx *cgIndex) exact(root *os.Root, changed, added map[string]bool, syms ma
 			at[key{ss[i].Path, name}] = append(at[key{ss[i].Path, name}], &ss[i])
 		}
 	}
-	// the declaration at path called name, the one nearest line: the index counts from a decorator, a doc, …
+	// the declaration at path called name that an index node starting at line was matched to, else the one nearest
+	// line: the index counts from a decorator, a doc, …
+	type place struct {
+		key
+		line int
+	}
+	placed := map[place]*Symbol{}
 	find := func(path, name string, line int) *Symbol {
+		if s := placed[place{key{path, name}, line}]; s != nil {
+			return s
+		}
 		var best *Symbol
 		for _, s := range at[key{path, name}] {
 			if best == nil || abs(s.Line-line) < abs(best.Line-line) {
 				best = s
 			}
+		}
+		return best
+	}
+	// the declaration n's lines hold, the nearest such; else find's
+	match := func(n cgNode) *Symbol {
+		var best *Symbol
+		for _, s := range at[key{n.Path, n.Name}] {
+			if s.Line >= n.Line && s.Line <= n.End && (best == nil || s.Line < best.Line) {
+				best = s
+			}
+		}
+		if best == nil {
+			return find(n.Path, n.Name, n.Line)
 		}
 		return best
 	}
@@ -185,7 +207,7 @@ func (idx *cgIndex) exact(root *os.Root, changed, added map[string]bool, syms ma
 	}
 	// the scan has it when its declaration of that name sits in the method's lines, not another of that name
 	fresh := idx.freshMethods(changed, added, syms, func(n cgNode) bool {
-		s := find(n.Path, n.Name, n.Line)
+		s := match(n)
 		return s != nil && s.Line >= n.Line && s.Line <= n.End
 	})
 	for qn, ss := range fresh {
@@ -197,9 +219,10 @@ func (idx *cgIndex) exact(root *os.Root, changed, added map[string]bool, syms ma
 	}
 	known := map[*Symbol]*uses{}
 	for _, n := range idx.Nodes {
-		if s := find(n.Path, n.Name, n.Line); s != nil && known[s] == nil {
+		if s := match(n); s != nil && known[s] == nil {
 			known[s] = &uses{seen: map[Ref]bool{}, files: map[string]bool{}, here: map[Ref]int{}, kept: map[Ref]int{}}
 			s.From, s.To, s.owner = n.Line, n.End, n.Of
+			placed[place{key{n.Path, n.Name}, n.Line}] = s
 		}
 	}
 	lines := sources(root)
