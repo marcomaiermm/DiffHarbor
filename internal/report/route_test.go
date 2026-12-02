@@ -138,6 +138,15 @@ C2 c.go#C -call-> b.go#B|new
 	if r.Edges[1].Verb != "reads" || r.Edges[2].Verb != "writes" {
 		t.Errorf("verbs %+v", r.Edges[1:3])
 	}
+	many := Data{Symbols: map[string][]Symbol{}}
+	for i := range maxFlows + 2 {
+		p := fmt.Sprintf("f%d.go", i)
+		many.Diff += newFile(p, "package x\n\nfunc F() {}\n")
+		many.Symbols[fmt.Sprintf("F%d", i)] = []Symbol{{Path: p, Line: 3, Exact: true, State: "new"}}
+	}
+	if r := BuildRoute(many); len(r.Flows) != maxFlows || r.Cut != 2 {
+		t.Errorf("flows %d, cut %d: want %d, 2", len(r.Flows), r.Cut, maxFlows)
+	}
 	lone := BuildRoute(Data{Diff: newFile("b.go", "package x\n\nfunc B() {}\n"), Symbols: map[string][]Symbol{"B": {{Path: "b.go", Line: 3, Exact: true, State: "new"}}}})
 	if b, _ := json.Marshal(lone); !strings.Contains(string(b), `"edges":[]`) {
 		t.Errorf("%s", b)

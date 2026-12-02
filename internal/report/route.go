@@ -202,7 +202,13 @@ func BuildRoute(d Data) *Route {
 	for _, rest := range []bool{false, true} {
 		for _, k := range changed {
 			_, on := b.ids[declID(k)]
-			if reached[k] || on || (called[k] && !rest) || len(b.r.Flows) >= maxFlows || b.full {
+			if reached[k] || on || (called[k] && !rest) {
+				continue
+			}
+			if len(b.r.Flows) >= maxFlows || b.full {
+				if rest { // counted once: the last pass sees every declaration still off the route
+					b.r.Cut++
+				}
 				continue
 			}
 			id := b.decl(k)
