@@ -25,7 +25,7 @@
 {{/* 5.1 Top bar */}}
 {{define "top"}}<header class="top" id="topbar">
 <div class="tb-l">
-  {{block "logo" .}}{{end}}<span class="tb-repo w-only">{{.Repo}} / </span><span class="tb-pr n360">{{.Forge.Ref}}{{.Number}}</span>
+  {{block "logo" .}}{{end}}<span class="tb-repo w-only">{{.Repo}} / </span><span class="tb-pr n360">{{.Forge.Ref}}{{.Number}}</span>{{template "views" .}}
   <span class="popwrap" id="verwrap"><button class="vchip" id="ver-btn" type="button" aria-expanded="false" aria-controls="vermenu" aria-haspopup="true"><span class="vh">Version </span>{{short .SHA}}{{ico "chevron-down" 12}}</button>
     <div class="pop pop-l menu" id="vermenu" hidden><div class="verrows">{{template "verrow" .}}</div></div></span>
   <span class="short t-only" data-short hidden>{{.Page.Status.Short}}</span>

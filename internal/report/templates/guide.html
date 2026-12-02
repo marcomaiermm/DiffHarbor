@@ -1,0 +1,194 @@
+{{/* The Guide view (Guide spec 1): an overview, then one page per step of the reading order. The bar switches
+between Guide, Report (the whole page) and Changes (its code, database and infrastructure). Without script every view
+shows, one after the other. */}}
+{{define "views"}}{{if .Page.Guide}}<nav class="views seg" aria-label="View"><a href="#guide" data-to="guide">Guide</a><a href="#report" data-to="report">Report</a><a href="#changes" data-to="changes">Changes</a></nav>{{end}}{{end}}
+
+{{define "gfind"}}{{if .Blockers}}<span class="gf gf-c">{{plural .Blockers "blocker" "blockers"}}</span>{{end}}{{if .Majors}}<span class="gf gf-m">{{.Majors}} major</span>{{end}}{{if .Minors}}<span class="gf">{{.Minors}} minor</span>{{end}}{{end}}
+
+{{define "groute"}}<figure class="groute" data-here="{{.}}" hidden><div class="grh"><span class="seg" role="group" aria-label="Route view"><button type="button" data-rv="seq" aria-pressed="true">Sequence</button><button type="button" data-rv="map" aria-pressed="false">Map</button></span><span class="grk"><i class="gk-new"></i>new <i class="gk-chg"></i>changed <i class="gk-sig"></i>signature <i class="gk-aff"></i>outside, still calls it</span></div><div class="grb"></div></figure>{{end}}
+
+{{define "guide"}}{{with .Page.Guide}}{{$n := len .Stops}}<div class="gv blockw" data-view="guide" id="guide">
+<svg width="0" height="0" style="position: absolute;" aria-hidden="true"><defs><marker id="g-ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 8 4 0 8z" fill="context-stroke"/></marker></defs></svg>
+<section class="gpage" id="g-overview" data-gpage aria-labelledby="g-h0">
+  <h2 class="gh" id="g-h0" tabindex="-1">The change in {{plural $n "stop" "stops"}}</h2>
+  {{with .Story}}{{if .Problem}}<div class="gcase"><p class="lbl">The case it fixes</p><p>{{md .Problem}}</p>
+  <dl class="gio"><div><dt>Before</dt><dd>{{md .Before}}</dd></div><div><dt>Now</dt><dd>{{md .After}}</dd></div></dl></div>{{end}}{{end}}
+  {{template "groute" 0}}
+  <ol class="gstops">{{range .Stops}}<li><a href="#stop-{{.N}}"><span class="gn">{{.N}}</span><span class="gtx"><span class="gt">{{md .Title}}</span><span class="gw">{{md .Why}}</span></span><span class="gfs">{{template "gfind" .}}</span></a></li>{{end}}</ol>
+</section>
+{{range .Stops}}<section class="gpage" id="stop-{{.N}}" data-gpage data-stop="{{.N}}" aria-labelledby="g-h{{.N}}">
+  <p class="gover"><a class="lnk" href="#guide">Overview</a> · Stop {{.N}} of {{$n}}</p>
+  <h2 class="gh" id="g-h{{.N}}" tabindex="-1">{{md .Title}}</h2>
+  <p class="gsay">{{md .Why}}</p>
+  {{with .Background}}<div class="gbox"><p class="lbl">Background</p><p>{{md .}}</p></div>{{end}}
+  {{with .IO}}<dl class="gio" aria-label="The case at this stop"><div><dt>In</dt><dd>{{md .Before}}</dd></div><div><dt>Out</dt><dd>{{md .After}}</dd></div></dl>{{end}}
+  {{with .Detail}}<div class="gbox"><p class="lbl">The rule here</p><p>{{md .}}</p></div>{{end}}
+  {{with .Check}}<p class="gcheck"><span class="lbl">Check</span>{{md .}}</p>{{end}}
+  {{template "groute" .N}}
+  {{with .Reach}}<div class="gbox"><p class="lbl">Reach outside the PR</p><ul class="greach">{{range .}}<li>{{template "cname" .Name}} <span class="m12">{{wb .Path}}</span> <span class="i3">{{plural .N "place" "places"}}</span></li>{{end}}</ul></div>{{end}}
+  {{with .Findings}}<div class="gbox"><p class="lbl">Findings here</p><ul class="gfl">{{range .}}<li><a class="lnk" href="#{{.ID}}">{{template "sev" .Sev}} {{md .Title}}</a> <span class="m12">{{wb .Place}}</span></li>{{end}}</ul></div>{{end}}
+  <div class="gcode">{{range .Files}}<p class="gfile" data-file="{{.Path}}"><a class="path" href="#{{.Path}}">{{template "fic" .Path}}{{wb .Path}}</a> <span class="gadd">+{{.Add}}</span> <span class="gdel">−{{.Del}}</span></p>{{end}}</div>
+  <p class="gnav">{{if gt .N 1}}<a class="gb" href="#stop-{{add .N -1}}">← Stop {{add .N -1}}</a>{{else}}<a class="gb" href="#guide">← Overview</a>{{end}}{{if lt .N $n}}<a class="gb" href="#stop-{{add .N 1}}">Stop {{add .N 1}} →</a>{{else}}<a class="gb" href="#report">Report →</a>{{end}}</p>
+</section>{{end}}
+</div>
+<script type="application/json" id="route">{{$.Route}}</script>{{end}}{{end}}
+
+{{define "guidecss"}}<style>
+.views { margin-left: 8px }
+.views a { padding: 2px 10px; border-radius: 6px; color: var(--ink2); text-decoration: none; font: 500 13px/24px var(--sans) }
+.views a[aria-current] { background: var(--hover); color: var(--inkhi) }
+html[data-view="guide"] [data-view="report"], html[data-view="report"] [data-view="guide"], html[data-view="changes"] [data-view="guide"],
+html[data-view="changes"] [data-view="report"] > .blockw, html[data-view="changes"] .rail, html[data-view="changes"] #main > :not(#read) { display: none }
+html[data-view] [data-gpage]:not(.on) { display: none }
+.gv { max-width: 920px; margin: 0 auto; font: 14px/1.6 var(--sans); color: var(--ink) }
+.gpage { display: grid; gap: 16px; padding-block: 8px 48px; min-width: 0 }
+.gh { font: 600 22px/1.3 var(--sans); color: var(--inkhi); text-wrap: balance; margin: 0 }
+.gover { margin: 0; color: var(--ink3); font-size: 13px }
+.gsay { margin: 0; font-size: 15px; max-width: 70ch }
+.gcase, .gbox { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 12px 14px; display: grid; gap: 6px; min-width: 0 }
+.gcase p, .gbox p { margin: 0 }
+.gio { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 }
+.gio > div { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; background: var(--raised); min-width: 0 }
+.gio dt { font: 500 12px/1.4 var(--sans); color: var(--ink3); text-transform: uppercase; letter-spacing: .04em }
+.gio dd { margin: 2px 0 0; overflow-wrap: anywhere }
+.gcheck { margin: 0; display: flex; gap: 8px; align-items: baseline; border-left: 2px solid var(--acc); padding-left: 10px }
+.gstops { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px }
+.gstops a { display: grid; grid-template-columns: 28px 1fr auto; gap: 12px; align-items: start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: inherit; text-decoration: none }
+.gstops a:hover { background: var(--hover) }
+.gn { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--raised); border: 1px solid var(--line3); font: 600 12px/1 var(--mono); color: var(--inkhi) }
+.gtx { display: grid; gap: 2px; min-width: 0 } .gt { color: var(--inkhi); font-weight: 500 } .gw { color: var(--ink2); font-size: 13px }
+.gfs { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end }
+.gf { font: 500 11px/18px var(--sans); padding: 0 6px; border-radius: 9px; border: 1px solid var(--line3); color: var(--ink2); white-space: nowrap }
+.gf-c { color: var(--critical); border-color: currentColor } .gf-m { color: var(--major); border-color: currentColor }
+.greach, .gfl { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px }
+.gcode { display: grid; gap: 12px; min-width: 0 } .gfile { margin: 0 } .gfile:has(+ .file) { display: none } .gadd { color: var(--add) } .gdel { color: var(--remove) }
+.gnav { display: flex; justify-content: space-between; gap: 8px; margin: 0 }
+.groute { margin: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); min-width: 0 }
+.grh { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; padding: 8px 12px; border-bottom: 1px solid var(--line) }
+.grk { display: flex; gap: 4px 10px; flex-wrap: wrap; align-items: center; font-size: 12px; color: var(--ink3) }
+.grk i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: -6px; border: 1px solid }
+.gk-new { border-color: var(--add) !important; background: var(--diff-add-bg) } .gk-chg { border-color: var(--acc) !important; background: var(--diff-mod) }
+.gk-sig { border-color: var(--major) !important } .gk-aff { border-color: var(--critical) !important; border-style: dashed !important }
+.grb { overflow-x: auto; padding: 8px 4px }
+.grb svg { display: block; margin: 0 auto; font: 12px var(--sans) }
+.grb .fl { font: 600 12px var(--sans); fill: var(--ink3) }
+.rn rect { fill: var(--raised); stroke: var(--line3) } .rn text { fill: var(--ink) } .rn .sub { fill: var(--ink3); font: 11px var(--mono) }
+.rn.new rect { stroke: var(--add); fill: var(--diff-add-bg) } .rn.changed rect { stroke: var(--acc); fill: var(--diff-mod) } .rn.signature rect { stroke: var(--major) }
+.rn.affected rect { stroke: var(--critical); stroke-dasharray: 4 3 } .rn.effect rect { rx: 12px }
+.rn.dim, .re.dim { opacity: .35 } .rn[data-stop] { cursor: pointer }
+.re path, .re line { stroke: var(--ink3); fill: none; stroke-width: 1.5 } .re.new path, .re.new line { stroke: var(--add) }
+.re.affected path, .re.affected line { stroke: var(--critical); stroke-dasharray: 5 4 } .re text { fill: var(--ink2); font-size: 11px }
+.re .no { fill: var(--surface); stroke: var(--line3) } .re .not { fill: var(--inkhi); font: 600 10px var(--mono) }
+.life { stroke: var(--line2); stroke-dasharray: 3 4 }
+.gcalls { list-style: none; margin: 0; padding: 4px 12px; display: grid; gap: 4px; font-size: 13px }
+.gcalls li.dim { opacity: .45 } .gcalls code { font: 12px var(--mono); color: var(--inkhi) } .gcalls .k { color: var(--ink3) }
+@media (max-width: 640px) { .views a { padding: 2px 6px; font-size: 12px } .top .slb { display: none } .top:has(.views) [data-short] { display: none !important } .gio { grid-template-columns: 1fr } .gstops a { grid-template-columns: 28px 1fr } .gfs { grid-column: 2; justify-content: flex-start } }
+</style>{{end}}
+
+{{define "guidejs"}}<script>
+(() => {
+  const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const root = document.documentElement, gv = $("#guide");
+  if (!gv) return;
+  const R = JSON.parse($("#route")?.textContent || "null");
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const get = k => { try { return localStorage.getItem(k); } catch { return null; } };
+  const set = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+
+  // the views: #guide and #stop-N the Guide, #changes the code, #report and every other anchor the report
+  let view = "", moved = [];
+  const home = (on) => { // a stop shows its files' diffs: moved in from the report, back when it is left
+    for (const [el, mark] of moved) mark.replaceWith(el);
+    moved = [];
+    if (!on) return;
+    for (const p of $$(".gfile", on)) {
+      const el = document.getElementById(p.dataset.file);
+      if (!el || !el.matches(".file")) continue;
+      const mark = document.createComment("file");
+      el.replaceWith(mark);
+      p.after(el);
+      el.setAttribute("open", "");
+      moved.push([el, mark]);
+    }
+  };
+  const show = () => {
+    const h = decodeURIComponent(location.hash.slice(1));
+    const page = h === "guide" || h === "" ? $("#g-overview") : /^stop-\d+$/.test(h) ? document.getElementById(h) : null;
+    const to = page ? "guide" : h === "changes" || (view === "changes" && document.getElementById(h)?.closest("#read")) ? "changes" : "report";
+    if (to !== view && to === "guide") window.scrollTo(0, 0);
+    view = to;
+    root.dataset.view = to;
+    for (const a of $$(".views a")) a.toggleAttribute("aria-current", a.dataset.to === to);
+    for (const p of $$("[data-gpage]")) p.classList.toggle("on", p === page);
+    home(page?.dataset.stop ? page : null);
+    if (page) { draw(page); window.scrollTo(0, 0); }
+    else if (h && h !== "report" && h !== "changes") document.getElementById(h)?.scrollIntoView();
+    else window.scrollTo(0, 0);
+  };
+
+  // the route: a Sequence per flow (a call list on a phone) or the Map of all flows
+  const N = new Map((R?.nodes || []).map(n => [n.id, n]));
+  const short = (s, w = 136) => { const n = Math.floor((w - 12) / 6.6); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
+  const sub = n => n.path ? n.path.split("/").pop() + (n.line ? ":" + n.line : "") : n.type;
+  const touches = (e, here) => !here || N.get(e.from)?.stop === here || N.get(e.to)?.stop === here;
+  const what = e => e.kind === "db" ? e.verb : e.kind === "request" ? "request" : e.kind === "http" ? "" : e.via ? "via " + e.via : "";
+  const box = (n, x, y, w, here) => `<g class="rn ${n.kind === "affected" ? "affected" : n.status} ${n.kind}${here && n.stop !== here ? " dim" : ""}"${n.stop ? ` data-stop="${n.stop}"` : ""}>
+    <title>${esc(n.label)}${n.path ? " · " + esc(n.path) + (n.line ? ":" + n.line : "") : ""}</title>
+    <rect x="${x}" y="${y}" width="${w}" height="38" rx="6"/><text x="${x + w / 2}" y="${y + 16}" text-anchor="middle">${esc(short(n.label, w))}</text>
+    <text class="sub" x="${x + w / 2}" y="${y + 31}" text-anchor="middle">${esc(short(sub(n), w))}</text></g>`;
+  function seq(f, here, room) {
+    const es = R.edges.filter(e => e.flow === f.id);
+    const cols = [f.entry];
+    for (const e of es) for (const id of [e.from, e.to]) if (!cols.includes(id)) cols.push(id);
+    const CW = Math.max(108, Math.min(150, Math.floor((room - 28) / cols.length))), W = cols.length * CW, top = 28, H = top + 52 + es.length * 30 + 12;
+    const x = id => cols.indexOf(id) * CW + CW / 2;
+    let s = `<text class="fl" x="4" y="14">${esc(f.id)} · ${esc([f.method, f.route].filter(Boolean).join(" "))}</text>`;
+    s += cols.map(id => `<line class="life" x1="${x(id)}" x2="${x(id)}" y1="${top + 38}" y2="${H - 6}"/>` + box(N.get(id), x(id) - (CW - 14) / 2, top, CW - 14, here)).join("");
+    es.forEach((e, i) => {
+      const y = top + 66 + i * 30, x1 = x(e.from), x2 = x(e.to), d = x2 > x1 ? -1 : 1;
+      s += `<g class="re ${e.status || ""}${touches(e, here) ? "" : " dim"}"><title>${esc(e.at || "")}</title><line x1="${x1}" y1="${y}" x2="${x2 + d * 4}" y2="${y}" marker-end="url(#g-ah)"/>
+        <circle class="no" cx="${x1 - d * 10}" cy="${y}" r="8"/><text class="not" x="${x1 - d * 10}" y="${y + 3.5}" text-anchor="middle">${e.order}</text>
+        <text x="${(x1 + x2) / 2}" y="${y - 5}" text-anchor="middle">${esc(what(e))}</text></g>`;
+    });
+    return `<svg viewBox="-4 0 ${W + 8} ${H}" width="${W + 8}" height="${H}" role="img" aria-label="Flow ${esc(f.id)}">${s}</svg>`;
+  }
+  function calls(f, here) {
+    const es = R.edges.filter(e => e.flow === f.id);
+    return `<p class="fl" style="margin: 4px 12px">${esc(f.id)} · ${esc([f.method, f.route].filter(Boolean).join(" "))}</p><ol class="gcalls">${es.map(e =>
+      `<li${touches(e, here) ? "" : ' class="dim"'}><span class="k">${e.order}.</span> <code>${esc(N.get(e.from).label)}</code> <span class="k">→ ${esc(what(e) || e.kind)}</span> <code>${esc(N.get(e.to).label)}</code></li>`).join("")}</ol>`;
+  }
+  const COLS = ["entry", "handler", "domain", "dependency", "store"];
+  function map(here) {
+    const used = COLS.filter(c => R.nodes.some(n => n.col === c)), rows = {}, at = {};
+    for (const n of R.nodes) { const c = used.indexOf(n.col); rows[c] = (rows[c] || 0) + 1; at[n.id] = [c, rows[c] - 1]; }
+    const CW = 190, RH = 58, BW = 150, H = Math.max(...Object.values(rows)) * RH + 20, W = used.length * CW;
+    const pos = id => [at[id][0] * CW + 10, at[id][1] * RH + 10];
+    let s = R.edges.map(e => {
+      const [x1, y1] = pos(e.from), [x2, y2] = pos(e.to), fwd = x2 >= x1;
+      const a = [fwd ? x1 + BW : x1, y1 + 19], b = [fwd ? x2 : x2 + BW, y2 + 19], m = (a[0] + b[0]) / 2;
+      return `<g class="re ${e.status || ""}${touches(e, here) ? "" : " dim"}"><title>${esc(N.get(e.from).label)} → ${esc(N.get(e.to).label)} ${esc(e.at || "")}</title><path d="M${a} C${m},${a[1]} ${m},${b[1]} ${b}" marker-end="url(#g-ah)"/></g>`;
+    }).join("");
+    s += R.nodes.map(n => box(n, ...pos(n.id), BW, here)).join("");
+    return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Map of the route">${s}</svg>`;
+  }
+  function draw(page) {
+    const fig = $(".groute", page);
+    if (!fig || !R) return;
+    const here = +fig.dataset.here, rv = get("diffharbor:route") || "seq";
+    const flows = R.flows.filter(f => !here || R.edges.some(e => e.flow === f.id && touches(e, here)));
+    fig.hidden = flows.length === 0;
+    for (const b of $$("[data-rv]", fig)) b.setAttribute("aria-pressed", b.dataset.rv === rv);
+    const narrow = fig.clientWidth < 560;
+    $(".grb", fig).innerHTML = rv === "map" && !narrow ? map(here) : flows.map(f => narrow ? calls(f, here) : seq(f, here, fig.clientWidth)).join("");
+  }
+  document.addEventListener("click", e => {
+    const b = e.target.closest("[data-rv]");
+    if (b) { set("diffharbor:route", b.dataset.rv); draw(b.closest("[data-gpage]")); return; }
+    const n = e.target.closest(".rn[data-stop]");
+    if (n) location.hash = "stop-" + n.dataset.stop;
+  });
+  addEventListener("hashchange", show);
+  addEventListener("resize", () => { const p = $("[data-gpage].on"); if (p) draw(p); });
+  show();
+})();
+</script>{{end}}
