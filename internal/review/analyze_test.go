@@ -438,7 +438,7 @@ func TestRecheck(t *testing.T) {
 	if leak, _, _, _ = run("a.md:3", `{"steps":[{"n":1,"holds":true,"at":"a.md:2"}]}`); leak.Severity != "major" || strings.Contains(leak.Body, "premise") {
 		t.Fatalf("shown at a line, step past the file's end before: %+v", leak)
 	}
-	for _, again := range []string{`{"steps":[]}`, "no json", `{"steps":[{"n":1,"holds":true,"at":"a.md:9"}]}`, `{"steps":[{"n":1,"at":"a.md:1"}]}`} {
+	for _, again := range []string{`{"steps":[]}`, "no json", `{"steps":[{"n":1,"holds":true,"at":"a.md:9"}]}`, `{"steps":[{"n":1,"at":"a.md:1"}]}`, `{"steps":[{"n":1,"holds":false,"at":"a.md:1"}]}`} {
 		leak, _, stats, _ = run("", again)
 		if leak.Severity != "minor" || !strings.Contains(leak.Body, "_Unverified premise:_ the next user sees it") || !strings.Contains(leak.Evidence, "lowered: ") {
 			t.Errorf("%s: the floor stands: %+v", again, leak)

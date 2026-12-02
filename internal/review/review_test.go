@@ -880,3 +880,30 @@ func TestSteps(t *testing.T) {
 		}
 	}
 }
+
+// The re-check's answers go by finding: the same words in two findings are two claims. Steps in another shape stay
+// a chain the floor checks, and a step whose words sit inside another's is a step of its own.
+func TestStepClaims(t *testing.T) {
+	has := func(p string, line int) bool { return p == "a.go" && line <= 10 }
+	two := []Comment{{Path: "a.go", Line: 1, Severity: "major", Title: "x"}, {Path: "a.go", Line: 2, Severity: "major", Title: "y"}}
+	reply := `{"verdicts":[{"i":0,"keep":true,"trigger":"a.go:1","steps":[{"step":"the request reaches the handler","at":""}]},` +
+		`{"i":1,"keep":true,"trigger":"a.go:2","steps":[{"step":"the request reaches the handler","at":""}]}]}`
+	kept, dropped, _, _ := verdicts(two, nil, reply, nil, has, map[claim]answer{{0, "the request reaches the handler"}: {false, "a.go:3", "this endpoint rejects it"}})
+	if len(dropped) != 1 || dropped[0].Title != "x" || len(kept) != 1 || kept[0].Title != "y" || kept[0].Severity != "minor" {
+		t.Errorf("one finding's answer: kept %+v dropped %+v", kept, dropped)
+	}
+	if kept, _, _, _ = verdicts(two, nil, reply, nil, has, nil); kept[0].verdict != 0 || kept[1].verdict != 1 || kept[1].unshown != "the request reaches the handler" {
+		t.Errorf("claims by finding: %+v", kept)
+	}
+	for odd, want := range map[string]string{`"user B sees user A's stream"`: "user B sees user A's stream", `{"step":"s"}`: "could not be read", `7`: "could not be read"} {
+		kept, _, _, ok := verdicts(two[:1], nil, `{"verdicts":[{"i":0,"keep":true,"trigger":"a.go:1","steps":`+odd+`}]}`, nil, has, nil)
+		if !ok || kept[0].Severity != "minor" || !strings.Contains(kept[0].Body, want) {
+			t.Errorf("steps %s: %v %+v", odd, ok, kept)
+		}
+	}
+	kept, _, _, _ = verdicts(two[:1], nil, `{"verdicts":[{"i":0,"keep":true,"trigger":"a.go:1","steps":[`+
+		`{"step":"the service does not retry the request"},{"step":"retry the request"}]}]}`, nil, has, nil)
+	if kept[0].unshown != "the service does not retry the request\nretry the request" {
+		t.Errorf("a step inside another's words: %q", kept[0].unshown)
+	}
+}

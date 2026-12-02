@@ -176,6 +176,7 @@ type Comment struct {
 	noCause  bool       // the verifier named nothing that reaches it in normal operation: Settings.Fold folds it
 	repro    *reproTest // the verifier's test for it
 	unshown  string     // a blocking finding the floor lowered without a premise: the steps no line showed, one a line
+	verdict  int        // with unshown: its index in the findings verdicts read, which the re-check's answers go by
 }
 
 // Prompt is the finding for an AI agent that applies the fix, built from its fields: the model wrote it from the same
@@ -690,6 +691,13 @@ const recheckTask = "No line in the code shows these steps of findings you kept,
 	"Open the code that decides each: callers, sign-out, reload, navigation, process start, how long a state lives. " +
 	`Output JSON only: {"steps":[{"n":<its number in this list>,"holds":true|false,"at":"<path:line that shows it holds or rules it out>","why":"<one sentence>"}]}. Leave out a step no line decides.`
 
+// claim is a step no line showed of one finding, by that finding's index: the same words in two findings can mean
+// two places.
+type claim struct {
+	finding int
+	step    string
+}
+
 // answer is the re-check's on a claim no line showed: the path:line that shows it holds or rules it out.
 type answer struct {
 	Holds   bool
@@ -698,14 +706,15 @@ type answer struct {
 
 // recheck asks the verify session once more, tools on, about the claims no line showed of the blocking findings the
 // floor lowered (Comment.unshown): its prompt, the diff and the code it read are still cached. It returns the answers
-// by claim and how many claims it asked about; a failed answer returns none, and the floor stands.
-func recheck(ctx context.Context, in Input, name, sys, vm string, sem chan struct{}, kept []Comment) (map[string]answer, int) {
-	var claims []string
+// by claim and how many claims it asked about; a failed answer returns none, and the floor stands. A step ruled
+// out without a reason stays unanswered: a finding is never dropped without one.
+func recheck(ctx context.Context, in Input, name, sys, vm string, sem chan struct{}, kept []Comment) (map[claim]answer, int) {
+	var claims []claim
 	var list strings.Builder
 	for _, c := range kept {
 		for s := range strings.SplitSeq(c.unshown, "\n") {
-			if s != "" && !slices.Contains(claims, s) {
-				claims = append(claims, s)
+			if s != "" {
+				claims = append(claims, claim{c.verdict, s})
 				fmt.Fprintf(&list, "[%d] %s (finding: %s)\n", len(claims), s, c.Title)
 			}
 		}
@@ -730,10 +739,11 @@ func recheck(ctx context.Context, in Input, name, sys, vm string, sem chan struc
 		log.Printf("verify%s re-check failed, the floor stands: %v %q", name, err, text.Tail(out))
 		return nil, 0
 	}
-	checked := map[string]answer{}
+	checked := map[claim]answer{}
 	for _, a := range *v.Steps {
-		if a.N >= 1 && a.N <= len(claims) && a.Holds != nil {
-			checked[claims[a.N-1]] = answer{*a.Holds, text.OneLine(a.At, 200), text.OneLine(a.Why, 200)}
+		why := text.OneLine(a.Why, 200)
+		if a.N >= 1 && a.N <= len(claims) && a.Holds != nil && (*a.Holds || why != "") {
+			checked[claims[a.N-1]] = answer{*a.Holds, text.OneLine(a.At, 200), why}
 		}
 	}
 	return checked, len(claims)
@@ -992,13 +1002,20 @@ func (s *step) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// steps is a verdict's "steps": a list of them, else none.
+// steps is a verdict's "steps": a list of them. Steps in another shape are one step no line shows, so the floor
+// still sees a chain it can't check: a sentence as it is, anything else as unreadable. null is none.
 type steps []step
 
 func (ss *steps) UnmarshalJSON(b []byte) error {
 	var l []step
-	if json.Unmarshal(b, &l) == nil {
+	var one string
+	switch {
+	case json.Unmarshal(b, &l) == nil:
 		*ss = l
+	case json.Unmarshal(b, &one) == nil:
+		*ss = steps{{Step: one}}
+	default:
+		*ss = steps{{Step: "the verifier's steps could not be read"}}
 	}
 	return nil
 }
@@ -1007,8 +1024,8 @@ func (ss *steps) UnmarshalJSON(b []byte) error {
 // They are assumptions, not evidence. unshown is those steps alone, the ones a re-check may ask about: the premise is
 // a claim about how something outside the repo behaves, which the code can't settle. cited reports whether the
 // trigger or a step names a line that is. checked (nil: no re-check ran) counts a step shown at a line, and out is
-// the reason to drop the finding when a line rules one out.
-func chain(premise, trigger string, ss steps, has func(path string, line int) bool, checked map[string]answer) (open, unshown []string, cited bool, out string) {
+// the reason to drop the finding when a line rules one out. i is the finding's index, which checked goes by.
+func chain(i int, premise, trigger string, ss steps, has func(path string, line int) bool, checked map[claim]answer) (open, unshown []string, cited bool, out string) {
 	cited = located(trigger, has)
 	if premise != "" {
 		open = append(open, premise)
@@ -1019,10 +1036,10 @@ func chain(premise, trigger string, ss steps, has func(path string, line int) bo
 			cited = true
 			continue
 		}
-		if s == "" || slices.ContainsFunc(open, func(o string) bool { return strings.Contains(o, s) }) {
+		if s == "" || strings.Contains(premise, s) || slices.Contains(unshown, s) { // said already, as premise or step
 			continue
 		}
-		switch a, ok := checked[s]; {
+		switch a, ok := checked[claim{i, s}]; {
 		case !ok || !located(a.At, has):
 			open, unshown = append(open, s), append(unshown, s)
 		case a.Holds:
@@ -1053,7 +1070,7 @@ func floor(severity, premise string, cited bool) string {
 // has says whether the checkout has a line the verifier cites (nil: every line): a step it cites no such line for
 // is a premise, and a major or critical finding no cited line backs is lowered to minor. checked is the re-check's
 // answers on such claims (see chain), nil before it.
-func verdicts(cs []Comment, claimed []int, reply string, owns func(path string, line int) bool, has func(path string, line int) bool, checked map[string]answer) (kept, dropped []Comment, _ []int, _ bool) {
+func verdicts(cs []Comment, claimed []int, reply string, owns func(path string, line int) bool, has func(path string, line int) bool, checked map[claim]answer) (kept, dropped []Comment, _ []int, _ bool) {
 	var v struct {
 		Verdicts *[]struct {
 			I        int        `json:"i"`
@@ -1093,7 +1110,7 @@ func verdicts(cs []Comment, claimed []int, reply string, owns func(path string, 
 		if d.Trigger != nil { // model output about untrusted code: one bounded line
 			trigger = text.OneLine(*d.Trigger, 200)
 		}
-		open, unshown, cited, out := chain(text.OneLine(d.Premise, 200), trigger, d.Steps, has, checked)
+		open, unshown, cited, out := chain(d.I, text.OneLine(d.Premise, 200), trigger, d.Steps, has, checked)
 		d.Keep, d.Evidence = d.Keep && out == "", cmp.Or(out, d.Evidence) // a line rules a step out: dropped for it
 		if !d.Keep && d.I >= 0 && d.I < len(cs) {
 			why[d.I] = d.Evidence
@@ -1130,7 +1147,7 @@ func verdicts(cs []Comment, claimed []int, reply string, owns func(path string, 
 		if lowered := floor(c.Severity, premise, cited); lowered != "" {
 			c.Severity, ev = "minor", strings.TrimSpace(ev+" ("+lowered+")")
 			if d.Premise == "" { // a premise keeps it minor whatever the steps show: nothing to ask
-				c.unshown = strings.Join(unshown, "\n") // one line each
+				c.unshown, c.verdict = strings.Join(unshown, "\n"), d.I // one line each
 			}
 		}
 		if ev != "" {
