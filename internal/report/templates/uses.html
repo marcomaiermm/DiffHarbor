@@ -788,6 +788,7 @@ const view = async (name, list) => {
 const showView = (e, top) => {
   const s = e.list[0];
   sbody.replaceChildren(e.v);
+  document.dispatchEvent(new CustomEvent("uses:shown", { detail: { name: e.name, path: s.path, body: e.v } })); // the Guide adds its graph
   sheet.querySelector(".us-k").replaceChildren(kindIcon(s.kind));
   title.replaceChildren(...(s.pkg ? [el("span", "nc-pk", s.pkg + ".")] : []), e.name);
   const p = stack.at(-1);

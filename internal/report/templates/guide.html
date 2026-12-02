@@ -80,6 +80,7 @@ html[data-view] [data-gpage]:not(.on) { display: none }
 .re.affected path, .re.affected line { stroke: var(--critical); stroke-dasharray: 5 4 } .re text { fill: var(--ink2); font-size: 11px }
 .re .no { fill: var(--surface); stroke: var(--line3) } .re .not { fill: var(--inkhi); font: 600 10px var(--mono) }
 .life { stroke: var(--line2); stroke-dasharray: 3 4 }
+.ng { margin: 0 0 16px; display: grid; gap: 6px } .ng svg { width: 100%; height: auto; max-height: 60vh; font: 12px var(--sans) }
 .gcalls { list-style: none; margin: 0; padding: 4px 12px; display: grid; gap: 4px; font-size: 13px }
 .gcalls li.dim { opacity: .45 } .gcalls code { font: 12px var(--mono); color: var(--inkhi) } .gcalls .k { color: var(--ink3) }
 @media (max-width: 640px) { .views a { padding: 2px 6px; font-size: 12px } .top .slb { display: none } .top:has(.views) [data-short] { display: none !important } .gio { grid-template-columns: 1fr } .gstops a { grid-template-columns: 28px 1fr } .gfs { grid-column: 2; justify-content: flex-start } }
@@ -187,6 +188,44 @@ html[data-view] [data-gpage]:not(.on) { display: none }
     const n = e.target.closest(".rn[data-stop]");
     if (n) location.hash = "stop-" + n.dataset.stop;
   });
+  // Every use: who calls the declaration and what it calls, on the route; callers left, callees right (top-down in a
+  // narrow sheet, callers above, callees below)
+  document.addEventListener("uses:shown", e => {
+    const { name, path, body } = e.detail, id = path + "#" + name.split(".").pop();
+    if (!R || !N.has(id) || body.querySelector(".ng")) return;
+    const uniq = (es, k) => [...new Map(es.map(x => [x[k], x])).values()];
+    const ins = uniq(R.edges.filter(x => x.to === id), "from"), outs = uniq(R.edges.filter(x => x.from === id), "to");
+    if (!ins.length && !outs.length) return;
+    const wide = sheetWide(), BW = wide ? 180 : 240, BH = 38, G = 12;
+    const link = (d, x) => `<g class="re ${x.status || ""}"><title>${esc(x.at || "")}</title><path d="${d}" marker-end="url(#g-ah)"/></g>`;
+    let s = "", W, H;
+    if (wide) {
+      W = 640; H = Math.max(ins.length, outs.length, 1) * (BH + G) + G;
+      const y = i => G + i * (BH + G) + BH / 2, mid = H / 2, l = W / 2 - BW / 2, r = W / 2 + BW / 2;
+      ins.forEach((x, i) => { s += link(`M${BW},${y(i)} C${BW + 40},${y(i)} ${l - 40},${mid} ${l - 2},${mid}`, x) + box(N.get(x.from), 0, y(i) - BH / 2, BW, 0); });
+      outs.forEach((x, i) => { s += link(`M${r},${mid} C${r + 40},${mid} ${W - BW - 40},${y(i)} ${W - BW - 2},${y(i)}`, x) + box(N.get(x.to), W - BW, y(i) - BH / 2, BW, 0); });
+      s += box(N.get(id), l, mid - BH / 2, BW, 0);
+    } else {
+      W = 300; const x0 = 30, tl = 14, tr = x0 + BW + 16; let y = G; // callers' trunk on the left, callees' on the right
+      for (const x of ins) { s += box(N.get(x.from), x0, y, BW, 0); y += BH + G; }
+      const me = y + BH / 2;
+      ins.forEach((x, i) => { const yi = G + i * (BH + G) + BH / 2; s += link(`M${x0},${yi} H${tl} V${me} H${x0 - 2}`, x); });
+      s += box(N.get(id), x0, y, BW, 0); y += BH + G;
+      for (const x of outs) { s += link(`M${x0 + BW},${me} H${tr} V${y + BH / 2} H${x0 + BW + 2}`, x) + box(N.get(x.to), x0, y, BW, 0); y += BH + G; }
+      H = y;
+    }
+    const f = document.createElement("figure");
+    f.className = "ng";
+    f.innerHTML = `<figcaption class="lbl">On the route: ${ins.length} calling, ${outs.length} called</figcaption><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Callers and callees of ${esc(name)}">${s}</svg>`;
+    body.prepend(f);
+  });
+  const sheetWide = () => ($("#uses")?.clientWidth || innerWidth) >= 600;
+  // a name in the Guide's text that the page knows is a name: its card on hover, Every use on click
+  const SYM = JSON.parse($("#symbols")?.textContent || "null") || {};
+  for (const c of $$("code", gv)) {
+    const t = c.textContent.replace(/\(\)$/, "");
+    if (SYM[t] && !c.closest("a, .file")) { c.classList.add("sym"); c.dataset.sym = t; c.tabIndex = 0; }
+  }
   addEventListener("hashchange", show);
   addEventListener("resize", () => { const p = $("[data-gpage].on"); if (p) draw(p); });
   show();
