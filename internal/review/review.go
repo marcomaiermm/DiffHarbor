@@ -58,8 +58,9 @@ const splitSchema = `
 const guideSchema = `
 Also add to the JSON, for the person who reviews it after you:
 "flow":[{"title":"<its main file, then what it does there, e.g. ` + "`zones.go`: windows from unlock dates" + `>","why":"<one sentence: what this step does, why read it here>","check":"<one concrete case to check in the diff, e.g. an item in two raids: which raid does ` + "`sourceOf`" + ` return?>",
-"files":["<changed code file>"],"placed":{"<one of its files>":"<only where not obvious: a few words on why it sits in this step>"}}]
- the order to read the changed code files in, following the logic (entry point, then what it calls, then data and storage), 3-8 steps; tests, docs, data and mechanical edits stay out;
+"files":["<changed code file>"],"placed":{"<one of its files>":"<only where not obvious: a few words on why it sits in this step>"},
+"io":{"before":"<the story's case as it reaches this step, a value, e.g. ` + "`orders.refunded = true`" + `>","after":"<as it leaves it>"},"background":"<one sentence a reader new to this code needs first>","detail":"<one sentence: the step's rule that isn't obvious, e.g. a state machine, idempotency>"}]
+ the order to read the changed code files in, following the logic (entry point, then what it calls, then data and storage), 3-8 steps; tests, docs, data and mechanical edits stay out; io only where the step changes data of the story's case, background and detail only where needed;
 "story":{"problem":"<one sentence, at most 20 words: what was wrong or missing before>","before":"<at most 25 words: one concrete case, an input or action and what happened>","after":"<at most 25 words: the same case now>",
 "before_at":"<path:line of the code that did it before, empty if outside the diff>","after_at":"<path:line of the code that does it now>","proof":"<the test that runs this case: go test's name (TestX/sub), or suite > test in JS, empty if none>"}
  only for a change in behaviour a user or caller sees; omit it for refactors, tests, docs;
@@ -249,6 +250,17 @@ type Step struct {
 	Check  string            `json:"check,omitempty"` // the question to read it with
 	Files  []string          `json:"files"`
 	Placed map[string]string `json:"placed,omitempty"` // path -> why it sits here, where that isn't obvious
+	// the Guide's stop: the story's case before and after this step, what a newcomer needs first, the rule that
+	// isn't obvious; each only where the guide gives one
+	IO         *StepIO `json:"io,omitempty"`
+	Background string  `json:"background,omitempty"`
+	Detail     string  `json:"detail,omitempty"`
+}
+
+// StepIO is the story's case as it reaches a step and as it leaves it.
+type StepIO struct {
+	Before string `json:"before"`
+	After  string `json:"after"`
 }
 
 // Story is what the PR fixes, told by one concrete case: what happened before, what happens now.
