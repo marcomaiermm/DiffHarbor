@@ -432,6 +432,9 @@ func placeNodes(sts map[string]*station) (nodes []Node, place map[string]int) {
 // Record. A structure looks for it, as a use names it.
 func ownName(name string) string { return name[strings.LastIndex(name, ".")+1:] }
 
+// key is s, called name, as the edges name it.
+func (s *Symbol) key(name string) declKey { return declKey{s.Path, s.owner, ownName(name)} }
+
 // linesOf are the lines of g's declaration that name its name, none when no front-end read it.
 func linesOf(g *useGroup) []int {
 	if g.got == nil {
@@ -513,7 +516,7 @@ func (idx *cgIndex) down(sb *proc.Sandbox, sts map[string]*station, book *useBoo
 	inner := map[declKey][]cgEdge{} // a named handler's calls that pass its input on
 	for _, e := range idx.Edges {
 		if e.Kind == "passes" && e.SKind != "route" {
-			inner[declKey{e.SPath, e.SName}] = append(inner[declKey{e.SPath, e.SName}], e)
+			inner[e.src()] = append(inner[e.src()], e)
 		}
 	}
 	for _, es := range inner {
@@ -529,9 +532,9 @@ func (idx *cgIndex) down(sb *proc.Sandbox, sts map[string]*station, book *useBoo
 		for _, e := range idx.Edges {
 			if e.Kind == "passes" && e.SKind == "route" && e.SPath == st.node.Path && strings.EqualFold(e.SName, st.node.Method+" "+st.node.Name) {
 				passes[k] = append(passes[k], e)
-				targets = append(targets, declKey{e.TPath, e.TName})
-				for _, h := range inner[declKey{e.TPath, e.TName}] {
-					targets = append(targets, declKey{h.TPath, h.TName})
+				targets = append(targets, e.dst())
+				for _, h := range inner[e.dst()] {
+					targets = append(targets, h.dst())
 				}
 			}
 		}
@@ -544,7 +547,7 @@ func (idx *cgIndex) down(sb *proc.Sandbox, sts map[string]*station, book *useBoo
 	step := func(e cgEdge, in string) downStep {
 		return downStep{
 			key: e.TPath + "\x00" + e.TName + "\x00" + strconv.Itoa(e.TLine), node: Node{Name: e.TName, Kind: "decl", Path: e.TPath, Line: e.TLine},
-			joint: Joint{Rel: "call", Path: e.SPath, Line: e.Line}, in: in,
+			joint: Joint{Rel: "call", Path: e.SPath, Line: e.Line}, in: in, k: e.dst(),
 		}
 	}
 	var cut []string // the stations a way stops at past maxDown
@@ -553,7 +556,7 @@ func (idx *cgIndex) down(sb *proc.Sandbox, sts map[string]*station, book *useBoo
 		var ways [][]downStep // the stations to the call each way goes down from
 		for _, e := range passes[k] {
 			first := step(e, r.node.Method+" "+r.node.Name)
-			if hs := inner[declKey{e.TPath, e.TName}]; len(hs) > 0 {
+			if hs := inner[e.dst()]; len(hs) > 0 {
 				for _, h := range hs {
 					ways = append(ways, []downStep{first, step(h, e.TName)})
 				}
@@ -562,8 +565,7 @@ func (idx *cgIndex) down(sb *proc.Sandbox, sts map[string]*station, book *useBoo
 			ways = append(ways, []downStep{first})
 		}
 		for _, pre := range ways {
-			last := pre[len(pre)-1].node
-			x := declKey{last.Path, last.Name}
+			x := pre[len(pre)-1].k
 			steps := chainDown(g, x, firstEnd(g, x), lines)
 			if len(steps) == 0 {
 				continue
@@ -589,7 +591,7 @@ func (idx *cgIndex) down(sb *proc.Sandbox, sts map[string]*station, book *useBoo
 // reach is the stations below s toward each table and system it reaches, at most maxReach (Symbol.Reach): its own,
 // not shared, as the joint into the first is from s. Their keys, the first of each.
 func (idx *cgIndex) reach(s *Symbol, name string, sts map[string]*station, book *useBook, lines files) []string {
-	from := declKey{s.Path, ownName(name)}
+	from := s.key(name)
 	var out []string
 	seen := map[string]bool{}
 	ends := make([]any, 0, len(s.Stores)+len(s.Requests))
@@ -627,6 +629,7 @@ type downStep struct {
 	node  Node
 	joint Joint
 	in    string
+	k     declKey // a declaration's
 }
 
 // named is whether the joint names the station by a name a structure can mark: a declaration, a table (a string
@@ -700,9 +703,9 @@ func chainDown(g map[declKey][]cgEdge, start declKey, end any, lines files) []do
 		e := g[cur][i]
 		out = append(out, downStep{
 			key: e.TPath + "\x00" + e.TName + "\x00" + strconv.Itoa(e.TLine), node: Node{Name: e.TName, Kind: "decl", Path: e.TPath, Line: e.TLine},
-			joint: Joint{Rel: "call", Path: p, Line: l}, in: in,
+			joint: Joint{Rel: "call", Path: p, Line: l}, in: in, k: e.dst(),
 		})
-		cur, in = declKey{e.TPath, e.TName}, e.TName
+		cur, in = e.dst(), e.TName
 	}
 	last.in = in
 	return append(out, last)

@@ -44,6 +44,7 @@ type Symbol struct {
 	Tests             []string `json:"-"`
 	Partial, Untested bool     `json:"-"`
 	From, To          int      `json:"-"` // exact: its lines by the index, from a decorator or a doc maybe
+	owner             string   // exact: a method's type by the index, see declKey
 	Ways              []Way    `json:"-"` // exact, in the diff's files: how the code reaches it, see cgTests
 	// exact, a declaration the diff adds or changes: the requests it sends to systems outside the repo, itself or
 	// within a few calls, see outside.go
@@ -70,6 +71,7 @@ type Way struct {
 // Hop is a declaration on a way, and the line of the one before that names it (In, At; 0 when unknown).
 type Hop struct {
 	Name, Path, In string
+	Owner          string `json:"owner,omitempty"` // a method's type, see declKey
 	Line, At       int
 	Call           string `json:"-"` // how that line names it: "inv.Validate()", see callAt; "" unknown
 	Shape          int    `json:"-"` // the structure of the joint at At: a 1-based index into Data.Shapes, 0 none
@@ -90,6 +92,7 @@ type Ref struct {
 	Via   string `json:"via,omitempty"`
 	Up    int    `json:"up,omitempty"`
 	Test  bool   `json:"t,omitempty"`
+	owner string // In's, a method's type: see declKey
 }
 
 // Shape is the code structure from a declaration down to the uses it marks (component 31, uses spec 9.2).

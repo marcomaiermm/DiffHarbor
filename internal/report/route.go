@@ -76,7 +76,7 @@ func downOf(g map[declKey][]cgEdge, k declKey, at map[declKey][]*Symbol) []route
 	var out []routeCall
 	reach := map[declKey]routeCall{} // a callee's tables and systems, once
 	for _, e := range g[k] {
-		t := declKey{e.TPath, e.TName}
+		t := e.dst()
 		if e.Kind != "calls" || e.TPath == "" || e.Line == 0 || t == k {
 			continue
 		}
@@ -133,7 +133,7 @@ func BuildRoute(d Data) *Route {
 			if !s.Exact {
 				continue
 			}
-			k := declKey{s.Path, ownName(name)}
+			k := s.key(name)
 			if _, ok := b.syms[k]; !ok {
 				b.syms[k] = routeSym{name, s}
 			}
@@ -182,10 +182,11 @@ func BuildRoute(d Data) *Route {
 		for _, w := range e.ways {
 			from, kind := id, map[bool]string{true: "call", false: "http"}[e.method == "CALL"]
 			for _, h := range w.Chain {
-				to := declID(declKey{h.Path, ownName(h.Name)})
+				hk := declKey{h.Path, h.Owner, ownName(h.Name)}
+				to := declID(hk)
 				kids[from] = append(kids[from], routeKid{to: to, kind: kind, at: h.In + ":" + strconv.Itoa(h.At), line: h.At})
 				from, kind = to, "call"
-				reached[declKey{h.Path, ownName(h.Name)}] = true
+				reached[hk] = true
 			}
 		}
 		b.walk(RFlow{Method: e.method, Route: e.route, Entry: id}, id, kids, e.ways)
@@ -232,7 +233,13 @@ func (b *router) stopOf(p string) int {
 	return 1 << 20
 }
 
-func declID(k declKey) string { return k.Path + "#" + k.Name }
+// declID is k's node id: path#name, path#Owner.name for a method.
+func declID(k declKey) string {
+	if k.Owner != "" {
+		return k.Path + "#" + k.Owner + "." + k.Name
+	}
+	return k.Path + "#" + k.Name
+}
 
 // node adds n under id unless it is there; "" past the budget.
 func (b *router) node(id string, n RNode) string {
@@ -269,7 +276,8 @@ func (b *router) walk(f RFlow, start string, kids map[string][]routeKid, ways []
 	handlers := map[string]bool{}
 	for _, w := range ways {
 		if len(w.Chain) > 0 {
-			handlers[declID(declKey{w.Chain[0].Path, ownName(w.Chain[0].Name)})] = true
+			h := w.Chain[0]
+			handlers[declID(declKey{h.Path, h.Owner, ownName(h.Name)})] = true
 		}
 	}
 	seen := map[string]bool{}
@@ -341,7 +349,11 @@ func effectsOf(stores []StorePath, reqs []OutsideCall, own bool) []routeKid {
 
 func (b *router) keyOf(id string) (declKey, bool) {
 	p, n, ok := strings.Cut(id, "#")
-	return declKey{p, n}, ok && !strings.Contains(p, ":")
+	o, m, dot := strings.Cut(n, ".")
+	if !dot || strings.Contains(n, " ") {
+		o, m = "", n
+	}
+	return declKey{p, o, m}, ok && !strings.Contains(p, ":")
 }
 
 // target adds kd's node: a table, a system, or a declaration (a handler when a way starts at it).
@@ -395,7 +407,7 @@ func (b *router) affected(changed []declKey) {
 			if r.Test || r.In == "" || n >= maxRouteAffected {
 				continue
 			}
-			from := b.node(declID(declKey{r.Path, ownName(r.In)}), RNode{Label: r.In, Path: r.Path, Line: r.Line, Kind: "affected",
+			from := b.node(declID(declKey{r.Path, r.owner, ownName(r.In)}), RNode{Label: r.In, Path: r.Path, Line: r.Line, Kind: "affected",
 				Type: "function", Col: "domain", Status: "unchanged"})
 			if from == "" {
 				return

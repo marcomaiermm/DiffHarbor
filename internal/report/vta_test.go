@@ -54,10 +54,10 @@ func main() { backfill(store.DB{}); each(store.DB{}) }
 	}
 	want := cgEdge{
 		Line: 6, Kind: "calls", By: "vta", SName: "backfill", SKind: "function", SPath: "main.go", SLine: 5, SEnd: 7,
-		TName: "Record", TPath: "store/store.go", TLine: 7, Via: "Store",
+		TName: "Record", TOwner: "DB", TPath: "store/store.go", TLine: 7, Via: "Store",
 	} // through the interface: its name
 	generic := cgEdge{Line: 9, Kind: "calls", By: "vta", SName: "each", SKind: "function", SPath: "main.go", SLine: 9, SEnd: 9,
-		TName: "Record", TPath: "store/store.go", TLine: 7} // through its instance
+		TName: "Record", TOwner: "DB", TPath: "store/store.go", TLine: 7} // through its instance
 	if len(got) != 2 || !slices.Contains(got, want) || !slices.Contains(got, generic) {
 		t.Fatalf("got %+v, want only %+v and %+v", got, want, generic)
 	}
@@ -314,7 +314,7 @@ func TestTestsWalkAdded(t *testing.T) {
 		}
 	}
 	db := `const { DatabaseSync } = require("node:sqlite"); const db = new DatabaseSync(process.argv[1]);
-db.exec("create table nodes (id text, kind text, name text, file_path text, start_line int, end_line int);" +
+db.exec("create table nodes (id text, kind text, name text, file_path text, start_line int, end_line int, qualified_name text as (name));" +
   "create table edges (source text, target text, kind text, line int); create table files (path text);" +
   "insert into files values ('store.go'), ('run.go'), ('run_test.go');" +
   "insert into nodes values ('r', 'method', 'Rec', 'store.go', 3, 3), ('u', 'function', 'Run', 'run.go', 3, 5)," +

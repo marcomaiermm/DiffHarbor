@@ -25,11 +25,19 @@ const (
 	maxStores  = 100 // queries one declaration's walk keeps
 )
 
-// declKey is a declaration as the edges name it. Two of one name in a file are one: the index's name is no more.
-type declKey struct{ Path, Name string }
+// declKey is a declaration as the edges name it: a method's Owner is its type, its receiver's or its class's, as
+// the index's qualified name has it (ownerOf); "" for any other. Two of one name and owner in a file are one.
+type declKey struct{ Path, Owner, Name string }
 
-// cgOut is the index's calls out of the declarations in "from" ({Path, Name}): the one hop a walk takes.
-const cgOut = `
+// src and dst are the declarations e goes from and to.
+func (e cgEdge) src() declKey { return declKey{e.SPath, e.SOwner, e.SName} }
+func (e cgEdge) dst() declKey { return declKey{e.TPath, e.TOwner, e.TName} }
+
+// ownerOf is the JS of a method's owner from the index: the qualified name's part before the name, "A::Save" → "A".
+const ownerOf = `const ownerOf = (kind, q, name) => (kind === "method" && q && q.endsWith("::" + name) ? q.slice(0, -name.length - 2).split("::").pop() : "");`
+
+// cgOut is the index's calls out of the declarations in "from" ({Path, Owner, Name}): the one hop a walk takes.
+const cgOut = ownerOf + `
 const { DatabaseSync } = require("node:sqlite");
 const { dbs, from } = JSON.parse(require("fs").readFileSync(0, "utf8"));
 const out = [];
@@ -37,14 +45,17 @@ const other = (p, own) => dbs.some(d => d.prefix.length > own.length && p.starts
 for (const { db: file, prefix } of dbs) {
   const db = new DatabaseSync(file, { readOnly: true });
   const mine = JSON.stringify(from.filter(f => f.Path.startsWith(prefix) && !other(f.Path, prefix)).map(f => ({ p: f.Path.slice(prefix.length), n: f.Name })));
-  for (const e of db.prepare("select e.line, s.name sname, s.kind skind, s.file_path spath, s.start_line sline, s.end_line send," +
-    " t.name tname, t.file_path tpath, t.start_line tline from edges e join nodes s on s.id = e.source join nodes t on t.id = e.target" +
+  const want = new Set(from.map(f => f.Path + "\0" + f.Owner + "\0" + f.Name));
+  for (const e of db.prepare("select e.line, s.name sname, s.kind skind, s.qualified_name sq, s.file_path spath, s.start_line sline, s.end_line send," +
+    " t.name tname, t.kind tkind, t.qualified_name tq, t.file_path tpath, t.start_line tline from edges e join nodes s on s.id = e.source join nodes t on t.id = e.target" +
     " where e.kind = 'calls' and t.kind not in ('file', 'import') and (s.file_path, s.name) in" +
     " (select json_extract(value, '$.p'), json_extract(value, '$.n') from json_each(?1))").all(mine)) {
     e.spath = prefix + e.spath;
     e.tpath = prefix + e.tpath;
     e.kind = "calls";
-    if (!other(e.tpath, prefix)) out.push(e);
+    e.sowner = ownerOf(e.skind, e.sq, e.sname);
+    e.towner = ownerOf(e.tkind, e.tq, e.tname);
+    if (!other(e.tpath, prefix) && want.has(e.spath + "\0" + e.sowner + "\0" + e.sname)) out.push(e);
   }
 }
 process.stdout.write(JSON.stringify(out));
@@ -55,7 +66,7 @@ process.stdout.write(JSON.stringify(out));
 func (idx *cgIndex) callGraph(sb *proc.Sandbox, starts []declKey) map[declKey][]cgEdge {
 	g := map[declKey][]cgEdge{}
 	for _, e := range idx.Edges {
-		k := declKey{e.SPath, e.SName}
+		k := e.src()
 		g[k] = append(g[k], e)
 	}
 	asked := map[declKey]bool{}
@@ -66,7 +77,7 @@ func (idx *cgIndex) callGraph(sb *proc.Sandbox, starts []declKey) map[declKey][]
 		for _, k := range front {
 			if !asked[k] && len(asked) < maxWalk {
 				asked[k] = true
-				ask, fresh = append(ask, map[string]string{"Path": k.Path, "Name": k.Name}), append(fresh, k)
+				ask, fresh = append(ask, map[string]string{"Path": k.Path, "Owner": k.Owner, "Name": k.Name}), append(fresh, k)
 			}
 		}
 		if len(ask) == 0 {
@@ -75,7 +86,7 @@ func (idx *cgIndex) callGraph(sb *proc.Sandbox, starts []declKey) map[declKey][]
 		var got []cgEdge
 		if runNode(sb, cgOut, map[string]any{"dbs": idx.dbs, "from": ask}, &got) {
 			for _, e := range got {
-				k := declKey{e.SPath, e.SName}
+				k := e.src()
 				g[k] = append(g[k], e)
 			}
 		}
@@ -83,7 +94,7 @@ func (idx *cgIndex) callGraph(sb *proc.Sandbox, starts []declKey) map[declKey][]
 		for _, k := range fresh {
 			for _, e := range g[k] {
 				if e.Kind == "calls" && e.TPath != "" {
-					front = append(front, declKey{e.TPath, e.TName})
+					front = append(front, e.dst())
 				}
 			}
 		}
@@ -125,9 +136,9 @@ func sendersFrom(g map[declKey][]cgEdge, start declKey) []OutsideCall {
 						c.Calls = append(slices.Clip(s.calls), callOf(e))
 						out = append(out, c)
 					}
-				case e.Kind == "calls" && hop < maxHops && e.TPath != "" && declKey{e.TPath, e.TName} != start && !seen[visit{declKey{e.TPath, e.TName}, at}]:
-					seen[visit{declKey{e.TPath, e.TName}, at}] = true
-					next = append(next, step{declKey{e.TPath, e.TName}, at, append(slices.Clip(s.calls), callOf(e))})
+				case e.Kind == "calls" && hop < maxHops && e.TPath != "" && e.dst() != start && !seen[visit{e.dst(), at}]:
+					seen[visit{e.dst(), at}] = true
+					next = append(next, step{e.dst(), at, append(slices.Clip(s.calls), callOf(e))})
 				}
 			}
 		}
@@ -229,14 +240,14 @@ func storesFrom(g map[declKey][]cgEdge, start declKey) []StorePath {
 			continue
 		}
 		firsts[call(f)] = true
-		k := declKey{f.TPath, f.TName}
+		k := f.dst()
 		seen := map[declKey]bool{start: true, k: true}
 		level := []step{{k, []StoreCall{call(f)}}}
 		for hop := 1; hop <= maxHops && len(level) > 0; hop++ {
 			var next []step
 			for _, s := range level {
 				for _, e := range g[s.k] {
-					t := declKey{e.TPath, e.TName}
+					t := e.dst()
 					switch {
 					case store(e):
 						add(e, s.calls)
@@ -261,7 +272,7 @@ func (idx *cgIndex) outside(sb *proc.Sandbox, root *os.Root, changed, added map[
 		ss := syms[name]
 		for i := range ss {
 			s := &ss[i]
-			k := declKey{s.Path, name[strings.LastIndex(name, ".")+1:]}
+			k := s.key(name)
 			if s.Exact && changed[s.Path] && addedIn(added, s.Path, s.From, s.To) && (len(at) < maxStarts || at[k] != nil) {
 				at[k] = append(at[k], s)
 			}
@@ -270,7 +281,9 @@ func (idx *cgIndex) outside(sb *proc.Sandbox, root *os.Root, changed, added map[
 	if len(at) == 0 {
 		return
 	}
-	starts := slices.SortedFunc(maps.Keys(at), func(a, b declKey) int { return cmp.Or(cmp.Compare(a.Path, b.Path), cmp.Compare(a.Name, b.Name)) })
+	starts := slices.SortedFunc(maps.Keys(at), func(a, b declKey) int {
+		return cmp.Or(cmp.Compare(a.Path, b.Path), cmp.Compare(a.Name, b.Name), cmp.Compare(a.Owner, b.Owner))
+	})
 	g := idx.callGraph(sb, starts)
 	idx.calls = g
 	lines := sources(root)

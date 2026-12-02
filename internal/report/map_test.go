@@ -421,7 +421,7 @@ func TestMapMethods(t *testing.T) {
 		}
 	}
 	db := `const { DatabaseSync } = require("node:sqlite"); const db = new DatabaseSync(process.argv[1]);
-db.exec("create table nodes (id text, kind text, name text, file_path text, start_line int, end_line int);" +
+db.exec("create table nodes (id text, kind text, name text, file_path text, start_line int, end_line int, qualified_name text as (name));" +
   "create table edges (source text, target text, kind text, line int);" +
   "insert into nodes values ('c', 'class', 'Client', 'client.ts', 1, 8), ('m', 'method', 'fetch', 'client.ts', 2, 4), ('i', 'method', 'idle', 'client.ts', 5, 7), ('u', 'file', 'use.ts', 'use.ts', 1, 4), ('t', 'file', 'use.test.ts', 'use.test.ts', 1, 2);" +
   "insert into edges values ('u', 'm', 'references', 3), ('u', 'm', 'calls', 3), ('u', 'm', 'calls', 4), ('t', 'm', 'calls', 2);")`
