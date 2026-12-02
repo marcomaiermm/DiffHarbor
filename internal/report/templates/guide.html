@@ -5,7 +5,8 @@ shows, one after the other. */}}
 
 {{define "gfind"}}{{if .Blockers}}<span class="gf gf-c">{{plural .Blockers "blocker" "blockers"}}</span>{{end}}{{if .Majors}}<span class="gf gf-m">{{.Majors}} major</span>{{end}}{{if .Minors}}<span class="gf">{{.Minors}} minor</span>{{end}}{{end}}
 
-{{define "groute"}}<figure class="groute" data-here="{{.}}" hidden><div class="grh"><span class="seg" role="group" aria-label="Route view"><button type="button" data-rv="seq" aria-pressed="true">Sequence</button><button type="button" data-rv="map" aria-pressed="false">Map</button></span><span class="grk"><i class="gk-new"></i>new <i class="gk-chg"></i>changed <i class="gk-sig"></i>signature <i class="gk-aff"></i>outside, still calls it</span></div><div class="grb"></div></figure>{{end}}
+{{define "groute"}}<figure class="groute" data-here="{{.}}" hidden><div class="grh"><span class="seg" role="group" aria-label="Route view"><button type="button" data-rv="seq" aria-pressed="true">Sequence</button><button type="button" data-rv="map" aria-pressed="false">Map</button></span><span class="grk"><i class="gk-new"></i>new <i class="gk-chg"></i>changed <i class="gk-sig"></i>signature <i class="gk-aff"></i>outside, still calls it</span>
+<span class="ghint" hidden><b>Drag</b> to move · <b>Ctrl+scroll</b> zoom</span><span class="gtools btn-group" role="group" aria-label="Route" hidden><button type="button" class="btn" data-variant="outline" data-size="icon-sm" data-gact="fit" title="Fit to view" aria-label="Fit to view">{{icon "maximize" ""}}</button><button type="button" class="btn" data-variant="outline" data-size="icon-sm" data-gact="full" title="Full screen" aria-label="Full screen">{{icon "expand" ""}}</button></span></div><div class="grb"></div></figure>{{end}}
 
 {{define "guide"}}{{with .Page.Guide}}{{$n := len .Stops}}<div class="gv blockw" data-view="guide" id="guide">
 <svg width="0" height="0" style="position: absolute;" aria-hidden="true"><defs><marker id="g-ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 8 4 0 8z" fill="context-stroke"/></marker></defs></svg>
@@ -70,6 +71,10 @@ html[data-view] [data-gpage]:not(.on) { display: none }
 .gk-new { border-color: var(--add) !important; background: var(--diff-add-bg) } .gk-chg { border-color: var(--acc) !important; background: var(--diff-mod) }
 .gk-sig { border-color: var(--major) !important } .gk-aff { border-color: var(--critical) !important; border-style: dashed !important }
 .grb { overflow-x: auto; padding: 8px 4px }
+.grb.cv { overflow: hidden; position: relative; padding: 0; cursor: grab; touch-action: pan-y; user-select: none; background: var(--ground); border-radius: 0 0 8px 8px }
+.grb.cv.pan { cursor: grabbing } .grb.cv .gst { position: absolute; left: 0; top: 0; width: max-content; transform-origin: 0 0 }
+.grb.cv svg { margin: 0 } .ghint { font-size: 12px; color: var(--ink3) } .grh .ghint { margin-left: auto } .gtools > .btn { width: 28px; height: 28px; padding: 0; color: var(--ink3) } .gtools > .btn:hover { color: var(--inkhi) } .gtools svg { width: 14px; height: 14px }
+.groute:fullscreen { display: flex; flex-direction: column; background: var(--surface) } .groute:fullscreen .grb { flex: 1; height: auto !important }
 .grb svg { display: block; margin: 0 auto; font: 12px var(--sans) }
 .grb .fl { font: 600 12px var(--sans); fill: var(--ink3) }
 .rn rect { fill: var(--raised); stroke: var(--line3) } .rn text { fill: var(--ink) } .rn .sub { fill: var(--ink3); font: 11px var(--mono) }
@@ -187,9 +192,69 @@ html[data-view] [data-gpage]:not(.on) { display: none }
     fig.hidden = flows.length === 0;
     for (const b of $$("[data-rv]", fig)) b.setAttribute("aria-pressed", b.dataset.rv === rv);
     const narrow = fig.clientWidth < 560;
-    $(".grb", fig).innerHTML = rv === "map" && !narrow ? map(here) : flows.map(f => narrow ? calls(f, here) : seq(f, here, fig.clientWidth)).join("");
+    const grb = $(".grb", fig);
+    grb.innerHTML = narrow ? flows.map(f => calls(f, here)).join("") : `<div class="gst">${rv === "map" ? map(here) : flows.map(f => seq(f, here, fig.clientWidth)).join("")}</div>`;
+    canvas(fig);
   }
+  // the canvas: wider than its frame, a drawing moves by drag and zooms with Ctrl or ⌘ and the wheel (a trackpad's
+  // pinch too), or with the wheel alone in full screen; Fit puts all of it in view
+  const full = fig => document.fullscreenElement === fig;
+  function canvas(fig) {
+    const grb = $(".grb", fig), st = $(".gst", grb), on = !!st && st.scrollWidth > grb.clientWidth - 8;
+    grb.classList.toggle("cv", on);
+    $(".gtools", fig).hidden = $(".ghint", fig).hidden = !on;
+    grb.style.height = "";
+    if (!on) return;
+    const w = st.scrollWidth, h = st.scrollHeight;
+    fig.cv = { k: 1, x: 8, y: 8, w, h }; // at full size, from its start: Fit shows all of it
+    if (full(fig)) fit(fig);
+    else { grb.style.height = Math.min(innerHeight * 0.7, h + 16) + "px"; place(fig); }
+  }
+  const place = fig => { const c = fig.cv; $(".gst", fig).style.transform = `translate(${c.x}px, ${c.y}px) scale(${c.k})`; };
+  function fit(fig) {
+    const c = fig.cv, grb = $(".grb", fig), W = grb.clientWidth;
+    const H = grb.clientHeight;
+    c.k = Math.max(0.2, Math.min(1, (W - 16) / c.w, (H - 16) / c.h));
+    c.x = Math.max(8, (W - c.w * c.k) / 2);
+    c.y = Math.max(8, (H - c.h * c.k) / 2);
+    place(fig);
+  }
+  let dragged = false;
+  document.addEventListener("pointerdown", e => {
+    const grb = e.target.closest(".grb.cv"), fig = grb?.closest(".groute");
+    if (!fig || e.button !== 0) return;
+    grb.setPointerCapture(e.pointerId);
+    let x = e.clientX, y = e.clientY, moved = 0;
+    dragged = false;
+    const move = ev => {
+      moved += Math.abs(ev.clientX - x) + Math.abs(ev.clientY - y);
+      fig.cv.x += ev.clientX - x;
+      fig.cv.y += ev.clientY - y;
+      x = ev.clientX;
+      y = ev.clientY;
+      if (moved > 4) { dragged = true; grb.classList.add("pan"); }
+      place(fig);
+    };
+    grb.addEventListener("pointermove", move);
+    grb.addEventListener("pointerup", () => { grb.removeEventListener("pointermove", move); grb.classList.remove("pan"); }, { once: true });
+  });
+  document.addEventListener("click", e => { if (dragged && e.target.closest(".grb.cv")) { e.stopPropagation(); dragged = false; } }, true); // a drag is no click on a box
+  document.addEventListener("wheel", e => {
+    const grb = e.target.closest?.(".grb.cv"), fig = grb?.closest(".groute");
+    if (!fig || (!e.ctrlKey && !e.metaKey && !full(fig))) return;
+    e.preventDefault();
+    const c = fig.cv, o = grb.getBoundingClientRect(), px = e.clientX - o.left, py = e.clientY - o.top;
+    const z = Math.min(2, Math.max(0.2, c.k * Math.exp(-e.deltaY * 0.002)));
+    c.x = px - (px - c.x) * z / c.k;
+    c.y = py - (py - c.y) * z / c.k;
+    c.k = z;
+    place(fig);
+  }, { passive: false });
+  document.addEventListener("fullscreenchange", () => { for (const f of $$(".groute")) if (f.cv) setTimeout(fit, 100, f); });
   document.addEventListener("click", e => {
+    const t = e.target.closest("[data-gact]"), tf = t?.closest(".groute");
+    if (t?.dataset.gact === "fit") { fit(tf); return; }
+    if (t?.dataset.gact === "full") { full(tf) ? document.exitFullscreen() : tf.requestFullscreen?.(); return; }
     const b = e.target.closest("[data-rv]");
     if (b) { set("diffharbor:route", b.dataset.rv); draw(b.closest("[data-gpage]")); return; }
     const n = e.target.closest(".rn[data-stop]");
