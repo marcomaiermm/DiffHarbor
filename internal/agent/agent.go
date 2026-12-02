@@ -555,6 +555,12 @@ func (Pi) Continue(ctx context.Context, sb *proc.Sandbox, name, system, task, m 
 	return runPi(ctx, sb, name, system, m, false, task)
 }
 
+// Resume resumes the pass's session with tools: a follow-up that may open more code, with the pass's prompt and the
+// code it read still in the cache.
+func (Pi) Resume(ctx context.Context, sb *proc.Sandbox, name, system, task, m string) (string, error) {
+	return runPi(ctx, sb, name, system, m, true, task)
+}
+
 // runPi runs pi with m, a full --model value (provider/id:level); stdin, when set, is sent to pi before promptArgs.
 // An openai/ pass the subscription can't serve reruns on FALLBACK_MODEL at the same level, and the next 30 minutes of
 // passes skip straight to it.
@@ -565,14 +571,15 @@ func runPi(ctx context.Context, sb *proc.Sandbox, name, system, m string, tools 
 		return runPiOn(ctx, sb, name, system, m, tools, stdin, promptArgs...)
 	}
 	if time.Now().UnixMilli() >= FallbackUntil.Load() {
+		s := filepath.Join(sb.Dir, name)
+		resumed := proc.Exists(s + ".session") // Resume: the fallback goes on in it
 		out, err := runPiOn(ctx, sb, name, system, m, tools, stdin, promptArgs...)
 		if err == nil || ctx.Err() != nil || !unavailable.MatchString(err.Error()) {
 			return out, err
 		}
 		log.Printf("%s: %v; %s for 30 min", m, err, fm)
 		FallbackUntil.Store(time.Now().Add(30 * time.Minute).UnixMilli())
-		if tools { // a fresh pass: the failed run's session would hold the prompt twice. Kept aside for what it cost.
-			s := filepath.Join(sb.Dir, name)
+		if tools && !resumed { // a fresh pass: the failed run's session would hold the prompt twice. Kept aside for what it cost.
 			_ = os.Rename(s+".session", s+".failed.session") // none: the run failed before its first turn
 		}
 	}

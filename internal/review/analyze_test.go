@@ -76,6 +76,15 @@ func (f *fakeAgent) Continue(_ context.Context, _ *proc.Sandbox, name, system, t
 	return f.reply(name + " again")
 }
 
+// Resume answers the re-check of unshown steps from name+" recheck".
+func (f *fakeAgent) Resume(_ context.Context, _ *proc.Sandbox, name, system, _, _ string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.cont = append(f.cont, [2]string{name, system})
+	f.calls = append(f.calls, name+" recheck")
+	return f.reply(name + " recheck")
+}
+
 // A panic in a pass or a part fails that part, with its stack: the server and the other parts go on, and the slot the
 // verify pass held is free again.
 func TestAnalyzePanic(t *testing.T) {
@@ -103,7 +112,7 @@ func TestAnalyzePanic(t *testing.T) {
 func TestAnalyze(t *testing.T) {
 	const (
 		finding = `{"summary":"s","comments":[{"path":"a.md","line":1,"severity":"major","title":"t","body":"b"}]}`
-		keep    = `{"verdicts":[{"i":0,"keep":true,"line":2,"evidence":"seen"}]}`
+		keep    = `{"verdicts":[{"i":0,"keep":true,"line":2,"evidence":"seen","trigger":"a.md:1 reads it"}]}`
 		drop    = `{"verdicts":[{"i":0,"keep":false,"evidence":"handled"}]}`
 	)
 	const md = "diff --git a/a.md b/a.md\n--- a/a.md\n+++ b/a.md\n@@ -1 +1,2 @@\n x\n+y\n"
@@ -174,7 +183,7 @@ func TestAnalyze(t *testing.T) {
 	r, _, calls = run(map[string][]string{
 		"review":       {finding},
 		"review again": {`{"summary":"","comments":[{"path":"a.md","line":2,"severity":"critical","title":"c","body":"b"},{"path":"a.md","line":1,"severity":"minor","title":"m","body":"b"}]}`},
-		"verify":       {`{"verdicts":[{"i":0,"keep":true},{"i":1,"keep":true},{"i":2,"keep":true}]}`},
+		"verify":       {`{"verdicts":[{"i":0,"keep":true,"trigger":"a.md:1"},{"i":1,"keep":true,"trigger":"a.md:2"},{"i":2,"keep":true}]}`},
 	}, Settings{})
 	if len(r.Comments) != 2 || r.Comments[0].Severity != "critical" || r.Comments[1].Severity != "major" || strings.Join(calls, ",") != "review,review again,verify" {
 		t.Fatalf("second look: %+v %v", r.Comments, calls)
@@ -246,7 +255,7 @@ func TestAnalyze(t *testing.T) {
 	other := `{"summary":"o","comments":[{"path":"a.md","line":1,"severity":"critical","title":"c","body":"b"},{"path":"b.md","line":5,"severity":"minor","title":"m","body":"b"}]}`
 	r, stats, calls = run(map[string][]string{
 		"review1": {finding}, "verify1": {keep},
-		"review2": {other}, "review2 again": {"x"}, "verify2": {`{"verdicts":[{"i":0,"keep":true},{"i":1,"keep":true}]}`}, "review3": {"x", "y"},
+		"review2": {other}, "review2 again": {"x"}, "verify2": {`{"verdicts":[{"i":0,"keep":true,"trigger":"a.md:1"},{"i":1,"keep":true}]}`}, "review3": {"x", "y"},
 	}, Settings{}, md, md, md)
 	slices.Sort(calls)
 	var got []string
@@ -352,8 +361,8 @@ func TestAnalyzeRepro(t *testing.T) {
 		return string(b)
 	}
 	review := `{"summary":"s","comments":[{"path":"f.go","line":2,"severity":"major","title":"a","body":"b"},{"path":"f.go","line":1,"severity":"major","title":"c","body":"b"}]}`
-	verify := `{"verdicts":[{"i":0,"keep":true,"repro":` + repro("a_test.go", "TestA", "if F() == 1 { t.Fatal(\"F is 1\") }") +
-		`},{"i":1,"keep":true,"repro":` + repro("c_test.go", "TestC", "if F() != 1 { t.Fatal() }") + `}]}`
+	verify := `{"verdicts":[{"i":0,"keep":true,"trigger":"f.go:3","repro":` + repro("a_test.go", "TestA", "if F() == 1 { t.Fatal(\"F is 1\") }") +
+		`},{"i":1,"keep":true,"trigger":"f.go:3","repro":` + repro("c_test.go", "TestC", "if F() != 1 { t.Fatal() }") + `}]}`
 	run := func(s Settings) (Result, *fakeAgent) {
 		f := &fakeAgent{replies: map[string][]string{"review": {review}, "verify": {verify}}}
 		r, _, err := Analyze(context.Background(), Input{Agent: f, Sandbox: &proc.Sandbox{Dir: dir}, Title: "t", Settings: s, Parts: []string{d}})
@@ -384,5 +393,68 @@ func TestAnalyzeRepro(t *testing.T) {
 	r, f = run(off)
 	if len(r.Comments) != 2 || strings.HasPrefix(r.Comments[0].Evidence, Repro) || strings.Contains(f.systems["verify"], reproSystem) {
 		t.Errorf("tests off: %+v", r.Comments)
+	}
+}
+
+// A blocking finding whose chain has a step no line shows is asked about again, in the verify session with tools: a
+// line that rules the step out drops it, a line that shows it keeps it major, no answer or a failed one leaves the
+// floor. A fully cited one costs no call. A line past the file's end is no line.
+func TestRecheck(t *testing.T) {
+	const md = "diff --git a/a.md b/a.md\n--- a/a.md\n+++ b/a.md\n@@ -1 +1,2 @@\n x\n+y\n"
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "repo"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "repo", "a.md"), []byte("x\ny\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	review := `{"summary":"s","comments":[{"path":"a.md","line":2,"severity":"major","title":"leak","body":"b"},{"path":"a.md","line":1,"severity":"minor","title":"m","body":"b"}]}`
+	premise := ""
+	run := func(at, again string) (Comment, Result, string, []string) {
+		t.Helper()
+		verify := `{"verdicts":[{"i":0,"keep":true,"premise":"` + premise + `","trigger":"a.md:1 calls it","steps":[{"step":"s","at":"a.md:2"},` +
+			`{"step":"the next user sees it","at":"` + at + `"}]},{"i":1,"keep":true,"trigger":"a.md:1"}]}`
+		f := &fakeAgent{replies: map[string][]string{"review": {review}, "verify": {verify}, "verify recheck": {again}}}
+		r, stats, err := Analyze(context.Background(), Input{Agent: f, Sandbox: &proc.Sandbox{Dir: dir}, Title: "t", Parts: []string{md}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range f.cont { // the verify session's own prompt: cached
+			if c[1] != f.systems[c[0]] {
+				t.Errorf("%s: system prompt differs from Run's", c[0])
+			}
+		}
+		var leak Comment
+		if i := slices.IndexFunc(r.Comments, func(c Comment) bool { return c.Title == "leak" }); i >= 0 {
+			leak = r.Comments[i]
+		}
+		return leak, r, stats, f.calls
+	}
+	leak, r, stats, calls := run("", `{"steps":[{"n":1,"holds":false,"at":"a.md:1","why":"sign-out reloads the page"}]}`)
+	if leak.Title != "" || len(r.Dropped) != 1 || r.Dropped[0].Title != "leak" || r.Dropped[0].Evidence != "re-check: sign-out reloads the page (a.md:1)" ||
+		!strings.HasSuffix(stats, " · 1 step re-checked") || strings.Join(calls, ",") != "review,review again,verify,verify recheck" {
+		t.Fatalf("ruled out: %+v %+v %q %v", r.Comments, r.Dropped, stats, calls)
+	}
+	if leak, _, _, _ = run("a.md:3", `{"steps":[{"n":1,"holds":true,"at":"a.md:2"}]}`); leak.Severity != "major" || strings.Contains(leak.Body, "premise") {
+		t.Fatalf("shown at a line, step past the file's end before: %+v", leak)
+	}
+	for _, again := range []string{`{"steps":[]}`, "no json", `{"steps":[{"n":1,"holds":true,"at":"a.md:9"}]}`, `{"steps":[{"n":1,"at":"a.md:1"}]}`, `{"steps":[{"n":1,"holds":false,"at":"a.md:1"}]}`} {
+		leak, _, stats, _ = run("", again)
+		if leak.Severity != "minor" || !strings.Contains(leak.Body, "_Unverified premise:_ the next user sees it") || !strings.Contains(leak.Evidence, "lowered: ") {
+			t.Errorf("%s: the floor stands: %+v", again, leak)
+		}
+		if strings.Contains(stats, "re-checked") == (again == "no json") {
+			t.Errorf("%s: footer %q", again, stats)
+		}
+	}
+	if leak, _, stats, calls = run("a.md:1", ""); leak.Severity != "major" || slices.Contains(calls, "verify recheck") || strings.Contains(stats, "re-checked") {
+		t.Fatalf("every step cited: %+v %q %v", leak, stats, calls)
+	}
+	// the verifier's own premise is about something outside the repo: no re-check, it stays minor whatever a step shows
+	premise = "the API retries a failed call"
+	leak, _, stats, calls = run("", `{"steps":[{"n":1,"holds":true,"at":"a.md:2"}]}`)
+	if leak.Severity != "minor" || slices.Contains(calls, "verify recheck") || strings.Contains(stats, "re-checked") ||
+		!strings.Contains(leak.Body, "_Unverified premise:_ the API retries a failed call the next user sees it") {
+		t.Fatalf("premise: %+v %q %v", leak, stats, calls)
 	}
 }

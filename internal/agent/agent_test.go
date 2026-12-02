@@ -73,6 +73,15 @@ esac
 	if !proc.Exists(filepath.Join(dir, "review.failed.session")) || proc.Exists(filepath.Join(dir, "review.session")) {
 		t.Fatal("the failed tool pass's session is not kept aside")
 	}
+	// a resumed one goes on in its session there
+	FallbackUntil.Store(0)
+	os.WriteFile(filepath.Join(dir, "recheck.session"), []byte("{}\n"), 0o644)
+	if out, err := runPi(context.Background(), &proc.Sandbox{Dir: dir}, "recheck", "private rules", "openai/sol:low", true, "private task"); err != nil || out != "answer\n" {
+		t.Fatal(out, err)
+	}
+	if proc.Exists(filepath.Join(dir, "recheck.failed.session")) || !proc.Exists(filepath.Join(dir, "recheck.session")) {
+		t.Fatal("the resumed session is moved aside")
+	}
 }
 
 func TestKeyEnv(t *testing.T) {

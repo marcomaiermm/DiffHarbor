@@ -40,6 +40,19 @@ Your own go in [`.review/checks.sh`](../per-repo/).
 - A defect with no trigger folds into the summary under every profile, unless it is major or critical.
 - A verify pass that gives no such answer folds nothing.
 
+**Steps.** For each kept defect the verifier also lists the steps of its failure chain, one sentence each, with the `path:line` that shows it. A step outside the diff needs its line too: what a caller does, a sign-out, reload, navigation or process start, how long a state lives in memory. A step without a line, or with a file or line the checkout doesn't have, is an assumption: the comment shows it under _Unverified premise_, without a one-click fix, and it never blocks the merge.
+
+**Severity floor.** A finding stays major or critical only if the trigger or a step cites a line of the checkout and no premise is open. Otherwise it is lowered to minor, and its evidence says why (`lowered: …`). This is a check in code, not another model call.
+
+**Unshown steps re-checked.** Before a major or critical finding is lowered for a step without a line, the verifier is asked once more about those steps only, in its own session with its tools: what it read is still there, so this costs a short follow-up. One question covers all such steps of a part.
+
+- A step it now shows at a line of the checkout counts as cited. With none left open, the finding keeps its severity.
+- A step a line rules out drops the finding. It is not posted and is listed with the dropped findings, with that line.
+- No answer leaves the floor as above.
+- The footer then says `· N steps re-checked`. The usage log counts the follow-up in the `verify` pass.
+- A finding whose every step has its line asks nothing.
+- A finding with a premise is not asked again: how a service, library or platform behaves outside the repo is not something the code can settle, so it stays minor.
+
 **Design findings.** Up to 2 per pass, always minor: a helper built a second time, a simpler structure that deletes code, a structure that departs from how the repo already solves the same problem, a rule or [skill](../per-repo/) on structure.
 
 - Each names what it is measured against under _Based on_: the code that already does it, or the rule. One that cites nothing is treated like any other finding.

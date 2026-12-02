@@ -84,7 +84,7 @@ func TestStack(t *testing.T) {
 
 func TestVerdicts(t *testing.T) {
 	cs := []Comment{{Path: "a.go", Line: 3, Title: "t", Body: "b"}, {Path: "b.go", Line: 9}}
-	kept, dropped, fixed, ok := verdicts(cs, []int{2, 4}, `{"verdicts":[{"i":0,"keep":true,"path":"c.go","line":5,"evidence":"e"},{"i":0,"keep":true},{"i":1,"keep":false,"evidence":"handled in b.go:3"},{"i":7,"keep":true}],"fixed":[4,4,3]}`, nil)
+	kept, dropped, fixed, ok := verdicts(cs, []int{2, 4}, `{"verdicts":[{"i":0,"keep":true,"path":"c.go","line":5,"evidence":"e"},{"i":0,"keep":true},{"i":1,"keep":false,"evidence":"handled in b.go:3"},{"i":7,"keep":true}],"fixed":[4,4,3]}`, nil, nil, nil)
 	if !ok || len(kept) != 1 || kept[0].Path != "c.go" || kept[0].Line != 5 || kept[0].Prompt() != "In c.go around line 5: t\n\nb\n\n_Verified:_ e" || kept[0].Body != "b\n\n_Verified:_ e" {
 		t.Fatalf("%+v", kept)
 	}
@@ -96,30 +96,30 @@ func TestVerdicts(t *testing.T) {
 	}
 	// c.go is another part's: the finding stays where its part put it
 	other := func(path string, _ int) bool { return path != "c.go" }
-	if kept, _, _, _ := verdicts(cs, nil, `{"verdicts":[{"i":0,"keep":true,"path":"c.go","line":5},{"i":1,"keep":false}]}`, other); len(kept) != 1 || kept[0].Path != "a.go" || kept[0].Line != 3 {
+	if kept, _, _, _ := verdicts(cs, nil, `{"verdicts":[{"i":0,"keep":true,"path":"c.go","line":5},{"i":1,"keep":false}]}`, other, nil, nil); len(kept) != 1 || kept[0].Path != "a.go" || kept[0].Line != 3 {
 		t.Fatalf("moved to another part: %+v", kept)
 	}
-	if _, _, _, ok := verdicts(cs, nil, "no json", nil); ok {
+	if _, _, _, ok := verdicts(cs, nil, "no json", nil, nil, nil); ok {
 		t.Fatal("no json accepted")
 	}
-	if _, _, _, ok := verdicts(cs, nil, `{"verdicts":[{"i":0,"keep":true}]}`, nil); ok {
+	if _, _, _, ok := verdicts(cs, nil, `{"verdicts":[{"i":0,"keep":true}]}`, nil, nil, nil); ok {
 		t.Fatal("a finding without a verdict accepted")
 	}
-	if kept, _, _, ok := verdicts([]Comment{{Existing: "a", Fix: "b"}}, nil, `{"verdicts":[{"i":0,"keep":true,"fix":false}]}`, nil); !ok || kept[0].Fix != "" {
+	if kept, _, _, ok := verdicts([]Comment{{Existing: "a", Fix: "b"}}, nil, `{"verdicts":[{"i":0,"keep":true,"fix":false}]}`, nil, nil, nil); !ok || kept[0].Fix != "" {
 		t.Fatalf("fix=false kept the fix: %+v", kept)
 	}
 	// the deploy order rules out a new frontend on an old backend, an old tab on the new backend remains
 	both := []Comment{{Body: "old tabs and old backends", Existing: "a", Fix: "b"}}
-	if kept, _, _, _ := verdicts(both, nil, `{"verdicts":[{"i":0,"keep":true,"only":"old tabs until a reload","evidence":"deploy.sh:14 rolls the backend out first","fix":true}]}`, nil); kept[0].Fix != "" ||
+	if kept, _, _, _ := verdicts(both, nil, `{"verdicts":[{"i":0,"keep":true,"only":"old tabs until a reload","evidence":"deploy.sh:14 rolls the backend out first","fix":true}]}`, nil, nil, nil); kept[0].Fix != "" ||
 		kept[0].Body != "old tabs until a reload\n\n_Verified:_ deploy.sh:14 rolls the backend out first" {
 		t.Fatalf("partial: %+v", kept)
 	}
 	design := []Comment{{Kind: "design", Body: "two things" + basedOn + "ui/tabs.tsx:40"}}
-	if kept, _, _, _ := verdicts(design, nil, `{"verdicts":[{"i":0,"keep":true,"only":"one thing"}]}`, nil); kept[0].Body != "one thing"+basedOn+"ui/tabs.tsx:40" {
+	if kept, _, _, _ := verdicts(design, nil, `{"verdicts":[{"i":0,"keep":true,"only":"one thing"}]}`, nil, nil, nil); kept[0].Body != "one thing"+basedOn+"ui/tabs.tsx:40" {
 		t.Fatalf("partial design lost its citation: %+v", kept)
 	}
 	two := []Comment{{Severity: "major"}, {Severity: "minor"}}
-	if kept, _, _, _ := verdicts(two, nil, `{"verdicts":[{"i":0,"keep":true,"severity":"minor"},{"i":1,"keep":true,"severity":"critical"}]}`, nil); kept[0].Severity != "minor" || kept[1].Severity != "minor" {
+	if kept, _, _, _ := verdicts(two, nil, `{"verdicts":[{"i":0,"keep":true,"severity":"minor"},{"i":1,"keep":true,"severity":"critical"}]}`, nil, nil, nil); kept[0].Severity != "minor" || kept[1].Severity != "minor" {
 		t.Fatalf("severity: %+v", kept)
 	}
 }
@@ -559,7 +559,7 @@ func TestDesigned(t *testing.T) {
 	if got := designed([]Comment{{Kind: "design", Path: "api/a.go"}, {Kind: "design", Cites: "x", Severity: "nit"}}, off); len(got) != 2 || got[0].Kind != "" || got[1].Severity != "minor" {
 		t.Errorf("uncited under off, cited nit: %+v", got)
 	}
-	moved, _, _, _ := verdicts([]Comment{{Kind: "design", Severity: "minor", Path: "lib/a.go"}}, nil, `{"verdicts":[{"i":0,"keep":true,"severity":"nit","path":"api/a.go"}]}`, nil)
+	moved, _, _, _ := verdicts([]Comment{{Kind: "design", Severity: "minor", Path: "lib/a.go"}}, nil, `{"verdicts":[{"i":0,"keep":true,"severity":"nit","path":"api/a.go"}]}`, nil, nil, nil)
 	if len(moved) != 1 || moved[0].Severity != "minor" || off.Keep(moved[0]) {
 		t.Errorf("lowered, or kept in an off file: %+v", moved)
 	}
@@ -570,7 +570,7 @@ func TestDesigned(t *testing.T) {
 	if got := capped(four); len(got) != 3 || got[2].Kind != "" {
 		t.Errorf("cap: %+v", got)
 	}
-	kept, _, _, ok := verdicts(four[:2], nil, `{"verdicts":[{"i":0,"keep":true,"trigger":""},{"i":1,"keep":true,"trigger":""}]}`, nil)
+	kept, _, _, ok := verdicts(four[:2], nil, `{"verdicts":[{"i":0,"keep":true,"trigger":""},{"i":1,"keep":true,"trigger":""}]}`, nil, nil, nil)
 	if !ok || len(kept) != 2 || (Settings{Override: "assertive"}).Fold(kept[0]) {
 		t.Errorf("folded for no trigger: %v %+v", ok, kept)
 	}
@@ -787,11 +787,11 @@ func TestInversion(t *testing.T) {
 func TestPremise(t *testing.T) {
 	fix := Comment{Severity: "major", Existing: "a", Fix: "b"}
 	cs := []Comment{fix, {Severity: "nit"}, fix}
-	kept, _, _, ok := verdicts(cs, nil, `{"verdicts":[{"i":0,"keep":true,"evidence":"two providers","premise":"WAF needs the S3 bucket in its region"},{"i":1,"keep":true,"premise":"x"},{"i":2,"keep":true,"premise":""}]}`, nil)
+	kept, _, _, ok := verdicts(cs, nil, `{"verdicts":[{"i":0,"keep":true,"evidence":"two providers","premise":"WAF needs the S3 bucket in its region"},{"i":1,"keep":true,"premise":"x"},{"i":2,"keep":true,"premise":"","trigger":"api.go:12 calls it"}]}`, nil, nil, nil)
 	if !ok || len(kept) != 3 {
 		t.Fatalf("%v %+v", ok, kept)
 	}
-	if want := "\n\n_Unverified premise:_ WAF needs the S3 bucket in its region\n\n" + Verified + "two providers"; kept[0].Severity != "minor" || kept[0].Body != want || kept[0].Fix != "" || kept[0].Existing != "" {
+	if want := "\n\n_Unverified premise:_ WAF needs the S3 bucket in its region\n\n" + Verified + "two providers (lowered: a step of its chain is not shown in the code)"; kept[0].Severity != "minor" || kept[0].Body != want || kept[0].Fix != "" || kept[0].Existing != "" {
 		t.Errorf("with premise: %+v", kept[0])
 	}
 	if kept[1].Severity != "nit" || kept[2].Severity != "major" || kept[2].Fix != "b" || strings.Contains(kept[2].Body, "premise") {
@@ -804,14 +804,15 @@ func TestPremise(t *testing.T) {
 func TestTrigger(t *testing.T) {
 	cs := []Comment{{Severity: "minor"}, {Severity: "minor"}, {Severity: "critical"}, {Severity: "nit"}, {Severity: "major"}}
 	run := func(reply string) []Comment {
-		kept, _, _, ok := verdicts(cs, nil, `{"verdicts":[`+reply+`]}`, nil)
+		kept, _, _, ok := verdicts(cs, nil, `{"verdicts":[`+reply+`]}`, nil, nil, nil)
 		if !ok || len(kept) != 5 {
 			t.Fatalf("%v %+v", ok, kept)
 		}
 		return kept
 	}
 	long := strings.Repeat("x ", 300)
-	kept := run(`{"i":0,"keep":true,"trigger":"POST /orders sends it"},{"i":1,"keep":true,"trigger":""},{"i":2,"keep":true},{"i":3,"keep":true},{"i":4,"keep":true}`)
+	step := `"steps":[{"step":"s","at":"a.go:3"}]` // a blocking one needs a cited line, here without a trigger
+	kept := run(`{"i":0,"keep":true,"trigger":"POST /orders sends it"},{"i":1,"keep":true,"trigger":""},{"i":2,"keep":true,` + step + `},{"i":3,"keep":true},{"i":4,"keep":true,` + step + `}`)
 	cfg := Settings{Override: "assertive"}
 	for i, want := range []bool{false, true, false, false, false} {
 		if got := cfg.Fold(kept[i]); got != want {
@@ -831,5 +832,85 @@ func TestTrigger(t *testing.T) {
 		if cfg.Fold(c) {
 			t.Errorf("finding %d folded by a pass without the field", i)
 		}
+	}
+}
+
+// A major finding stays major only if the verifier cites a line in the checkout for every step of its chain: a step
+// it did not open is a premise: module state against a sign-out that reloads the page.
+func TestSteps(t *testing.T) {
+	has := func(p string, line int) bool { // 100 lines each
+		return (p == "src/chatStream.ts" || p == "src/oauth.tsx") && line <= 100
+	}
+	leak := []Comment{{Path: "src/chatStream.ts", Line: 53, Severity: "major", Title: "Chat lookup can expose another user's stream", Existing: "a", Fix: "b"}}
+	verdict := func(third string) Comment {
+		t.Helper()
+		kept, _, _, ok := verdicts(leak, nil, `{"verdicts":[{"i":0,"keep":true,"evidence":"matches only on the chat id","trigger":"user B opens A's chat URL","steps":[`+
+			`{"step":"findAnsweringChat compares only the chat id","at":"src/chatStream.ts:53"},`+
+			`{"step":"Sign-out clears nothing in the registry","at":"src/oauth.tsx:91"},`+
+			`{"step":"User B signs in in the same tab and gets A's stream","at":"`+third+`"}]}]}`, nil, has, nil)
+		if !ok || len(kept) != 1 {
+			t.Fatalf("%v %+v", ok, kept)
+		}
+		return kept[0]
+	}
+	c := verdict("")
+	if c.Severity != "minor" || c.Fix != "" || !strings.Contains(c.Body, "_Unverified premise:_ User B signs in in the same tab and gets A's stream") ||
+		!strings.Contains(c.Evidence, "lowered: ") {
+		t.Errorf("step 3 unopened: %+v", c)
+	}
+	if c := verdict("src/gone.tsx:4"); c.Severity != "minor" || !strings.Contains(c.Body, "_Unverified premise:_") {
+		t.Errorf("a missing file counts as empty: %+v", c)
+	}
+	if c := verdict("src/oauth.tsx:900"); c.Severity != "minor" || c.unshown != "User B signs in in the same tab and gets A's stream" {
+		t.Errorf("a line past the file's end counts as empty: %+v", c)
+	}
+	if c := verdict("src/oauth.tsx:92"); c.Severity != "major" || c.Fix != "b" || strings.Contains(c.Body, "premise") || strings.Contains(c.Body, "lowered") {
+		t.Errorf("every step cited: %+v", c)
+	}
+	// no steps and a trigger without a place: nothing in the code backs it
+	kept, _, _, _ := verdicts(leak, nil, `{"verdicts":[{"i":0,"keep":true,"trigger":"user B opens A's chat URL"}]}`, nil, has, nil)
+	if kept[0].Severity != "minor" || !strings.Contains(kept[0].Evidence, "cited no line") {
+		t.Errorf("no cited line: %+v", kept[0])
+	}
+	// steps in another shape never fail the verdict: a bare sentence is a step without a line
+	for _, odd := range []string{`["a","b"]`, `[{"step":"a","at":12}]`, `"a then b"`, `[{"step":"a","at":["src/oauth.tsx:91"]}]`} {
+		kept, _, _, ok := verdicts(leak, nil, `{"verdicts":[{"i":0,"keep":true,"trigger":"src/oauth.tsx:91","steps":`+odd+`}]}`, nil, has, nil)
+		if !ok || len(kept) != 1 {
+			t.Errorf("steps %s: %v %+v", odd, ok, kept)
+		}
+	}
+	// a route group is part of the path, a "(" around the citation is not
+	group := func(p string, line int) bool { return p == "src/(auth)/page.tsx" && line == 42 }
+	for _, s := range []string{"src/(auth)/page.tsx:42", "see (src/(auth)/page.tsx:42)", "in signOut(src/(auth)/page.tsx:42)"} {
+		if !located(s, group) {
+			t.Errorf("not located: %s", s)
+		}
+	}
+}
+
+// The re-check's answers go by finding: the same words in two findings are two claims. Steps in another shape stay
+// a chain the floor checks, and a step whose words sit inside another's is a step of its own.
+func TestStepClaims(t *testing.T) {
+	has := func(p string, line int) bool { return p == "a.go" && line <= 10 }
+	two := []Comment{{Path: "a.go", Line: 1, Severity: "major", Title: "x"}, {Path: "a.go", Line: 2, Severity: "major", Title: "y"}}
+	reply := `{"verdicts":[{"i":0,"keep":true,"trigger":"a.go:1","steps":[{"step":"the request reaches the handler","at":""}]},` +
+		`{"i":1,"keep":true,"trigger":"a.go:2","steps":[{"step":"the request reaches the handler","at":""}]}]}`
+	kept, dropped, _, _ := verdicts(two, nil, reply, nil, has, map[claim]answer{{0, "the request reaches the handler"}: {false, "a.go:3", "this endpoint rejects it"}})
+	if len(dropped) != 1 || dropped[0].Title != "x" || len(kept) != 1 || kept[0].Title != "y" || kept[0].Severity != "minor" {
+		t.Errorf("one finding's answer: kept %+v dropped %+v", kept, dropped)
+	}
+	if kept, _, _, _ = verdicts(two, nil, reply, nil, has, nil); kept[0].verdict != 0 || kept[1].verdict != 1 || kept[1].unshown != "the request reaches the handler" {
+		t.Errorf("claims by finding: %+v", kept)
+	}
+	for odd, want := range map[string]string{`"user B sees user A's stream"`: "user B sees user A's stream", `{"step":"s"}`: "could not be read", `7`: "could not be read"} {
+		kept, _, _, ok := verdicts(two[:1], nil, `{"verdicts":[{"i":0,"keep":true,"trigger":"a.go:1","steps":`+odd+`}]}`, nil, has, nil)
+		if !ok || kept[0].Severity != "minor" || !strings.Contains(kept[0].Body, want) {
+			t.Errorf("steps %s: %v %+v", odd, ok, kept)
+		}
+	}
+	kept, _, _, _ = verdicts(two[:1], nil, `{"verdicts":[{"i":0,"keep":true,"trigger":"a.go:1","steps":[`+
+		`{"step":"the service does not retry the request"},{"step":"retry the request"}]}]}`, nil, has, nil)
+	if kept[0].unshown != "the service does not retry the request\nretry the request" {
+		t.Errorf("a step inside another's words: %q", kept[0].unshown)
 	}
 }
