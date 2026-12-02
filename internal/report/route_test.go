@@ -20,6 +20,7 @@ func routeOf(r *Route) string {
 // POST /refunds reaches Refund, which logs (line 4) before it calls Issue (line 5): the calls in line order. Issue
 // writes refunds itself, calls Post, unchanged, which reads accounts two calls down, and sends a request to stripe.
 // Helper, which no way reaches, is a flow of its own. Use, outside the PR, calls Issue, whose signature changed.
+// Issue's call of Audit is on a line the PR doesn't touch: left out.
 func TestBuildRoute(t *testing.T) {
 	way := func(chain ...Hop) Way {
 		return Way{Method: "POST", Route: "/refunds", Path: "api/routes.go", Line: 2, Chain: chain}
@@ -28,7 +29,8 @@ func TestBuildRoute(t *testing.T) {
 	issue := Hop{Name: "Issue", Path: "svc/issue.go", Line: 3, In: "api/refund.go", At: 5}
 	d := Data{
 		Diff: newFile("api/refund.go", "package api\n\nfunc Refund() {\n\tlog.Info()\n\tsvc.Issue()\n}\n") +
-			newFile("svc/helper.go", "package svc\n\nfunc Helper() {}\n"),
+			newFile("svc/helper.go", "package svc\n\nfunc Helper() {}\n") +
+			"diff --git a/svc/issue.go b/svc/issue.go\n--- a/svc/issue.go\n+++ b/svc/issue.go\n@@ -6,0 +6,1 @@\n+\tledger.Post()\n",
 		Flow: []review.Step{{Title: "API", Files: []string{"api/refund.go"}}, {Title: "Helpers", Files: []string{"svc/helper.go"}}},
 		Symbols: map[string][]Symbol{
 			"Refund": {{Path: "api/refund.go", Line: 3, From: 3, To: 6, Exact: true, State: "new", Ways: []Way{way(refund)},
@@ -40,7 +42,7 @@ func TestBuildRoute(t *testing.T) {
 				},
 				Requests: []OutsideCall{{System: "api.stripe.com", Path: "svc/issue.go", Line: 7, Calls: []StoreCall{{At: "svc/issue.go:7", Callee: "Post"}}}},
 				down: []routeCall{{To: declKey{"ledger/post.go", "Post"}, At: 6,
-					Stores: []StorePath{{Kind: "reads", Table: "accounts", At: "ledger/post.go:8"}}}},
+					Stores: []StorePath{{Kind: "reads", Table: "accounts", At: "ledger/post.go:8"}}}, {To: declKey{"svc/audit.go", "Audit"}, At: 8}},
 				Outside: []Ref{{Path: "other/use.go", Line: 9, In: "Use"}, {Path: "other/use_test.go", Line: 4, In: "TestUse", Test: true}},
 			}},
 			"Helper": {{Path: "svc/helper.go", Line: 3, From: 3, To: 3, Exact: true, State: "new"}},
@@ -54,7 +56,7 @@ func TestBuildRoute(t *testing.T) {
 A2 api/refund.go#Refund -call-> lib/log.go#Info|new
 A3 api/refund.go#Refund -call-> svc/issue.go#Issue|new
 A4 svc/issue.go#Issue -db-> table:refunds|
-A5 svc/issue.go#Issue -call-> ledger/post.go#Post|
+A5 svc/issue.go#Issue -call-> ledger/post.go#Post|new
 A6 ledger/post.go#Post -db-> table:accounts|
 A7 svc/issue.go#Issue -request-> system:api.stripe.com|
 0 other/use.go#Use -call-> svc/issue.go#Issue|affected

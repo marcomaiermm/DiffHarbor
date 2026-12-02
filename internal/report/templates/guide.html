@@ -158,11 +158,18 @@ html[data-view] [data-gpage]:not(.on) { display: none }
     return `<p class="fl" style="margin: 4px 12px">${esc(f.id)} · ${esc([f.method, f.route].filter(Boolean).join(" "))}</p><ol class="gcalls">${es.map(e =>
       `<li${touches(e, here) ? "" : ' class="dim"'}><span class="k">${e.order}.</span> <code>${esc(N.get(e.from).label)}</code> <span class="k">→ ${esc(what(e) || e.kind)}</span> <code>${esc(N.get(e.to).label)}</code></li>`).join("")}</ol>`;
   }
-  const COLS = ["entry", "handler", "domain", "dependency", "store"];
+  // the Map's columns are call depth: the entries left, each callee a column right of its first caller, tables and
+  // systems last; rows in the order the flows reach them
   function map(here) {
-    const used = COLS.filter(c => R.nodes.some(n => n.col === c)), rows = {}, at = {};
-    for (const n of R.nodes) { const c = used.indexOf(n.col); rows[c] = (rows[c] || 0) + 1; at[n.id] = [c, rows[c] - 1]; }
-    const CW = 190, RH = 58, BW = 150, H = Math.max(...Object.values(rows)) * RH + 20, W = used.length * CW;
+    const depth = {};
+    for (const f of R.flows) depth[f.entry] = 0;
+    for (const e of R.edges) if (e.flow) { depth[e.from] ??= 0; depth[e.to] ??= depth[e.from] + 1; }
+    for (const e of R.edges) if (!e.flow) depth[e.from] ??= Math.max(0, (depth[e.to] ?? 1) - 1);
+    const last = Math.max(0, ...R.nodes.filter(n => n.kind !== "effect").map(n => depth[n.id] ?? 0)) + 1, rows = {}, at = {};
+    for (const n of R.nodes) { const c = n.kind === "effect" ? last : depth[n.id] ?? 0; rows[c] = (rows[c] || 0) + 1; at[n.id] = [c, rows[c] - 1]; }
+    const used = [...new Set(Object.values(at).map(a => a[0]))].sort((a, b) => a - b);
+    for (const id in at) at[id][0] = used.indexOf(at[id][0]);
+    const CW = 190, RH = 58, BW = 150, H = Math.max(...Object.values(rows)) * RH + 20, W = used.length * CW - CW + BW + 20;
     const pos = id => [at[id][0] * CW + 10, at[id][1] * RH + 10];
     let s = R.edges.map(e => {
       const [x1, y1] = pos(e.from), [x2, y2] = pos(e.to), fwd = x2 >= x1;

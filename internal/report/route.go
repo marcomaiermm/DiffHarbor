@@ -248,7 +248,8 @@ func (b *router) decl(k declKey) string {
 }
 
 // walk adds the flow f from start: depth first, each node's calls, queries and requests in line order. kids holds
-// the ways' calls; a changed declaration adds its own (Symbol.down), an unchanged one only what it reaches.
+// the ways' calls; a changed declaration adds its own (Symbol.down) that the PR adds or that lead to another changed
+// one, an unchanged one only what it reaches.
 func (b *router) walk(f RFlow, start string, kids map[string][]routeKid, ways []Way) {
 	f.ID = string(rune('A' + len(b.r.Flows)))
 	b.r.Flows = append(b.r.Flows, f)
@@ -271,6 +272,11 @@ func (b *router) walk(f RFlow, start string, kids map[string][]routeKid, ways []
 		var down map[string][]routeKid // an unchanged callee's tables and systems
 		if rs, ok := b.syms[k]; isDecl && ok && rs.s.State != "" {
 			for _, c := range rs.s.down {
+				// a long declaration the PR changes in one line calls much the PR doesn't touch: only the calls on
+				// added lines, and those into other changed declarations
+				if to, ok := b.syms[c.To]; !b.added[k.Path+":"+strconv.Itoa(c.At)] && !(ok && to.s.State != "") {
+					continue
+				}
 				ks = append(ks, routeKid{to: declID(c.To), kind: map[bool]string{true: "interface", false: "call"}[c.Via != ""],
 					via: c.Via, at: k.Path + ":" + strconv.Itoa(c.At), line: c.At})
 				if len(c.Stores)+len(c.Requests) > 0 {
