@@ -3,7 +3,7 @@ between Guide, Report (the whole page) and Changes (its code, database and infra
 shows, one after the other. */}}
 {{define "views"}}{{if .Page.Guide}}<nav class="views seg" aria-label="View"><a href="#guide" data-to="guide">Guide</a><a href="#report" data-to="report">Report</a><a href="#changes" data-to="changes">Changes</a></nav>{{end}}{{end}}
 
-{{define "gfind"}}{{if .Blockers}}<span class="gf gf-c">{{plural .Blockers "blocker" "blockers"}}</span>{{end}}{{if .Majors}}<span class="gf gf-m">{{.Majors}} major</span>{{end}}{{if .Minors}}<span class="gf">{{.Minors}} minor</span>{{end}}{{end}}
+{{define "gfind"}}{{if .Blockers}}<span class="gf gf-c">{{plural .Blockers "blocker" "blockers"}}</span>{{end}}{{if .Majors}}<span class="gf gf-m">{{.Majors}} major</span>{{end}}{{if .Minors}}<span class="gf">{{.Minors}} minor</span>{{end}}{{if .Nits}}<span class="gf">{{plural .Nits "nit" "nits"}}</span>{{end}}{{end}}
 
 {{define "groute"}}<figure class="groute" data-here="{{.}}" hidden><div class="grh"><span class="seg" role="group" aria-label="Route view"><button type="button" data-rv="seq" aria-pressed="true">Sequence</button><button type="button" data-rv="map" aria-pressed="false">Map</button></span><span class="grk"><i class="gk-new"></i>new <i class="gk-chg"></i>changed <i class="gk-sig"></i>signature <i class="gk-aff"></i>outside, still calls it</span>
 <span class="ghint" hidden><b>Drag</b> to move · <b>Ctrl+scroll</b> zoom</span><span class="gtools btn-group" role="group" aria-label="Route" hidden><button type="button" class="btn" data-variant="outline" data-size="icon-sm" data-gact="fit" title="Fit to view" aria-label="Fit to view">{{icon "maximize" ""}}</button><button type="button" class="btn" data-variant="outline" data-size="icon-sm" data-gact="full" title="Full screen" aria-label="Full screen">{{icon "expand" ""}}</button></span></div><div class="grb"></div><p class="gcut" hidden>The route is larger than the drawing holds: part of it is left out.</p></figure>{{end}}
@@ -105,17 +105,18 @@ html[data-view] [data-gpage]:not(.on) { display: none }
   // the views: #guide and #stop-N the Guide, #changes the code, #report and every other anchor the report
   let view = "", moved = [];
   const home = (on) => { // a stop shows its files' diffs: moved in from the report, back when it is left
-    for (const [el, mark] of moved) mark.replaceWith(el);
+    const open = (el, on) => { el.toggleAttribute("open", on); $(".file-toggle", el)?.setAttribute("aria-expanded", on); };
+    for (const [el, mark, was] of moved) { mark.replaceWith(el); open(el, was); }
     moved = [];
     if (!on) return;
     for (const p of $$(".gfile", on)) {
       const el = document.getElementById(p.dataset.file);
       if (!el || !el.matches(".file")) continue;
       const mark = document.createComment("file");
+      moved.push([el, mark, el.hasAttribute("open")]); // back in the report as it was
       el.replaceWith(mark);
       p.after(el);
-      el.setAttribute("open", "");
-      moved.push([el, mark]);
+      open(el, true);
     }
   };
   const show = () => {
@@ -134,7 +135,7 @@ html[data-view] [data-gpage]:not(.on) { display: none }
     for (const p of $$("[data-gpage]")) p.classList.toggle("on", p === page);
     home(page?.dataset.stop ? page : null);
     if (page) { draw(page); window.scrollTo(0, 0); if (turned) $(".gh", page)?.focus({ preventScroll: true }); }
-    else if (h && h !== "report" && h !== "changes") document.getElementById(h)?.scrollIntoView();
+    else if (h && h !== "report" && h !== "changes") window.dhReveal?.(); // the report's reveal ran while it was hidden: again, now it shows
     else window.scrollTo(0, 0);
   };
 
@@ -255,7 +256,13 @@ html[data-view] [data-gpage]:not(.on) { display: none }
       place(fig);
     };
     grb.addEventListener("pointermove", move);
-    grb.addEventListener("pointerup", () => { grb.removeEventListener("pointermove", move); grb.classList.remove("pan"); }, { once: true });
+    const ends = ["pointerup", "pointercancel", "lostpointercapture"]; // a touch drag may end without pointerup
+    const end = () => {
+      grb.removeEventListener("pointermove", move);
+      for (const t of ends) grb.removeEventListener(t, end);
+      grb.classList.remove("pan");
+    };
+    for (const t of ends) grb.addEventListener(t, end);
   });
   document.addEventListener("click", e => { if (dragged && e.target.closest(".grb.cv")) { e.stopPropagation(); dragged = false; } }, true); // a drag is no click on a box
   document.addEventListener("wheel", e => {

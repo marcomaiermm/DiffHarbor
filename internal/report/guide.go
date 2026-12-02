@@ -25,6 +25,7 @@ type gstop struct {
 	NReach                   int // places outside the PR in all, tests left out
 	Findings                 []*card
 	Blockers, Majors, Minors int
+	Nits                     int // apart from the minors, as the findings label them
 }
 
 type gfile struct {
@@ -74,6 +75,8 @@ func (v *view) guideView() *guide {
 				st.Blockers++
 			case "major":
 				st.Majors++
+			case "nit":
+				st.Nits++
 			default:
 				st.Minors++
 			}

@@ -899,7 +899,8 @@
   // a jump opens what hides its target and lights it up: "#path:line" is the line of the file, by its new number,
   // else its old one; one in a gap opens it; the file when the diff doesn't show it. "#part=x" selects a box.
   const reveal = () => {
-    const h = decodeURIComponent(location.hash.slice(1));
+    let h = location.hash.slice(1);
+    try { h = decodeURIComponent(h); } catch {} // a malformed escape: the raw hash
     const s = /^(part|table|box)=(.+)$/.exec(h);
     if (s) {
       const b = $$("#map .mb[data-box]").find(b => s[1] === "box" ? b.dataset.box === s[2] : b.dataset.box.startsWith(s[1] + ":") && b.dataset.label === s[2]);
@@ -923,6 +924,7 @@
     at.scrollIntoView({ block: el.matches("tbody, tr") ? "center" : "start" });
   };
   addEventListener("hashchange", reveal);
+  window.dhReveal = reveal; // the Guide runs it again once the report shows
   reveal();
 
   // keys: j and k the next and previous file, n the next open item, o all steps of the part at the top, v the file at
