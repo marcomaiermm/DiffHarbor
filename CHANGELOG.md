@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.15.0](https://github.com/marcomaiermm/DiffHarbor/compare/v0.14.0...v0.15.0) (2026-12-02)
+
+
+### Features
+
+* **report:** the Guide view, its route and stop texts ([#158](https://github.com/marcomaiermm/DiffHarbor/issues/158)) ([267c8be](https://github.com/marcomaiermm/DiffHarbor/commit/267c8beb1206931c325ab6cc124b76714f4e17d6))
+* **review:** a major finding needs every step of its chain in the code ([#159](https://github.com/marcomaiermm/DiffHarbor/issues/159)) ([2474f63](https://github.com/marcomaiermm/DiffHarbor/commit/2474f63dafa6befb65c5701ed0afe8f84c39671d))
+
+
+### Bug Fixes
+
+* **report:** same-named methods on different types in one file are two declarations ([#160](https://github.com/marcomaiermm/DiffHarbor/issues/160)) ([0db7c15](https://github.com/marcomaiermm/DiffHarbor/commit/0db7c155a5d9df60533793dd7a5e9386cfdc2343))
+
 ## [0.14.0](https://github.com/marcomaiermm/DiffHarbor/compare/v0.13.1...v0.14.0) (2026-12-01)
 
 
