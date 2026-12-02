@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -121,7 +122,7 @@ For a kept non-nit, "trigger" names what reaches that input in this codebase tod
 For a kept non-nit, "steps" is the failure chain from that trigger to what goes wrong, one sentence a step, each with "at": the path:line in cwd that shows it.
 A step outside the diff (what a caller does, a lifecycle like logout, reload, navigation or process start, how long a state lives in memory) needs its "at" like the rest: open that code.
 Check lifetimes: state at module level does not survive a full page load, so "after sign-out the next user still sees it" holds only if sign-out does not reload the page.
-A step you did not find in the code: "at" empty, and say it in "premise".
+A step you did not find in the code: "at" empty, and not in "premise", which is only for how something outside the repo behaves.
 A finding that cites a reference doc (given below it, may be outdated) stands only if the change makes that doc's claim false.
 A kept finding with a suggested fix: fix=false if applying it as written would not fix it or break something.
 severity: what the worst case breaks. Minor if only code that doesn't exist yet reaches it (no caller, endpoint, handler or library API),
@@ -174,6 +175,7 @@ type Comment struct {
 	pass     int        // the reviewer pass that reported it: capped's limits hold per pass
 	noCause  bool       // the verifier named nothing that reaches it in normal operation: Settings.Fold folds it
 	repro    *reproTest // the verifier's test for it
+	unshown  string     // a blocking finding the floor lowered without a premise: the steps no line showed, one a line
 }
 
 // Prompt is the finding for an AI agent that applies the fix, built from its fields: the model wrote it from the same
@@ -294,6 +296,8 @@ type Agent interface {
 	Run(ctx context.Context, sb *proc.Sandbox, name, system, prompt, task, model string) (string, error)
 	// Continue resumes the pass called name without tools.
 	Continue(ctx context.Context, sb *proc.Sandbox, name, system, task, model string) (string, error)
+	// Resume resumes the pass called name with tools.
+	Resume(ctx context.Context, sb *proc.Sandbox, name, system, task, model string) (string, error)
 }
 
 // Input is what Analyze reviews and with what.
@@ -502,7 +506,7 @@ type part struct {
 	found, kept int
 	files       []string // set when err is: the part's files
 	verified    bool     // false with found > 0: posted unverified
-	reverified  bool     // its majors went through a second verify pass
+	rechecked   int      // the steps of its blocking findings that no line showed, asked about again
 	err         error
 }
 
@@ -617,16 +621,24 @@ func runPart(ctx context.Context, in Input, name string, prompt func(d string) s
 	var fixed []int
 	var ok bool
 	repo := in.Sandbox.Repo()
-	exists := func(p string) bool { // the verifier's citations, read as root: a symlink stays in the checkout
+	has := func(p string, line int) bool { // the verifier's citations, read as root: a symlink stays in the checkout
 		if !filepath.IsLocal(p) {
 			return false
 		}
-		if root, err := in.Sandbox.Pinned(); err == nil {
-			defer root.Close()
-			_, err = root.Stat(p)
-			return err == nil
+		root, err := in.Sandbox.Pinned()
+		if err != nil {
+			root, err = os.OpenRoot(repo) // not pinned: a test's checkout
 		}
-		return proc.Exists(filepath.Join(repo, p)) // not pinned: a test's checkout
+		if err != nil {
+			return false
+		}
+		defer root.Close()
+		b, err := diff.ReadIn(root, p, 16<<20) // the agent can leave a huge file in the checkout
+		n := bytes.Count(b, []byte("\n"))
+		if len(b) > 0 && b[len(b)-1] != '\n' {
+			n++ // a last line without its newline
+		}
+		return err == nil && line >= 1 && line <= n
 	}
 	sys := verifySystem + in.Trusted
 	if slices.ContainsFunc(diff.Paths(block), in.Settings.RunsTests) {
@@ -635,11 +647,11 @@ func runPart(ctx context.Context, in Input, name string, prompt func(d string) s
 	held(sem, func() {
 		out, err = in.Agent.Run(ctx, in.Sandbox, "verify"+name, sys, task+block,
 			"Verify these findings. End with the JSON verdicts.", vm)
-		kept, dropped, fixed, ok = verdicts(r.Comments, r.Fixed, out, owns, exists)
+		kept, dropped, fixed, ok = verdicts(r.Comments, r.Fixed, out, owns, has, nil)
 		if err == nil && !ok {
 			out, err = in.Agent.Continue(ctx, in.Sandbox, "verify"+name, sys, verifyRepair, vm)
 			if err == nil {
-				kept, dropped, fixed, ok = verdicts(r.Comments, r.Fixed, out, owns, exists)
+				kept, dropped, fixed, ok = verdicts(r.Comments, r.Fixed, out, owns, has, nil)
 			}
 		}
 	})
@@ -648,7 +660,13 @@ func runPart(ctx context.Context, in Input, name string, prompt func(d string) s
 		r.Fixed = nil // resolving threads needs proof
 		return part{r: r, found: len(r.Comments)}
 	}
-	kept, dropped, again := reverify(ctx, in, name, sys, block, fs[0].Model, sem, kept, dropped, owns, exists)
+	checked, rechecked := recheck(ctx, in, name, sys, vm, sem, kept)
+	if len(checked) > 0 { // the same verdicts, with what the re-check found
+		kept, dropped, fixed, _ = verdicts(r.Comments, r.Fixed, out, owns, has, checked)
+	}
+	for _, c := range dropped {
+		log.Printf("verify dropped %s:%d %s: %s", c.Path, c.Line, c.Title, c.Evidence)
+	}
 	held(sem, func() { reproduce(ctx, in, kept) })
 	// lowered below min_severity (a refuted repro too), or to a nit past the nits' cap
 	kept = capped(slices.DeleteFunc(kept, func(c Comment) bool { return !in.Settings.Keep(c) }))
@@ -662,53 +680,63 @@ func runPart(ctx context.Context, in Input, name string, prompt func(d string) s
 	if len(rejected) > 0 && len(kept) > 0 {
 		kept, dropped = repeats(ctx, in, name, vm, sys, sem, kept, dropped, rejected)
 	}
-	p := part{r: r, found: len(r.Comments), kept: len(kept), verified: true, reverified: again}
+	p := part{r: r, found: len(r.Comments), kept: len(kept), verified: true, rechecked: rechecked}
 	p.r.Fixed, p.r.Comments, p.r.Dropped = fixed, kept, dropped
 	return p
 }
 
-// reverify runs the major and critical findings of kept through a second verify pass with the review model m, its
-// own session, unless review.json's verify_majors is off: one it drops is not posted. A failed pass keeps them. ran
-// reports whether it ran.
-func reverify(ctx context.Context, in Input, name, sys, block, m string, sem chan struct{}, kept, dropped []Comment, owns func(string, int) bool, exists func(string) bool) (_, _ []Comment, ran bool) {
-	var majors []Comment
+// recheckTask resumes the verify session, tools on, on the steps no line showed of blocking findings it kept.
+const recheckTask = "No line in the code shows these steps of findings you kept, numbered here:\n\n%s\n" +
+	"Open the code that decides each: callers, sign-out, reload, navigation, process start, how long a state lives. " +
+	`Output JSON only: {"steps":[{"n":<its number in this list>,"holds":true|false,"at":"<path:line that shows it holds or rules it out>","why":"<one sentence>"}]}. Leave out a step no line decides.`
+
+// answer is the re-check's on a claim no line showed: the path:line that shows it holds or rules it out.
+type answer struct {
+	Holds   bool
+	At, Why string
+}
+
+// recheck asks the verify session once more, tools on, about the claims no line showed of the blocking findings the
+// floor lowered (Comment.unshown): its prompt, the diff and the code it read are still cached. It returns the answers
+// by claim and how many claims it asked about; a failed answer returns none, and the floor stands.
+func recheck(ctx context.Context, in Input, name, sys, vm string, sem chan struct{}, kept []Comment) (map[string]answer, int) {
+	var claims []string
+	var list strings.Builder
 	for _, c := range kept {
-		if Blocks(c.Severity) {
-			majors = append(majors, c)
-		}
-	}
-	if len(majors) == 0 || in.Settings.VerifyMajors == "off" {
-		return kept, dropped, false
-	}
-	// ponytail: it only keeps or drops; the first pass's body, severity and line stand
-	task := "## Findings\n\n" + findings(majors, nil) + cited(in.Docs, majors)
-	pass := "verifymajors" + name // its own session: usage counts it as a pass of its own
-	var out string
-	var err error
-	var no []Comment
-	var ok bool
-	held(sem, func() {
-		out, err = in.Agent.Run(ctx, in.Sandbox, pass, sys, task+block, "Verify these findings. End with the JSON verdicts.", m)
-		_, no, _, ok = verdicts(majors, nil, out, owns, exists)
-		if err == nil && !ok {
-			out, err = in.Agent.Continue(ctx, in.Sandbox, pass, sys, verifyRepair, m)
-			if err == nil {
-				_, no, _, ok = verdicts(majors, nil, out, owns, exists)
+		for s := range strings.SplitSeq(c.unshown, "\n") {
+			if s != "" && !slices.Contains(claims, s) {
+				claims = append(claims, s)
+				fmt.Fprintf(&list, "[%d] %s (finding: %s)\n", len(claims), s, c.Title)
 			}
 		}
+	}
+	if len(claims) == 0 {
+		return nil, 0
+	}
+	var out string
+	var err error
+	held(sem, func() {
+		out, err = in.Agent.Resume(ctx, in.Sandbox, "verify"+name, sys, fmt.Sprintf(recheckTask, list.String()), vm)
 	})
-	if err != nil || !ok {
-		log.Printf("verify%s majors failed, keeping them: %v %q", name, err, text.Tail(out))
-		return kept, dropped, true
+	var v struct {
+		Steps *[]struct {
+			N     int    `json:"n"`
+			Holds *bool  `json:"holds"` // missing must not read as ruled out
+			At    string `json:"at"`
+			Why   string `json:"why"`
+		} `json:"steps"`
 	}
-	for _, c := range no {
-		k := slices.IndexFunc(kept, func(o Comment) bool { return o.Path == c.Path && o.Line == c.Line && o.Title == c.Title })
-		if k >= 0 {
-			kept = slices.Delete(kept, k, k+1)
+	if err != nil || !agent.Object(out, &v) || v.Steps == nil {
+		log.Printf("verify%s re-check failed, the floor stands: %v %q", name, err, text.Tail(out))
+		return nil, 0
+	}
+	checked := map[string]answer{}
+	for _, a := range *v.Steps {
+		if a.N >= 1 && a.N <= len(claims) && a.Holds != nil {
+			checked[claims[a.N-1]] = answer{*a.Holds, text.OneLine(a.At, 200), text.OneLine(a.Why, 200)}
 		}
-		dropped = append(dropped, c)
 	}
-	return kept, dropped, true
+	return checked, len(claims)
 }
 
 // repeats asks the verify session, tools off, which kept findings repeat a rejected claimed fix: its thread stays
@@ -759,7 +787,7 @@ func merge(ps []part, m, vm, ci string) (Result, string, error) {
 	r := Result{Walkthrough: map[string]string{}, Comments: []Comment{}}
 	var sums, notes []string
 	var errs []error
-	found, kept, verify, verified, reverified := 0, 0, false, false, false
+	found, kept, rechecked, verify, verified := 0, 0, 0, false, false
 	for k, p := range ps {
 		label := ""
 		if len(ps) > 1 {
@@ -775,7 +803,7 @@ func merge(ps []part, m, vm, ci string) (Result, string, error) {
 			verify = true
 		}
 		if p.verified {
-			found, kept, verified, reverified = found+p.found, kept+p.kept, true, reverified || p.reverified
+			found, kept, rechecked, verified = found+p.found, kept+p.kept, rechecked+p.rechecked, true
 		} else if p.found > 0 {
 			notes = append(notes, label+"unverified")
 		}
@@ -810,8 +838,8 @@ func merge(ps []part, m, vm, ci string) (Result, string, error) {
 	if verified {
 		tag += fmt.Sprintf(" · %d/%d verified", kept, found)
 	}
-	if reverified {
-		tag += " · majors re-verified"
+	if rechecked > 0 {
+		tag += " · " + text.Count(rechecked, "step") + " re-checked"
 	}
 	if ci != "" {
 		tag += " · tests: CI (" + ci + ")"
@@ -931,10 +959,10 @@ func capped(cs []Comment) []Comment {
 // placeRe finds the path:line places a verifier names in its trigger or a step's "at".
 var placeRe = regexp.MustCompile("([^\\s:'\"`(),]+):(\\d+)")
 
-// located reports whether s names a path:line whose file is in the checkout (exists; nil: any file is).
-func located(s string, exists func(path string) bool) bool {
+// located reports whether s names a path:line the checkout has (has; nil: any).
+func located(s string, has func(path string, line int) bool) bool {
 	for _, m := range placeRe.FindAllStringSubmatch(s, -1) {
-		if exists == nil || exists(m[1]) {
+		if n, _ := strconv.Atoi(m[2]); has == nil || has(m[1], n) {
 			return true
 		}
 	}
@@ -975,20 +1003,35 @@ func (ss *steps) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// chain adds the steps no line in the checkout shows to premise: an assumption, not evidence. cited reports whether
-// the trigger or a step names a line that is.
-func chain(premise, trigger string, ss steps, exists func(path string) bool) (_ string, cited bool) {
-	cited = located(trigger, exists)
+// chain lists the claims of a verdict no line in the checkout shows: its premise first, then each step without one.
+// They are assumptions, not evidence. unshown is those steps alone, the ones a re-check may ask about: the premise is
+// a claim about how something outside the repo behaves, which the code can't settle. cited reports whether the
+// trigger or a step names a line that is. checked (nil: no re-check ran) counts a step shown at a line, and out is
+// the reason to drop the finding when a line rules one out.
+func chain(premise, trigger string, ss steps, has func(path string, line int) bool, checked map[string]answer) (open, unshown []string, cited bool, out string) {
+	cited = located(trigger, has)
+	if premise != "" {
+		open = append(open, premise)
+	}
 	for _, st := range ss {
 		s := text.OneLine(st.Step, 200)
-		switch {
-		case located(st.At, exists):
+		if located(st.At, has) {
 			cited = true
-		case s != "" && !strings.Contains(premise, s):
-			premise = strings.TrimSpace(premise + " " + s)
+			continue
+		}
+		if s == "" || slices.ContainsFunc(open, func(o string) bool { return strings.Contains(o, s) }) {
+			continue
+		}
+		switch a, ok := checked[s]; {
+		case !ok || !located(a.At, has):
+			open, unshown = append(open, s), append(unshown, s)
+		case a.Holds:
+			cited = true
+		default:
+			out = cmp.Or(out, strings.TrimSpace("re-check: "+a.Why+" ("+a.At+")"))
 		}
 	}
-	return text.Truncate(premise, 600), cited
+	return open, unshown, cited, out
 }
 
 // floor is why a major or critical finding drops to minor, "" if it stays: a blocking finding needs every step of
@@ -1007,9 +1050,10 @@ func floor(severity, premise string, cited bool) string {
 
 // verdicts keeps the findings the verifier confirmed, with its path and line fix where owns them (nil: anywhere)
 // and evidence, the others with its reason to drop them, and the fix claims it confirmed (only those in claimed).
-// exists says whether a path the verifier cites is in the checkout (nil: every path is): a step it cites no
-// existing line for is a premise, and a major or critical finding no cited line backs is lowered to minor.
-func verdicts(cs []Comment, claimed []int, reply string, owns func(path string, line int) bool, exists func(path string) bool) (kept, dropped []Comment, _ []int, _ bool) {
+// has says whether the checkout has a line the verifier cites (nil: every line): a step it cites no such line for
+// is a premise, and a major or critical finding no cited line backs is lowered to minor. checked is the re-check's
+// answers on such claims (see chain), nil before it.
+func verdicts(cs []Comment, claimed []int, reply string, owns func(path string, line int) bool, has func(path string, line int) bool, checked map[string]answer) (kept, dropped []Comment, _ []int, _ bool) {
 	var v struct {
 		Verdicts *[]struct {
 			I        int        `json:"i"`
@@ -1045,6 +1089,12 @@ func verdicts(cs []Comment, claimed []int, reply string, owns func(path string, 
 	kept = []Comment{}
 	seen, why := map[int]bool{}, map[int]string{}
 	for _, d := range *v.Verdicts {
+		trigger := ""
+		if d.Trigger != nil { // model output about untrusted code: one bounded line
+			trigger = text.OneLine(*d.Trigger, 200)
+		}
+		open, unshown, cited, out := chain(text.OneLine(d.Premise, 200), trigger, d.Steps, has, checked)
+		d.Keep, d.Evidence = d.Keep && out == "", cmp.Or(out, d.Evidence) // a line rules a step out: dropped for it
 		if !d.Keep && d.I >= 0 && d.I < len(cs) {
 			why[d.I] = d.Evidence
 		}
@@ -1062,20 +1112,10 @@ func verdicts(cs []Comment, claimed []int, reply string, owns func(path string, 
 			c.Line = d.Line
 		}
 		c.Evidence, c.repro = cmp.Or(d.Evidence, "kept by the verifier"), d.Repro
-		if d.Only != "" { // the body says the defect once, as it holds; the fix was written for the whole finding
-			// ponytail: the title stays the finder's; a title field in the verdict if one misleads
-			based := "" // a design finding's citation is designed's line, not the verifier's to repeat
-			if i := strings.LastIndex(c.Body, basedOn); c.Kind == "design" && i >= 0 {
-				based = c.Body[i:]
-			}
-			c.Body = text.Truncate(strings.TrimSpace(d.Only), 2000) + based
-			c.Existing, c.Fix = "", ""
+		if d.Only != "" {
+			c = narrowed(c, d.Only)
 		}
-		trigger := ""
-		if d.Trigger != nil { // model output about untrusted code: one bounded line
-			trigger = text.OneLine(*d.Trigger, 200)
-		}
-		premise, cited := chain(text.OneLine(d.Premise, 200), trigger, d.Steps, exists)
+		premise := text.Truncate(strings.Join(open, " "), 600)
 		if premise != "" { // the code can't confirm it: no one-click fix, and it never blocks the merge
 			c.Body += "\n\n_Unverified premise:_ " + premise // before the evidence, which covers only the code
 			c.Existing, c.Fix = "", ""
@@ -1089,6 +1129,9 @@ func verdicts(cs []Comment, claimed []int, reply string, owns func(path string, 
 		ev := d.Evidence
 		if lowered := floor(c.Severity, premise, cited); lowered != "" {
 			c.Severity, ev = "minor", strings.TrimSpace(ev+" ("+lowered+")")
+			if d.Premise == "" { // a premise keeps it minor whatever the steps show: nothing to ask
+				c.unshown = strings.Join(unshown, "\n") // one line each
+			}
 		}
 		if ev != "" {
 			c.Body += "\n\n" + Verified + ev
@@ -1107,12 +1150,24 @@ func verdicts(cs []Comment, claimed []int, reply string, owns func(path string, 
 	}
 	for i, c := range cs {
 		if !seen[i] {
-			log.Printf("verify dropped %s:%d %s: %s", c.Path, c.Line, c.Title, why[i])
 			c.Evidence = why[i]
 			dropped = append(dropped, c)
 		}
 	}
 	return kept, dropped, fixed, true
+}
+
+// narrowed is c with only, the part that holds, as its body: it says the defect once, as it holds. The fix was
+// written for the whole finding.
+func narrowed(c Comment, only string) Comment {
+	// ponytail: the title stays the finder's; a title field in the verdict if one misleads
+	based := "" // a design finding's citation is designed's line, not the verifier's to repeat
+	if i := strings.LastIndex(c.Body, basedOn); c.Kind == "design" && i >= 0 {
+		based = c.Body[i:]
+	}
+	c.Body = text.Truncate(strings.TrimSpace(only), 2000) + based
+	c.Existing, c.Fix = "", ""
+	return c
 }
 
 // parse pulls the JSON object out of the model's reply; ok is false when there is none.

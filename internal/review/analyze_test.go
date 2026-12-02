@@ -76,6 +76,15 @@ func (f *fakeAgent) Continue(_ context.Context, _ *proc.Sandbox, name, system, t
 	return f.reply(name + " again")
 }
 
+// Resume answers the re-check of unshown steps from name+" recheck".
+func (f *fakeAgent) Resume(_ context.Context, _ *proc.Sandbox, name, system, _, _ string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.cont = append(f.cont, [2]string{name, system})
+	f.calls = append(f.calls, name+" recheck")
+	return f.reply(name + " recheck")
+}
+
 // A panic in a pass or a part fails that part, with its stack: the server and the other parts go on, and the slot the
 // verify pass held is free again.
 func TestAnalyzePanic(t *testing.T) {
@@ -117,9 +126,6 @@ func TestAnalyze(t *testing.T) {
 			t.Fatal(err)
 		}
 		f := &fakeAgent{replies: replies}
-		if s.VerifyMajors == "" { // its own test below: the call lists here stay the first pass's
-			s.VerifyMajors = "off"
-		}
 		if len(parts) == 0 {
 			parts = []string{md}
 		}
@@ -365,7 +371,7 @@ func TestAnalyzeRepro(t *testing.T) {
 		}
 		return r, f
 	}
-	s, err := LoadSettings(`{"min_severity":"major","verify_majors":"off"}`)
+	s, err := LoadSettings(`{"min_severity":"major"}`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -390,9 +396,10 @@ func TestAnalyzeRepro(t *testing.T) {
 	}
 }
 
-// A verified major goes through a second verify pass with the review model: one it drops is not posted but listed in
-// Dropped; verify_majors off runs none.
-func TestReverify(t *testing.T) {
+// A blocking finding whose chain has a step no line shows is asked about again, in the verify session with tools: a
+// line that rules the step out drops it, a line that shows it keeps it major, no answer or a failed one leaves the
+// floor. A fully cited one costs no call. A line past the file's end is no line.
+func TestRecheck(t *testing.T) {
 	const md = "diff --git a/a.md b/a.md\n--- a/a.md\n+++ b/a.md\n@@ -1 +1,2 @@\n x\n+y\n"
 	dir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(dir, "repo"), 0o755); err != nil {
@@ -402,28 +409,52 @@ func TestReverify(t *testing.T) {
 		t.Fatal(err)
 	}
 	review := `{"summary":"s","comments":[{"path":"a.md","line":2,"severity":"major","title":"leak","body":"b"},{"path":"a.md","line":1,"severity":"minor","title":"m","body":"b"}]}`
-	verify := `{"verdicts":[{"i":0,"keep":true,"trigger":"a.md:1 calls it","steps":[{"step":"s","at":"a.md:2"}]},{"i":1,"keep":true,"trigger":"a.md:1"}]}`
-	run := func(s Settings, again string) (Result, string, []string) {
+	premise := ""
+	run := func(at, again string) (Comment, Result, string, []string) {
 		t.Helper()
-		f := &fakeAgent{replies: map[string][]string{"review": {review}, "verify": {verify}, "verifymajors": {again}}}
-		r, stats, err := Analyze(context.Background(), Input{Agent: f, Sandbox: &proc.Sandbox{Dir: dir}, Title: "t", Settings: s, Parts: []string{md}})
+		verify := `{"verdicts":[{"i":0,"keep":true,"premise":"` + premise + `","trigger":"a.md:1 calls it","steps":[{"step":"s","at":"a.md:2"},` +
+			`{"step":"the next user sees it","at":"` + at + `"}]},{"i":1,"keep":true,"trigger":"a.md:1"}]}`
+		f := &fakeAgent{replies: map[string][]string{"review": {review}, "verify": {verify}, "verify recheck": {again}}}
+		r, stats, err := Analyze(context.Background(), Input{Agent: f, Sandbox: &proc.Sandbox{Dir: dir}, Title: "t", Parts: []string{md}})
 		if err != nil {
 			t.Fatal(err)
 		}
-		return r, stats, f.calls
+		for _, c := range f.cont { // the verify session's own prompt: cached
+			if c[1] != f.systems[c[0]] {
+				t.Errorf("%s: system prompt differs from Run's", c[0])
+			}
+		}
+		var leak Comment
+		if i := slices.IndexFunc(r.Comments, func(c Comment) bool { return c.Title == "leak" }); i >= 0 {
+			leak = r.Comments[i]
+		}
+		return leak, r, stats, f.calls
 	}
-	r, stats, calls := run(Settings{}, `{"verdicts":[{"i":0,"keep":false,"evidence":"sign-out reloads the page, a.md:1"}]}`)
-	if len(r.Comments) != 1 || r.Comments[0].Title != "m" || len(r.Dropped) != 1 || r.Dropped[0].Title != "leak" ||
-		r.Dropped[0].Evidence != "sign-out reloads the page, a.md:1" || !strings.HasSuffix(stats, " · majors re-verified") ||
-		strings.Join(calls, ",") != "review,review again,verify,verifymajors" {
-		t.Fatalf("dropped by the second pass: %+v %+v %q %v", r.Comments, r.Dropped, stats, calls)
+	leak, r, stats, calls := run("", `{"steps":[{"n":1,"holds":false,"at":"a.md:1","why":"sign-out reloads the page"}]}`)
+	if leak.Title != "" || len(r.Dropped) != 1 || r.Dropped[0].Title != "leak" || r.Dropped[0].Evidence != "re-check: sign-out reloads the page (a.md:1)" ||
+		!strings.HasSuffix(stats, " · 1 step re-checked") || strings.Join(calls, ",") != "review,review again,verify,verify recheck" {
+		t.Fatalf("ruled out: %+v %+v %q %v", r.Comments, r.Dropped, stats, calls)
 	}
-	r, _, _ = run(Settings{}, `{"verdicts":[{"i":0,"keep":true,"trigger":"a.md:1"}]}`)
-	if len(r.Comments) != 2 || r.Comments[0].Severity != "major" {
-		t.Fatalf("kept by the second pass: %+v", r.Comments)
+	if leak, _, _, _ = run("a.md:3", `{"steps":[{"n":1,"holds":true,"at":"a.md:2"}]}`); leak.Severity != "major" || strings.Contains(leak.Body, "premise") {
+		t.Fatalf("shown at a line, step past the file's end before: %+v", leak)
 	}
-	r, stats, calls = run(Settings{VerifyMajors: "off"}, "")
-	if len(r.Comments) != 2 || strings.Contains(stats, "re-verified") || slices.Contains(calls, "verifymajors") {
-		t.Fatalf("off: %+v %q %v", r.Comments, stats, calls)
+	for _, again := range []string{`{"steps":[]}`, "no json", `{"steps":[{"n":1,"holds":true,"at":"a.md:9"}]}`, `{"steps":[{"n":1,"at":"a.md:1"}]}`} {
+		leak, _, stats, _ = run("", again)
+		if leak.Severity != "minor" || !strings.Contains(leak.Body, "_Unverified premise:_ the next user sees it") || !strings.Contains(leak.Evidence, "lowered: ") {
+			t.Errorf("%s: the floor stands: %+v", again, leak)
+		}
+		if strings.Contains(stats, "re-checked") == (again == "no json") {
+			t.Errorf("%s: footer %q", again, stats)
+		}
+	}
+	if leak, _, stats, calls = run("a.md:1", ""); leak.Severity != "major" || slices.Contains(calls, "verify recheck") || strings.Contains(stats, "re-checked") {
+		t.Fatalf("every step cited: %+v %q %v", leak, stats, calls)
+	}
+	// the verifier's own premise is about something outside the repo: no re-check, it stays minor whatever a step shows
+	premise = "the API retries a failed call"
+	leak, _, stats, calls = run("", `{"steps":[{"n":1,"holds":true,"at":"a.md:2"}]}`)
+	if leak.Severity != "minor" || slices.Contains(calls, "verify recheck") || strings.Contains(stats, "re-checked") ||
+		!strings.Contains(leak.Body, "_Unverified premise:_ the API retries a failed call the next user sees it") {
+		t.Fatalf("premise: %+v %q %v", leak, stats, calls)
 	}
 }

@@ -24,6 +24,9 @@ func (f *chatFake) Run(_ context.Context, _ *proc.Sandbox, _, _, prompt, _, _ st
 func (f *chatFake) Continue(context.Context, *proc.Sandbox, string, string, string, string) (string, error) {
 	return f.reply, nil
 }
+func (f *chatFake) Resume(context.Context, *proc.Sandbox, string, string, string, string) (string, error) {
+	return f.reply, nil
+}
 
 // chatPR is a reply in our thread; log records what Chat posts and resolves, in order.
 type chatPR struct {

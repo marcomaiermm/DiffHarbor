@@ -28,9 +28,6 @@ type Settings struct {
 	// the server's env: a model whose provider has no key there fails the review.
 	ReviewModel string `json:"review_model"`
 	VerifyModel string `json:"verify_model"`
-	// "review_model" (default): a verified major or critical finding goes through a second verify pass with the review
-	// model, posted only if that keeps it too; "off": no second pass.
-	VerifyMajors string `json:"verify_majors"`
 	// true: reviews switch to another provider's model when the review model's provider wrote the commits; unset =
 	// MODEL_INVERSION, off by default. A pinned review_model never switches.
 	ModelInversion *bool `json:"model_inversion"`
@@ -502,9 +499,6 @@ func LoadSettings(s string) (Settings, error) {
 		if m != "" && !modelRe.MatchString(m) { // goes to pi's argv: no flag
 			return Settings{}, fmt.Errorf("model %q: want provider/id[:level]", m)
 		}
-	}
-	if !slices.Contains([]string{"", "review_model", "off"}, cfg.VerifyMajors) {
-		return Settings{}, fmt.Errorf("verify_majors %q: want review_model or off", cfg.VerifyMajors)
 	}
 	if !slices.Contains([]string{"", "ask", "all", "off"}, cfg.LargePR) {
 		return Settings{}, fmt.Errorf("large_pr %q: want ask, all or off", cfg.LargePR)

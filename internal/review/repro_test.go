@@ -95,7 +95,7 @@ func TestReproSymlink(t *testing.T) {
 
 // The verdict's repro goes with the kept finding.
 func TestVerdictRepro(t *testing.T) {
-	kept, _, _, ok := verdicts([]Comment{{Path: "a.go"}}, nil, `{"verdicts":[{"i":0,"keep":true,"repro":{"file":"a_test.go","name":"TestA","source":"s"}}]}`, nil, nil)
+	kept, _, _, ok := verdicts([]Comment{{Path: "a.go"}}, nil, `{"verdicts":[{"i":0,"keep":true,"repro":{"file":"a_test.go","name":"TestA","source":"s"}}]}`, nil, nil, nil)
 	if !ok || kept[0].repro == nil || kept[0].repro.Name != "TestA" {
 		t.Fatalf("%+v", kept)
 	}
