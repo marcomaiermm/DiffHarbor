@@ -1,6 +1,7 @@
 package report
 
 import (
+	"diffharbor/internal/diff"
 	"fmt"
 	"os"
 	"os/exec"
@@ -64,7 +65,7 @@ func d() { http.Head("x") }
 	}
 	g := map[declKey][]cgEdge{}
 	for _, e := range edges {
-		g[declKey{e.SPath, e.SName}] = append(g[declKey{e.SPath, e.SName}], e)
+		g[e.src()] = append(g[e.src()], e)
 	}
 	for name, want := range map[string][]OutsideCall{
 		"Items":  {{System: "items.example.com", Path: "changed.go", Line: 11, URL: "https://items.example.com/v1/items", URLAt: "changed.go:8"}},
@@ -73,7 +74,7 @@ func d() { http.Head("x") }
 		"Quiet":  nil,
 		"Far":    nil, // the request is four calls down
 	} {
-		if got := sendersFrom(g, declKey{"changed.go", name}); !slices.EqualFunc(got, want, OutsideCall.same) {
+		if got := sendersFrom(g, declKey{Path: "changed.go", Name: name}); !slices.EqualFunc(got, want, OutsideCall.same) {
 			t.Errorf("%s: got %+v, want %+v", name, got, want)
 		}
 	}
@@ -91,9 +92,9 @@ func TestOutsideWalk(t *testing.T) {
 		call("start", "deep", 5), call("deep", "d2", 1), call("d2", "d3", 1), call("d3", "d4", 1),
 		{Kind: "requests", SPath: "x.go", SName: "d4", TName: "Do", Line: 2},
 	} {
-		g[declKey{e.SPath, e.SName}] = append(g[declKey{e.SPath, e.SName}], e)
+		g[e.src()] = append(g[e.src()], e)
 	}
-	got := sendersFrom(g, declKey{"x.go", "start"})
+	got := sendersFrom(g, declKey{Path: "x.go", Name: "start"})
 	if len(got) != 1 || !got[0].same(OutsideCall{System: "three", Path: "x.go", Line: 4}) {
 		t.Errorf("a request three calls down, none four: %+v", got)
 	}
@@ -140,7 +141,7 @@ func TestOutsideTS(t *testing.T) {
 		"url viaNode:8 http://node.example.com/x  src/outbound.ts:8",
 		"requests viaPackage:9   ", // a package's call given a URL
 		"url viaPackage:9 https://pkg.example.com/y  src/outbound.ts:9",
-		"requests local:10   ", // a request, no URL to name
+		"requests local:10   ",         // a request, no URL to name
 		"requests viaPackageEnv:12   ", // a package's call given an environment URL
 	} {
 		if !slices.Contains(got, w) {
@@ -149,10 +150,10 @@ func TestOutsideTS(t *testing.T) {
 	}
 	g := map[declKey][]cgEdge{}
 	for _, e := range idx.Edges {
-		g[declKey{e.SPath, e.SName}] = append(g[declKey{e.SPath, e.SName}], e)
+		g[e.src()] = append(g[e.src()], e)
 	}
 	want := []OutsideCall{{System: "items.example.com", Path: "src/outbound.ts", Line: 11, URL: "https://items.example.com/v1", URLAt: "src/outbound.ts:3"}}
-	if w := sendersFrom(g, declKey{"src/outbound.ts", "pass"}); !slices.EqualFunc(w, want, OutsideCall.same) { // one call down
+	if w := sendersFrom(g, declKey{Path: "src/outbound.ts", Name: "pass"}); !slices.EqualFunc(w, want, OutsideCall.same) { // one call down
 		t.Errorf("pass: got %+v, want %+v", w, want)
 	}
 	for _, g := range got {
@@ -170,7 +171,7 @@ func TestOutsideIndexWalk(t *testing.T) {
 	}
 	sb, dir := sandbox(t)
 	db := `const { DatabaseSync } = require("node:sqlite"); const db = new DatabaseSync(process.argv[1]);
-db.exec("create table nodes (id text, kind text, name text, file_path text, start_line int, end_line int);" +
+db.exec("create table nodes (id text, kind text, name text, file_path text, start_line int, end_line int, qualified_name text as (name));" +
   "create table edges (source text, target text, kind text, line int);" +
   "insert into nodes values ('s', 'function', 'Sync', 'sync.go', 3, 7), ('f', 'function', 'fetchRoster', 'roster.go', 3, 5)," +
   " ('g', 'function', 'getRoster', 'roster.go', 7, 9), ('a', 'function', 'fetchAPI', 'api.go', 3, 9);" +
@@ -196,13 +197,13 @@ db.exec("create table nodes (id text, kind text, name text, file_path text, star
 
 // A token read from the environment before the request names no system; a URL in the sender does, without its user.
 func TestOutsideCallPrefersURL(t *testing.T) {
-	k := declKey{"a.go", "send"}
+	k := declKey{Path: "a.go", Name: "send"}
 	g := map[declKey][]cgEdge{k: {
 		{Line: 3, Kind: "url", Env: "API_TOKEN"},
 		{Line: 4, Kind: "url", URL: "https://u:secret@api.example.com/x", URLAt: "a.go:4"},
 		{Line: 5, Kind: "requests"},
 	}}
-	got := outsideCall(g, declKey{"b.go", "run"}, 9, k, g[k][2])
+	got := outsideCall(g, declKey{Path: "b.go", Name: "run"}, 9, k, g[k][2])
 	want := OutsideCall{System: "api.example.com", Path: "b.go", Line: 9, URL: "https://api.example.com/x", URLAt: "a.go:4"}
 	if !got.same(want) {
 		t.Errorf("got %+v, want %+v", got, want)
@@ -223,10 +224,10 @@ func TestStoresWalk(t *testing.T) {
 		call("start", "deep", 5), call("deep", "d2", 1), call("d2", "d3", 1), call("d3", "d4", 1),
 		{Kind: "reads", SPath: "x.go", SName: "d4", TName: "far", Line: 2},
 	} {
-		g[declKey{e.SPath, e.SName}] = append(g[declKey{e.SPath, e.SName}], e)
+		g[e.src()] = append(g[e.src()], e)
 	}
 	var got []string
-	for _, p := range storesFrom(g, declKey{"x.go", "start"}) {
+	for _, p := range storesFrom(g, declKey{Path: "x.go", Name: "start"}) {
 		got = append(got, fmt.Sprintf("%s %s %s:%d at %s %v", p.Kind, p.Table, p.TPath, p.TLine, p.At, p.Calls))
 	}
 	want := []string{
@@ -241,7 +242,7 @@ func TestStoresWalk(t *testing.T) {
 
 // Two calls of one helper, each with its own URL: two outside calls.
 func TestOutsideSameHelperTwice(t *testing.T) {
-	start := declKey{"x.go", "start"}
+	start := declKey{Path: "x.go", Name: "start"}
 	g := map[declKey][]cgEdge{
 		start: {
 			{Kind: "url", SPath: "x.go", SName: "start", Line: 4, URL: "https://a.example.com/x", URLAt: "x.go:4"},
@@ -249,7 +250,7 @@ func TestOutsideSameHelperTwice(t *testing.T) {
 			{Kind: "url", SPath: "x.go", SName: "start", Line: 6, URL: "https://b.example.com/x", URLAt: "x.go:6"},
 			{Kind: "calls", SPath: "x.go", SName: "start", TPath: "x.go", TName: "send", Line: 6},
 		},
-		{"x.go", "send"}: {{Kind: "requests", SPath: "x.go", SName: "send", TName: "Do", Line: 20}},
+		{Path: "x.go", Name: "send"}: {{Kind: "requests", SPath: "x.go", SName: "send", TName: "Do", Line: 20}},
 	}
 	got := sendersFrom(g, start)
 	want := []OutsideCall{
@@ -284,5 +285,112 @@ func TestWrappedHandlerTS(t *testing.T) {
 		if !slices.Contains(got, w) {
 			t.Errorf("no %q in\n%s", w, strings.Join(got, "\n"))
 		}
+	}
+}
+
+// A.Save and B.Save in one file are two declarations: each its own calls, its own table, its own route node. The
+// index asks for Save's calls by name; the owner keeps A's apart from B's.
+func TestSameNameOwners(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("no node")
+	}
+	sb, dir := sandbox(t)
+	src := "package a\n\ntype A struct{}\ntype B struct{}\n\nfunc (A) Save() {\n\twriteA()\n}\n\nfunc (*B) Save() {\n\twriteB()\n}\n\nfunc writeA() {}\nfunc writeB() {}\n"
+	if err := os.WriteFile(filepath.Join(dir, "a.go"), []byte(src), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	db := `const { DatabaseSync } = require("node:sqlite"); const db = new DatabaseSync(process.argv[1]);
+db.exec("create table nodes (id text, kind text, name text, file_path text, start_line int, end_line int, qualified_name text);" +
+  "create table edges (source text, target text, kind text, line int);" +
+  "insert into nodes values ('a', 'method', 'Save', 'a.go', 6, 8, 'A::Save'), ('b', 'method', 'Save', 'a.go', 10, 12, 'B::Save')," +
+  " ('x', 'function', 'writeA', 'a.go', 14, 14, 'writeA'), ('y', 'function', 'writeB', 'a.go', 15, 15, 'writeB');" +
+  "insert into edges values ('a', 'x', 'calls', 7), ('b', 'y', 'calls', 11);")`
+	if err := os.MkdirAll(filepath.Join(dir, ".codegraph"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("node", "-e", db, filepath.Join(dir, ".codegraph", "codegraph.db")).CombinedOutput(); err != nil {
+		t.Fatal(err, string(out))
+	}
+	root, err := sb.Pinned()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	d := newFile("a.go", src)
+	wanted := map[string]bool{"Save": true, "writeA": true, "writeB": true}
+	idx := codegraph(sb, dir, wanted, []string{"a.go"})
+	if idx == nil {
+		t.Fatal("no index")
+	}
+	idx.Edges = append(idx.Edges, // as VTA adds them
+		cgEdge{Line: 14, Kind: "writes", By: "vta", SName: "writeA", SPath: "a.go", SLine: 14, TName: "a_rows"},
+		cgEdge{Line: 15, Kind: "writes", By: "vta", SName: "writeB", SPath: "a.go", SLine: 15, TName: "b_rows"})
+	syms := map[string][]Symbol{}
+	goDecls("a.go", []byte(src), wanted, syms)
+	changed, added := map[string]bool{"a.go": true}, diff.RightLines(d, false)
+	idx.exact(root, changed, added, syms)
+	idx.outside(sb, root, changed, added, syms)
+	ss := syms["Save"]
+	if len(ss) != 2 {
+		t.Fatalf("Save %+v", ss)
+	}
+	for i, w := range []struct{ owner, call, table string }{{"A", "writeA", "a_rows"}, {"B", "writeB", "b_rows"}} {
+		s := ss[i]
+		if s.owner != w.owner || !slices.Equal(s.Calls, []string{"a.go\x00" + w.call}) || len(s.Stores) != 1 || s.Stores[0].Table != w.table {
+			t.Errorf("%s.Save: owner %q calls %q stores %+v", w.owner, s.owner, s.Calls, s.Stores)
+		}
+	}
+	r := BuildRoute(Data{Diff: d, Symbols: syms})
+	if r == nil {
+		t.Fatal("no route")
+	}
+	got := routeOf(r)
+	for _, e := range []string{"a.go#A.Save -call-> a.go#writeA", "a.go#writeA -db-> table:a_rows", "a.go#B.Save -call-> a.go#writeB", "a.go#writeB -db-> table:b_rows"} {
+		if !strings.Contains(got, e) {
+			t.Errorf("no %q in\n%s", e, got)
+		}
+	}
+	if strings.Contains(got, "A.Save -call-> a.go#writeB") || strings.Contains(got, "B.Save -call-> a.go#writeA") {
+		t.Errorf("the two Saves mixed:\n%s", got)
+	}
+}
+
+// An index node that starts at a long doc comment is still the declaration its lines hold, not the nearest one of
+// that name: B.Save keeps B, A.Save keeps A.
+func TestExactOwnerWithDocComment(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("no node")
+	}
+	sb, dir := sandbox(t)
+	src := "package a\ntype A struct{}\nfunc (A) Save() {}\ntype B struct{}\n" + strings.Repeat("// doc\n", 15) + "func (B) Save() {}\n"
+	if err := os.WriteFile(filepath.Join(dir, "a.go"), []byte(src), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	db := `const { DatabaseSync } = require("node:sqlite"); const db = new DatabaseSync(process.argv[1]);
+db.exec("create table nodes (id text, kind text, name text, file_path text, start_line int, end_line int, qualified_name text);" +
+  "create table edges (source text, target text, kind text, line int);" +
+  "insert into nodes values ('a', 'method', 'Save', 'a.go', 3, 3, 'A::Save'), ('b', 'method', 'Save', 'a.go', 5, 20, 'B::Save');")`
+	if err := os.MkdirAll(filepath.Join(dir, ".codegraph"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("node", "-e", db, filepath.Join(dir, ".codegraph", "codegraph.db")).CombinedOutput(); err != nil {
+		t.Fatal(err, string(out))
+	}
+	root, err := sb.Pinned()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	wanted := map[string]bool{"Save": true}
+	idx := codegraph(sb, dir, wanted, []string{"a.go"})
+	if idx == nil {
+		t.Fatal("no index")
+	}
+	syms := map[string][]Symbol{}
+	goDecls("a.go", []byte(src), wanted, syms)
+	idx.exact(root, map[string]bool{"a.go": true}, map[string]bool{}, syms)
+	ss := syms["Save"]
+	if len(ss) != 2 || ss[0].owner != "A" || ss[1].owner != "B" || ss[1].From != 5 {
+		t.Errorf("Save %+v", ss)
 	}
 }

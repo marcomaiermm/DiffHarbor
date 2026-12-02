@@ -54,10 +54,10 @@ func main() { backfill(store.DB{}); each(store.DB{}) }
 	}
 	want := cgEdge{
 		Line: 6, Kind: "calls", By: "vta", SName: "backfill", SKind: "function", SPath: "main.go", SLine: 5, SEnd: 7,
-		TName: "Record", TPath: "store/store.go", TLine: 7, Via: "Store",
+		TName: "Record", TOwner: "DB", TPath: "store/store.go", TLine: 7, Via: "Store",
 	} // through the interface: its name
 	generic := cgEdge{Line: 9, Kind: "calls", By: "vta", SName: "each", SKind: "function", SPath: "main.go", SLine: 9, SEnd: 9,
-		TName: "Record", TPath: "store/store.go", TLine: 7} // through its instance
+		TName: "Record", TOwner: "DB", TPath: "store/store.go", TLine: 7} // through its instance
 	if len(got) != 2 || !slices.Contains(got, want) || !slices.Contains(got, generic) {
 		t.Fatalf("got %+v, want only %+v and %+v", got, want, generic)
 	}
@@ -314,7 +314,7 @@ func TestTestsWalkAdded(t *testing.T) {
 		}
 	}
 	db := `const { DatabaseSync } = require("node:sqlite"); const db = new DatabaseSync(process.argv[1]);
-db.exec("create table nodes (id text, kind text, name text, file_path text, start_line int, end_line int);" +
+db.exec("create table nodes (id text, kind text, name text, file_path text, start_line int, end_line int, qualified_name text as (name));" +
   "create table edges (source text, target text, kind text, line int); create table files (path text);" +
   "insert into files values ('store.go'), ('run.go'), ('run_test.go');" +
   "insert into nodes values ('r', 'method', 'Rec', 'store.go', 3, 3), ('u', 'function', 'Run', 'run.go', 3, 5)," +
@@ -342,5 +342,37 @@ db.exec("create table nodes (id text, kind text, name text, file_path text, star
 	}
 	if len(s.Ways) != 1 || s.Ways[0].Method != "GET" || s.Ways[0].Route != "/rec" || s.Ways[0].Path != "api.ts" {
 		t.Errorf("ways %+v: GET /rec runs Run, which runs Rec", s.Ways)
+	}
+}
+
+// A method on an alias is the alias's, as its declaration writes it and the index keys it.
+func TestVTAAliasOwner(t *testing.T) {
+	dir := t.TempDir()
+	for name, src := range map[string]string{
+		"go.mod": "module fix\n\ngo 1.26\n",
+		"main.go": `package main
+
+type Store struct{}
+
+type Alias = Store
+
+func (*Alias) Save() { write() }
+
+func write() {}
+
+func main() { (&Store{}).Save() }
+`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := vtaCalls(dir, []string{"Save"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(got, func(e cgEdge) bool { return e.SName == "Save" && e.TName == "write" })
+	if i < 0 || got[i].SOwner != "Alias" {
+		t.Fatalf("got %+v, want Save's call of write from owner Alias", got)
 	}
 }

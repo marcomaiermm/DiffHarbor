@@ -89,7 +89,13 @@ const declOf = (s, h, path) => {
   // a subquery: a chain of calls made a table of its own, `db.select(…).from(t).as("x")`
   const init = is.isVariableDeclaration(n) && n.initializer, as = init && is.isCallExpression(init) && init.expression;
   const sub = !!as && is.isPropertyAccessExpression(as) && as.name.text === "as" && is.isCallExpression(as.expression);
-  return { name: s.name, path, line: lineOf(n, sf), fn, top, sub, node: n, sf };
+  return { name: s.name, owner: ownerOf(n), path, line: lineOf(n, sf), fn, top, sub, node: n, sf };
+};
+// ownerOf is a method's type as the index qualifies it: its class's or interface's name; "" for any other
+// ponytail: an object literal's method gets none here; if the index qualifies it, its checker edges key apart from the index's
+const ownerOf = n => {
+  if (is.isMethodSignatureDeclaration(n)) return ifaceOf(n);
+  return is.isMethodDeclaration(n) && (is.isClassDeclaration(n.parent) || is.isClassExpression(n.parent)) ? text(n.parent.name) : "";
 };
 const text = n => (n && (is.isIdentifier(n) || is.isStringLiteral(n) || is.isNoSubstitutionTemplateLiteral(n)) ? n.text : "");
 function calleeName(c) { // the name a call calls: `m` of `a.m()` and `m()`
@@ -109,11 +115,11 @@ const inner = x => (x && is.isCallExpression(x) && is.isIdentifier(x.expression)
 const out = [], seen = new Set();
 const emit = (kind, s, line, t, url, via) => {
   if (!s || !t) return;
-  const k = [kind, s.path, s.name, s.line, line, t.name, t.path, t.line].join("\0");
+  const k = [kind, s.path, s.owner, s.name, s.line, line, t.owner, t.name, t.path, t.line].join("\0");
   if (seen.has(k)) return;
   seen.add(k);
-  out.push({ Line: line, Kind: kind, By: "ts", SName: s.name, SKind: s.kind, SPath: s.path, SLine: s.line, SEnd: s.end,
-    TName: t.name, TPath: t.path || "", TLine: t.line || 0, Sub: t.sub || undefined, URL: url?.url, Env: url?.env, URLAt: url?.at,
+  out.push({ Line: line, Kind: kind, By: "ts", SName: s.name, SOwner: s.owner || undefined, SKind: s.kind, SPath: s.path, SLine: s.line, SEnd: s.end,
+    TName: t.name, TOwner: t.owner || undefined, TPath: t.path || "", TLine: t.line || 0, Sub: t.sub || undefined, URL: url?.url, Env: url?.env, URLAt: url?.at,
     Via: via || undefined });
 };
 // ifaceOf is the name of the interface or type whose member n is; "" for none
@@ -215,7 +221,7 @@ for (const file of program.getSourceFileNames()) {
   const idAt = n => ids.has(path + ":" + n.pos) || ids.set(path + ":" + n.pos, need(n));
   // scope: the declaration a node is in, as codegraph names it; an inline function passed to a call is one of its
   // own until we know whether the call is a package's (a route) or not (it's its parent's)
-  const named = (n, name, kind, parent) => ({ name, kind, path, line: lineOf(n, sf), end: endOf(n, sf), parent });
+  const named = (n, name, kind, parent) => ({ name, kind, owner: ownerOf(n), path, line: lineOf(n, sf), end: endOf(n, sf), parent });
   const eff = s => (s && s.inline && !s.route ? eff(s.parent) : s);
   const label = c => { // a route's name: the call's string, else the key it's under at the module's top level
     const lit = c.arguments.find(a => is.isStringLiteral(a) || is.isNoSubstitutionTemplateLiteral(a));

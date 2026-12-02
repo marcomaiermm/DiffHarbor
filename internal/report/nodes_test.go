@@ -80,7 +80,7 @@ func TestUsesWalk(t *testing.T) {
 		}
 	}
 	db := `const { DatabaseSync } = require("node:sqlite"); const db = new DatabaseSync(process.argv[1]);
-db.exec("create table nodes (id text, kind text, name text, file_path text, start_line int, end_line int);" +
+db.exec("create table nodes (id text, kind text, name text, file_path text, start_line int, end_line int, qualified_name text as (name));" +
   "create table edges (source text, target text, kind text, line int); create table files (path text);" +
   "insert into nodes values ('r', 'function', 'Rec', 'rec.go', 3, 3), ('a', 'function', 'A', 'a.go', 3, 5)," +
   " ('d', 'function', 'D', 'a.go', 7, 10), ('b', 'function', 'B', 'b.go', 3, 5), ('c', 'function', 'C', 'b.go', 7, 9)," +
@@ -407,7 +407,7 @@ func TestChainDown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	g := map[declKey][]cgEdge{{"a.go", "Run"}: {{Kind: "calls", Line: 5, SPath: "a.go", SName: "Run", TPath: "b.go", TName: "list", TLine: 3}}}
+	g := map[declKey][]cgEdge{{Path: "a.go", Name: "Run"}: {{Kind: "calls", Line: 5, SPath: "a.go", SName: "Run", TPath: "b.go", TName: "list", TLine: 3}}}
 	via := []StoreCall{{At: "a.go:5", Callee: "list"}}
 	for _, c := range []struct {
 		end  any
@@ -424,7 +424,7 @@ func TestChainDown(t *testing.T) {
 		{&StorePath{Kind: "reads", Table: "orders", TPath: "s.ts", TLine: 2, At: "q.ts:1"}, "orders table read@q.ts:3 in Run end table\n"},
 	} {
 		var got strings.Builder
-		for _, s := range chainDown(g, declKey{"a.go", "Run"}, c.end, sources(root)) {
+		for _, s := range chainDown(g, declKey{Path: "a.go", Name: "Run"}, c.end, sources(root)) {
 			fmt.Fprintf(&got, "%s %s %s@%s:%d in %s", s.node.Name, s.node.Kind, s.joint.Rel, s.joint.Path, s.joint.Line, s.in)
 			if s.node.End != nil {
 				fmt.Fprintf(&got, " end %s", s.node.End.Kind)

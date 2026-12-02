@@ -21,7 +21,7 @@ import (
 // review): the declarations called what the diff shows, and every edge into or out of one. Node's built-in SQLite,
 // as Go's stdlib has none. A Go module below the root has an index of its own, as codegraph reads only the root's
 // go.mod: its files are that one's, their paths prefixed with its directory.
-const cgQuery = `
+const cgQuery = ownerOf + `
 const { DatabaseSync } = require("node:sqlite");
 const { names, dbs, paths } = JSON.parse(require("fs").readFileSync(0, "utf8"));
 const out = { nodes: [], edges: [] }, skip = "('file', 'import')", list = JSON.stringify(names);
@@ -31,20 +31,23 @@ for (const { db: file, prefix } of dbs) {
   // a changed file's methods too: git's hunk header names the class, not a method changed below its first lines
   const own = JSON.stringify(paths.filter(p => p.startsWith(prefix)).map(p => p.slice(prefix.length)));
   // owner: the class a method sits in, for the map's {class}.{method}
-  for (const n of db.prepare("select n.name, n.kind, n.file_path path, n.start_line line, n.end_line end," +
+  for (const n of db.prepare("select n.name, n.kind, n.qualified_name q, n.file_path path, n.start_line line, n.end_line end," +
     " case when n.kind = 'method' then (select c.name from nodes c where c.file_path = n.file_path and c.kind in ('class', 'interface', 'struct', 'trait', 'enum', 'component')" +
     " and c.start_line <= n.start_line and c.end_line >= n.end_line order by c.start_line desc limit 1) end owner from nodes n where n.kind not in " + skip +
     " and (n.name in (select value from json_each(?1)) or (n.kind = 'method' and n.file_path in (select value from json_each(?2))))").all(list, own)) {
     n.path = prefix + n.path;
+    n.of = ownerOf(n.kind, n.q, n.name);
     if (!other(n.path, prefix)) out.nodes.push(n);
   }
-  for (const e of db.prepare("select e.line, e.kind, s.name sname, s.kind skind, s.file_path spath, s.start_line sline," +
-    " s.end_line send, t.name tname, t.file_path tpath, t.start_line tline from edges e join nodes s on s.id = e.source" +
+  for (const e of db.prepare("select e.line, e.kind, s.name sname, s.kind skind, s.qualified_name sq, s.file_path spath, s.start_line sline," +
+    " s.end_line send, t.name tname, t.kind tkind, t.qualified_name tq, t.file_path tpath, t.start_line tline from edges e join nodes s on s.id = e.source" +
     " join nodes t on t.id = e.target where e.kind in ('calls', 'references', 'instantiates', 'extends', 'implements')" +
     " and t.kind not in " + skip + " and (t.name in (select value from json_each(?1)) or s.name in (select value from json_each(?1))" +
     " or (t.kind = 'method' and t.file_path in (select value from json_each(?2))) or (s.kind = 'method' and s.file_path in (select value from json_each(?2))))").all(list, own)) {
     e.spath = prefix + e.spath;
     e.tpath = prefix + e.tpath;
+    e.sowner = ownerOf(e.skind, e.sq, e.sname);
+    e.towner = ownerOf(e.tkind, e.tq, e.tname);
     if (!other(e.spath, prefix) && !other(e.tpath, prefix)) out.edges.push(e);
   }
 }
@@ -61,6 +64,7 @@ type cgIndex struct {
 
 type cgNode struct {
 	Name, Path, Kind, Owner string
+	Of                      string // a method's type as the edges key it, see declKey
 	Line, End               int
 }
 
@@ -159,13 +163,35 @@ func (idx *cgIndex) exact(root *os.Root, changed, added map[string]bool, syms ma
 			at[key{ss[i].Path, name}] = append(at[key{ss[i].Path, name}], &ss[i])
 		}
 	}
-	// the declaration at path called name, the one nearest line: the index counts from a decorator, a doc, …
+	// the declaration at path called name that an index node starting at line was matched to, else the one nearest
+	// line: the index counts from a decorator, a doc, …
+	type place struct {
+		key
+		line int
+	}
+	placed := map[place]*Symbol{}
 	find := func(path, name string, line int) *Symbol {
+		if s := placed[place{key{path, name}, line}]; s != nil {
+			return s
+		}
 		var best *Symbol
 		for _, s := range at[key{path, name}] {
 			if best == nil || abs(s.Line-line) < abs(best.Line-line) {
 				best = s
 			}
+		}
+		return best
+	}
+	// the declaration n's lines hold, the nearest such; else find's
+	match := func(n cgNode) *Symbol {
+		var best *Symbol
+		for _, s := range at[key{n.Path, n.Name}] {
+			if s.Line >= n.Line && s.Line <= n.End && (best == nil || s.Line < best.Line) {
+				best = s
+			}
+		}
+		if best == nil {
+			return find(n.Path, n.Name, n.Line)
 		}
 		return best
 	}
@@ -181,7 +207,7 @@ func (idx *cgIndex) exact(root *os.Root, changed, added map[string]bool, syms ma
 	}
 	// the scan has it when its declaration of that name sits in the method's lines, not another of that name
 	fresh := idx.freshMethods(changed, added, syms, func(n cgNode) bool {
-		s := find(n.Path, n.Name, n.Line)
+		s := match(n)
 		return s != nil && s.Line >= n.Line && s.Line <= n.End
 	})
 	for qn, ss := range fresh {
@@ -193,9 +219,10 @@ func (idx *cgIndex) exact(root *os.Root, changed, added map[string]bool, syms ma
 	}
 	known := map[*Symbol]*uses{}
 	for _, n := range idx.Nodes {
-		if s := find(n.Path, n.Name, n.Line); s != nil && known[s] == nil {
+		if s := match(n); s != nil && known[s] == nil {
 			known[s] = &uses{seen: map[Ref]bool{}, files: map[string]bool{}, here: map[Ref]int{}, kept: map[Ref]int{}}
-			s.From, s.To = n.Line, n.End
+			s.From, s.To, s.owner = n.Line, n.End, n.Of
+			placed[place{key{n.Path, n.Name}, n.Line}] = s
 		}
 	}
 	lines := sources(root)
@@ -222,7 +249,7 @@ func (idx *cgIndex) exact(root *os.Root, changed, added map[string]bool, syms ma
 				continue
 			}
 		}
-		u, r := known[to], Ref{Path: e.SPath, Line: line, In: in, Text: cut(strings.TrimSpace(lines.text(e.SPath, line)), maxText)}
+		u, r := known[to], Ref{Path: e.SPath, Line: line, In: in, owner: e.SOwner, Text: cut(strings.TrimSpace(lines.text(e.SPath, line)), maxText)}
 		r.Rel, r.Via = relOf(e)
 		site := Ref{Path: r.Path, Line: r.Line}
 		if u.seen[site] {
@@ -240,7 +267,7 @@ func (idx *cgIndex) exact(root *os.Root, changed, added map[string]bool, syms ma
 		if len(u.refs) < maxRefs {
 			u.kept[site], u.refs = len(u.refs), append(u.refs, r)
 		} else {
-			u.past = append(u.past, Ref{Path: r.Path, Line: r.Line, In: r.In})
+			u.past = append(u.past, Ref{Path: r.Path, Line: r.Line, In: r.In, owner: r.owner})
 		}
 		switch {
 		case changed[r.Path]:
@@ -298,7 +325,7 @@ func (idx *cgIndex) added() []cgEdge {
 // names or a name in more than maxMentions lines, as common as "Run". A test: the conventions of codegraph's
 // isTestPath, a marker on or just above the declaration, or below a #[cfg(test)]. ways: how the code reaches it,
 // see ways below. With "ups" in the input it walks the ways up from declarations instead: see upAll below.
-const cgTests = `
+const cgTests = ownerOf + `
 const { DatabaseSync } = require("node:sqlite");
 const { execFileSync } = require("child_process");
 const fs = require("fs"), base = require("path").basename;
@@ -309,10 +336,10 @@ const maxNodes = 5000, maxNames = 2000, maxMentions = 1000, maxLines = 50000;
 const open = dbs.map(d => {
   const db = new DatabaseSync(d.db, { readOnly: true });
   return { prefix: d.prefix, files: new Set(db.prepare("select path from files").all().map(r => r.path)),
-    named: db.prepare("select id, kind, start_line line, end_line end from nodes where file_path = ? and name = ? and kind not in ('file', 'import')"),
+    named: db.prepare("select id, kind, qualified_name q, start_line line, end_line end from nodes where file_path = ? and name = ? and kind not in ('file', 'import')"),
     node: db.prepare("select file_path path, name, start_line line, end_line end from nodes where id = ?"),
     file: db.prepare("select id, start_line line from nodes where file_path = ? and kind = 'file'"),
-    into: db.prepare("select s.id, s.kind, s.name, s.file_path path, s.start_line line, s.end_line end, e.line at, e.kind ekind from edges e join nodes s on s.id = e.source" +
+    into: db.prepare("select s.id, s.kind, s.name, s.qualified_name q, s.file_path path, s.start_line line, s.end_line end, e.line at, e.kind ekind from edges e join nodes s on s.id = e.source" +
       " where e.target = ? and e.kind in ('calls', 'references', 'instantiates')"),
     around: db.prepare("select kind, name, start_line line from nodes where file_path = :f and start_line <= :l and end_line >= :l" +
       " and kind != 'file' order by start_line desc, end_line limit 1") };
@@ -333,7 +360,7 @@ const into = (d, id) => {
     const s = e.SKind === "file" ? d.file.get(sp) : d.named.all(sp, e.SName).sort((a, b) => Math.abs(a.line - e.SLine) - Math.abs(b.line - e.SLine))[0];
     const r = s && rows.find(r => r.id === s.id);
     if (r && e.Via) Object.assign(r, { ekind: e.Kind, via: e.Via }); // through an interface: VTA's word on it
-    else if (s && !r) rows.push({ id: s.id, kind: s.kind || "file", name: e.SName, path: sp, line: s.line, at: e.Line, ekind: e.Kind, via: e.Via });
+    else if (s && !r) rows.push({ id: s.id, kind: s.kind || "file", name: e.SName, q: s.q, path: sp, line: s.line, at: e.Line, ekind: e.Kind, via: e.Via });
   }
   d.memo.set(id, rows);
   return rows;
@@ -445,14 +472,14 @@ function routeAt(p, from, at) {
 // nothing calls, the nearest first. A way's chain runs from the first it runs down to start, each hop with the line
 // of the one before that names it (in, at). Past maxWalk callers or maxDepth hops, no more.
 const maxWays = 4, maxWalk = 400, maxDepth = 8;
-function ways(d, start, name, path, line) {
-  const info = new Map([[start, { name, path, line }]]), next = new Map([[start, null]]), depth = new Map([[start, 0]]);
+function ways(d, start, name, path, line, owner) {
+  const info = new Map([[start, { name, path, line, owner }]]), next = new Map([[start, null]]), depth = new Map([[start, 0]]);
   const q = [start], out = [], seen = new Set();
   const chain = (id, inn, at, rel) => {
     const c = [];
     for (; id != null; ) {
-      const { name, path, line } = info.get(id);
-      c.push({ name, path, line, in: inn, at, rel });
+      const { name, path, line, owner } = info.get(id);
+      c.push({ name, path, line, owner: owner || undefined, in: inn, at, rel });
       const n = next.get(id);
       if (!n) break;
       [id, inn, at, rel] = [n.to, info.get(id).path, n.at, n.rel];
@@ -479,7 +506,7 @@ function ways(d, start, name, path, line) {
         continue;
       }
       if (next.has(s.id) || next.size >= maxWalk) continue;
-      info.set(s.id, { name: s.kind === "file" ? base(p) : s.name, path: p, line: s.line, kind: s.kind });
+      info.set(s.id, { name: s.kind === "file" ? base(p) : s.name, path: p, line: s.line, kind: s.kind, owner: ownerOf(s.kind, s.q, s.name) });
       next.set(s.id, { to: id, at: s.at || 0, rel: relOf(s) });
       depth.set(s.id, depth.get(id) + 1);
       q.push(s.id);
@@ -580,7 +607,7 @@ for (const { path, name } of ups ? [] : starts) {
   if (!d) continue;
   for (const n of d.named.all(path.slice(d.prefix.length), name)) {
     if (!known.has(name)) { try { known.set(name, untested(name)) } catch { known.set(name, false) } }
-    out.push({ path, name, line: n.line, ...strict(d, n.id), untested: known.get(name), ways: ways(d, n.id, name, path, n.line) });
+    out.push({ path, name, line: n.line, ...strict(d, n.id), untested: known.get(name), ways: ways(d, n.id, name, path, n.line, ownerOf(n.kind, n.q, name)) });
   }
 }
 process.stdout.write(JSON.stringify(ups ? upAll(ups) : out));

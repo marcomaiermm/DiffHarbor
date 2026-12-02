@@ -534,7 +534,7 @@ func TestCodegraph(t *testing.T) {
 	}
 	// codegraph's tables, the columns the query reads
 	db := `const { DatabaseSync } = require("node:sqlite"); const db = new DatabaseSync(process.argv[1]);
-db.exec("create table nodes (id text, kind text, name text, file_path text, start_line int, end_line int);" +
+db.exec("create table nodes (id text, kind text, name text, file_path text, start_line int, end_line int, qualified_name text as (name));" +
   "create table edges (source text, target text, kind text, line int);" +
   "insert into nodes values ('f', 'file', 'a.go', 'a.go', 1, 10), ('m', 'constant', 'Max', 'a.go', 3, 3)," +
   " ('s', 'function', 'Save', 'a.go', 5, 5), ('h', 'function', 'Handle', 'a.go', 7, 10), ('u', 'function', 'Use', 'b.go', 3, 3);" +
@@ -730,7 +730,7 @@ func TestWalk(t *testing.T) {
 		}
 	}
 	db := `const { DatabaseSync } = require("node:sqlite"); const db = new DatabaseSync(process.argv[1]);
-db.exec("create table nodes (id text, kind text, name text, file_path text, start_line int, end_line int);" +
+db.exec("create table nodes (id text, kind text, name text, file_path text, start_line int, end_line int, qualified_name text as (name));" +
   "create table edges (source text, target text, kind text, line int); create table files (path text);" +
   "insert into files values ('a.go'), ('a_test.go'), ('b.go'), ('lib.rs');" +
   "insert into nodes values ('s', 'function', 'Save', 'a.go', 3, 5), ('h', 'function', 'helper', 'a.go', 7, 7)," +

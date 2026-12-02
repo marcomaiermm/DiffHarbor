@@ -19,7 +19,7 @@ func cgFile(t *testing.T, dir, insert string) string {
 		t.Fatal(err)
 	}
 	db := `const { DatabaseSync } = require("node:sqlite"); const db = new DatabaseSync(process.argv[1]);
-db.exec("create table nodes (id text, kind text, name text, file_path text, start_line int, end_line int);" +
+db.exec("create table nodes (id text, kind text, name text, file_path text, start_line int, end_line int, qualified_name text as (name));" +
   "create table edges (source text, target text, kind text, line int); create table files (path text);" + process.argv[2])`
 	if out, err := exec.Command("node", "-e", db, f, insert).CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))

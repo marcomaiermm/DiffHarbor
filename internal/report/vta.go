@@ -39,6 +39,8 @@ type cgEdge struct {
 	SLine, SEnd         int
 	TName, TPath        string
 	TLine               int
+	SOwner, TOwner      string // a method's type, see declKey
+
 	// requests: a call that sends a network request, its TName the callee (TPath ""); url: a call that passes a URL
 	// on. The URL's text or the environment variable it is read from, and where that stands (path:line); see outside.go.
 	URL, Env, URLAt string
@@ -167,7 +169,7 @@ func vtaCalls(dir string, names []string) ([]cgEdge, error) {
 			kind = "method"
 		}
 		return cgEdge{
-			Line: at.Line, By: "vta", SName: s.Name(), SKind: kind, SPath: rel(sp), SLine: sp.Line,
+			Line: at.Line, By: "vta", SName: s.Name(), SOwner: recvName(s.Syntax()), SKind: kind, SPath: rel(sp), SLine: sp.Line,
 			SEnd: prog.Fset.Position(s.Syntax().End()).Line,
 		}, rel(sp) != "" && rel(at) == rel(sp)
 	}
@@ -199,7 +201,7 @@ func vtaCalls(dir string, names []string) ([]cgEdge, error) {
 			}
 			seen[k] = true
 			c, _ := decl(s, at)
-			c.Kind, c.TName, c.TPath, c.TLine = "calls", t.Name(), rel(tp), tp.Line
+			c.Kind, c.TName, c.TOwner, c.TPath, c.TLine = "calls", t.Name(), recvName(t.Syntax()), rel(tp), tp.Line
 			if e.Site != nil && e.Site.Common().IsInvoke() {
 				if n, ok := types.Unalias(e.Site.Common().Value.Type()).(*types.Named); ok {
 					c.Via = n.Obj().Name()
@@ -209,10 +211,36 @@ func vtaCalls(dir string, names []string) ([]cgEdge, error) {
 		}
 	}
 	slices.SortFunc(out, func(a, b cgEdge) int { // the call graph's map gives them in any order: the refs kept are the same every run
-		return cmp.Or(cmp.Compare(a.SPath, b.SPath), cmp.Compare(a.Line, b.Line), cmp.Compare(a.SName, b.SName), cmp.Compare(a.Kind, b.Kind),
-			cmp.Compare(a.TPath, b.TPath), cmp.Compare(a.TName, b.TName))
+		return cmp.Or(cmp.Compare(a.SPath, b.SPath), cmp.Compare(a.Line, b.Line), cmp.Compare(a.SName, b.SName), cmp.Compare(a.SOwner, b.SOwner),
+			cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.TPath, b.TPath), cmp.Compare(a.TName, b.TName), cmp.Compare(a.TOwner, b.TOwner))
 	})
 	return append(out, argEdges(pkgs, mod, rel)...), nil
+}
+
+// recvName is the receiver type fn's declaration writes, a method's owner as the index has it: "Store" of
+// func (s *Store[T]) Save, an alias's own name; "" for a function.
+func recvName(fn ast.Node) string {
+	fd, ok := fn.(*ast.FuncDecl)
+	if !ok || fd.Recv == nil || len(fd.Recv.List) == 0 {
+		return ""
+	}
+	t := fd.Recv.List[0].Type
+	for {
+		switch x := t.(type) {
+		case *ast.StarExpr:
+			t = x.X
+		case *ast.ParenExpr:
+			t = x.X
+		case *ast.IndexExpr:
+			t = x.X
+		case *ast.IndexListExpr:
+			t = x.X
+		case *ast.Ident:
+			return x.Name
+		default:
+			return ""
+		}
+	}
 }
 
 // senders are the functions that send a request over the network: net/http's client and its package functions.
@@ -368,7 +396,7 @@ func (u argFinder) calls(fd *ast.FuncDecl) []cgEdge {
 	if u.rel(sp) == "" {
 		return nil
 	}
-	kind := "function"
+	kind, owner := "function", recvName(fd)
 	if fd.Recv != nil {
 		kind = "method"
 	}
@@ -380,7 +408,7 @@ func (u argFinder) calls(fd *ast.FuncDecl) []cgEdge {
 			return true
 		}
 		edge := cgEdge{
-			Line: fset.Position(c.Lparen).Line, By: "vta", SName: fd.Name.Name, SKind: kind, SPath: u.rel(sp),
+			Line: fset.Position(c.Lparen).Line, By: "vta", SName: fd.Name.Name, SOwner: owner, SKind: kind, SPath: u.rel(sp),
 			SLine: sp.Line, SEnd: ep.Line,
 		}
 		for _, a := range c.Args {
