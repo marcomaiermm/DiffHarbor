@@ -879,6 +879,13 @@ func TestSteps(t *testing.T) {
 			t.Errorf("steps %s: %v %+v", odd, ok, kept)
 		}
 	}
+	// a route group is part of the path, a "(" around the citation is not
+	group := func(p string, line int) bool { return p == "src/(auth)/page.tsx" && line == 42 }
+	for _, s := range []string{"src/(auth)/page.tsx:42", "see (src/(auth)/page.tsx:42)", "in signOut(src/(auth)/page.tsx:42)"} {
+		if !located(s, group) {
+			t.Errorf("not located: %s", s)
+		}
+	}
 }
 
 // The re-check's answers go by finding: the same words in two findings are two claims. Steps in another shape stay

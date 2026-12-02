@@ -967,12 +967,18 @@ func capped(cs []Comment) []Comment {
 }
 
 // placeRe finds the path:line places a verifier names in its trigger or a step's "at".
-var placeRe = regexp.MustCompile("([^\\s:'\"`(),]+):(\\d+)")
+var placeRe = regexp.MustCompile("([^\\s:'\"`,]+):(\\d+)")
 
 // located reports whether s names a path:line the checkout has (has; nil: any).
 func located(s string, has func(path string, line int) bool) bool {
 	for _, m := range placeRe.FindAllStringSubmatch(s, -1) {
-		if n, _ := strconv.Atoi(m[2]); has == nil || has(m[1], n) {
+		// A "(" the path never closes belongs to the text around it, "see (a.go:3)";
+		// a route group like "src/(auth)/page.tsx" is closed and stays.
+		p := m[1]
+		for strings.Count(p, "(") > strings.Count(p, ")") {
+			p = p[strings.Index(p, "(")+1:]
+		}
+		if n, _ := strconv.Atoi(m[2]); has == nil || has(p, n) {
 			return true
 		}
 	}
