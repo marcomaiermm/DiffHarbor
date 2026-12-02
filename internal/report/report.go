@@ -70,6 +70,7 @@ type Data struct {
 	Sources     map[string]string // the head's text of changed files, for the lines between hunks (see Sources)
 	Map         *Map              // the map of the change (BuildMap); nil when there is none to draw
 	Drops       []MapTable        // without a map, the tables a migration drops and what the head still has (Drops)
+	Route       *Route            // the change at declaration level, the Guide's Sequence and Map (BuildRoute); nil without one
 	Bot         string            // the bot's handle: @Bot talks to it
 	Threads     map[string]int64  // the comment id of each finding's inline thread, by ThreadKey; none for one not posted inline
 	Rules       Rules             // What the review covered, "Rules": the rules files read on the base, and whether a cut applied
