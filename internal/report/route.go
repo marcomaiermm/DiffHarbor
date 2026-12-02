@@ -70,21 +70,22 @@ type routeCall struct {
 	Requests []OutsideCall
 }
 
-// downOf is the calls of k in line order, each callee once; at holds the changed declarations.
+// downOf is the calls of k in line order, every call site: walk keeps a callee's first one on an added line; at
+// holds the changed declarations.
 func downOf(g map[declKey][]cgEdge, k declKey, at map[declKey][]*Symbol) []routeCall {
 	var out []routeCall
-	seen := map[declKey]bool{k: true}
+	reach := map[declKey]routeCall{} // a callee's tables and systems, once
 	for _, e := range g[k] {
 		t := declKey{e.TPath, e.TName}
-		if e.Kind != "calls" || e.TPath == "" || e.Line == 0 || seen[t] {
+		if e.Kind != "calls" || e.TPath == "" || e.Line == 0 || t == k {
 			continue
 		}
-		seen[t] = true
-		c := routeCall{To: t, Line: e.TLine, At: e.Line, Via: e.Via}
-		if at[t] == nil {
-			c.Stores, c.Requests = storesFrom(g, t), sendersFrom(g, t)
+		r, ok := reach[t]
+		if !ok && at[t] == nil {
+			r.Stores, r.Requests = storesFrom(g, t), sendersFrom(g, t)
+			reach[t] = r
 		}
-		out = append(out, c)
+		out = append(out, routeCall{To: t, Line: e.TLine, At: e.Line, Via: e.Via, Stores: r.Stores, Requests: r.Requests})
 	}
 	return out
 }
@@ -116,8 +117,8 @@ type routeKid struct {
 // does, by prepare.
 func BuildRoute(d Data) *Route {
 	v := prepare(d)
-	b := &router{
-		r: &Route{}, ids: map[string]int{}, edges: map[string]bool{}, syms: map[declKey]routeSym{},
+	b := &router{ // Edges [] not null: a lone declaration's flow has none, and the page filters them
+		r: &Route{Edges: []REdge{}}, ids: map[string]int{}, edges: map[string]bool{}, syms: map[declKey]routeSym{},
 		added: diff.RightLines(d.Diff, false), stop: map[string]int{},
 	}
 	for i, st := range v.Steps {
@@ -146,19 +147,20 @@ func BuildRoute(d Data) *Route {
 	if len(changed) == 0 {
 		return nil
 	}
-	// the flows: one per entry the ways name, ordered by the first step their changed declarations sit in
+	// the flows: one per entry the ways name (its registration: two services may register one route), ordered by
+	// the first step their changed declarations sit in
 	type entry struct {
-		method, route, path string
-		line, stop          int
-		ways                []Way
+		id, method, route, path string
+		line, stop              int
+		ways                    []Way
 	}
 	entries := map[string]*entry{}
 	for _, k := range changed {
 		for _, w := range b.syms[k].s.Ways {
-			id := w.Method + " " + w.Route
+			id := "route:" + w.Method + " " + w.Route + "@" + w.Path + ":" + strconv.Itoa(w.Line)
 			e := entries[id]
 			if e == nil {
-				e = &entry{method: w.Method, route: w.Route, path: w.Path, line: w.Line, stop: 1 << 30}
+				e = &entry{id: id, method: w.Method, route: w.Route, path: w.Path, line: w.Line, stop: 1 << 30}
 				entries[id] = e
 			}
 			if st := b.stopOf(k.Path); st > 0 && st < e.stop {
@@ -168,11 +170,11 @@ func BuildRoute(d Data) *Route {
 		}
 	}
 	es := slices.SortedFunc(maps.Values(entries), func(a, c *entry) int {
-		return cmp.Or(cmp.Compare(a.stop, c.stop), cmp.Compare(a.route, c.route), cmp.Compare(a.method, c.method))
+		return cmp.Or(cmp.Compare(a.stop, c.stop), cmp.Compare(a.route, c.route), cmp.Compare(a.method, c.method), cmp.Compare(a.id, c.id))
 	})
 	reached := map[declKey]bool{}
 	for _, e := range es[:min(len(es), maxFlows)] {
-		id := b.node("route:"+e.method+" "+e.route, RNode{Label: e.route, Path: e.path, Line: e.line, Kind: "entry",
+		id := b.node(e.id, RNode{Label: e.route, Path: e.path, Line: e.line, Kind: "entry",
 			Type: map[bool]string{true: "call", false: "route"}[e.method == "CALL"], Col: "entry", Status: "unchanged"})
 		if id == "" {
 			break
@@ -189,7 +191,8 @@ func BuildRoute(d Data) *Route {
 		}
 		b.walk(RFlow{Method: e.method, Route: e.route, Entry: id}, id, kids, e.ways)
 	}
-	// a changed declaration no way reaches and no other changed one calls: a flow of its own
+	// a changed declaration no way reaches: a flow of its own, first those no other changed one calls, then any
+	// still off the route (changed ones that call each other)
 	called := map[declKey]bool{}
 	for _, k := range changed {
 		for _, c := range b.syms[k].s.down {
@@ -197,15 +200,18 @@ func BuildRoute(d Data) *Route {
 		}
 	}
 	slices.SortStableFunc(changed, func(a, c declKey) int { return cmp.Compare(b.stopOf(a.Path), b.stopOf(c.Path)) })
-	for _, k := range changed {
-		if reached[k] || called[k] || len(b.r.Flows) >= maxFlows || b.full {
-			continue
+	for _, rest := range []bool{false, true} {
+		for _, k := range changed {
+			_, on := b.ids[declID(k)]
+			if reached[k] || on || (called[k] && !rest) || len(b.r.Flows) >= maxFlows || b.full {
+				continue
+			}
+			id := b.decl(k)
+			if id == "" {
+				break
+			}
+			b.walk(RFlow{Route: b.syms[k].name, Entry: id}, id, nil, nil)
 		}
-		id := b.decl(k)
-		if id == "" {
-			break
-		}
-		b.walk(RFlow{Route: b.syms[k].name, Entry: id}, id, nil, nil)
 	}
 	b.affected(changed)
 	if len(b.r.Flows) == 0 {
@@ -289,12 +295,12 @@ func (b *router) walk(f RFlow, start string, kids map[string][]routeKid, ways []
 			ks = append(ks, effectsOf(rs.s.Stores, rs.s.Requests, true)...)
 		}
 		slices.SortStableFunc(ks, func(a, c routeKid) int { return cmp.Compare(cmp.Or(a.line, 1<<30), cmp.Or(c.line, 1<<30)) })
-		done := map[string]bool{}
+		done := map[string]bool{} // a callee once, a table once per verb: a read and a write both show
 		for _, kd := range ks {
-			if done[kd.to] || b.full {
+			if done[kd.to+" "+kd.verb] || b.full {
 				continue
 			}
-			done[kd.to] = true
+			done[kd.to+" "+kd.verb] = true
 			to := b.target(kd, handlers)
 			if to == "" {
 				return
@@ -350,7 +356,7 @@ func (b *router) target(kd routeKid, handlers map[string]bool) string {
 }
 
 func (b *router) edge(e REdge) {
-	key := b.flow + "\x00" + e.From + "\x00" + e.To
+	key := b.flow + "\x00" + e.From + "\x00" + e.To + "\x00" + e.Verb
 	if b.edges[key] {
 		return
 	}

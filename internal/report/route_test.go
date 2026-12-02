@@ -1,6 +1,7 @@
 package report
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -52,7 +53,7 @@ func TestBuildRoute(t *testing.T) {
 	if r == nil {
 		t.Fatal("no route")
 	}
-	want := `A1 route:POST /refunds -http-> api/refund.go#Refund|
+	want := `A1 route:POST /refunds@api/routes.go:2 -http-> api/refund.go#Refund|
 A2 api/refund.go#Refund -call-> lib/log.go#Info|new
 A3 api/refund.go#Refund -call-> svc/issue.go#Issue|new
 A4 svc/issue.go#Issue -db-> table:refunds|
@@ -72,7 +73,7 @@ A7 svc/issue.go#Issue -request-> system:api.stripe.com|
 		cols[n.ID] = n.Col + " " + n.Status + fmt.Sprint(" ", n.Stop)
 	}
 	for id, c := range map[string]string{
-		"route:POST /refunds": "entry unchanged 0", "api/refund.go#Refund": "handler new 1", "svc/issue.go#Issue": "domain signature 0",
+		"route:POST /refunds@api/routes.go:2": "entry unchanged 0", "api/refund.go#Refund": "handler new 1", "svc/issue.go#Issue": "domain signature 0",
 		"ledger/post.go#Post": "domain unchanged 0", "table:accounts": "store unchanged 0", "system:api.stripe.com": "dependency unchanged 0",
 		"svc/helper.go#Helper": "domain new 2", "other/use.go#Use": "domain unchanged 0",
 	} {
@@ -82,7 +83,7 @@ A7 svc/issue.go#Issue -request-> system:api.stripe.com|
 	}
 }
 
-// downOf keeps calls only, each callee once, in line order; an unchanged callee carries what it reaches.
+// downOf keeps calls only, every call site, in line order; an unchanged callee carries what it reaches.
 func TestDownOf(t *testing.T) {
 	a, b, c := declKey{"a.go", "A"}, declKey{"b.go", "B"}, declKey{"c.go", "C"}
 	g := map[declKey][]cgEdge{
@@ -95,8 +96,50 @@ func TestDownOf(t *testing.T) {
 		c: {{Kind: "writes", Line: 2, SPath: "c.go", SName: "C", TName: "items"}},
 	}
 	got := downOf(g, a, map[declKey][]*Symbol{a: nil, b: {{}}})
-	if len(got) != 2 || got[0].To != b || got[0].At != 3 || got[0].Stores != nil || got[1].To != c || got[1].Via != "Runner" ||
-		len(got[1].Stores) != 1 || got[1].Stores[0].Table != "items" {
+	if len(got) != 3 || got[0].To != b || got[0].At != 3 || got[0].Stores != nil || got[1].To != c || got[1].Via != "Runner" ||
+		len(got[1].Stores) != 1 || got[1].Stores[0].Table != "items" || got[2].To != b || got[2].At != 6 {
 		t.Errorf("%+v", got)
+	}
+}
+
+// The route's edge cases: a callee the diff calls again on an added line, a read and a write of one table, one route
+// registered by two services, changed declarations that only call each other, a lone declaration's empty edges.
+func TestBuildRouteCases(t *testing.T) {
+	way := func(path string, h Hop) Way {
+		return Way{Method: "GET", Route: "/health", Path: path, Line: 1, Chain: []Hop{h}}
+	}
+	d := Data{
+		Diff: "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -20,0 +20,1 @@\n+\tSave()\n" +
+			newFile("b.go", "package x\n\nfunc B() {}\n") + newFile("c.go", "package x\n\nfunc C() {}\n"),
+		Symbols: map[string][]Symbol{
+			"A": {{Path: "a.go", Line: 3, Exact: true, State: "changed", Ways: []Way{way("one/routes.go", Hop{Name: "A", Path: "a.go", In: "one/routes.go", At: 1})},
+				down:   []routeCall{{To: declKey{"s.go", "Save"}, At: 10}, {To: declKey{"s.go", "Save"}, At: 20}},
+				Stores: []StorePath{{Kind: "reads", Table: "items", At: "a.go:5"}, {Kind: "writes", Table: "items", At: "a.go:6"}}}},
+			"H": {{Path: "h.go", Line: 3, Exact: true, State: "changed", Ways: []Way{way("two/routes.go", Hop{Name: "H", Path: "h.go", In: "two/routes.go", At: 1})}}},
+			"B": {{Path: "b.go", Line: 3, Exact: true, State: "new", down: []routeCall{{To: declKey{"c.go", "C"}, At: 3}}}},
+			"C": {{Path: "c.go", Line: 3, Exact: true, State: "new", down: []routeCall{{To: declKey{"b.go", "B"}, At: 3}}}},
+		},
+	}
+	r := BuildRoute(d)
+	if r == nil {
+		t.Fatal("no route")
+	}
+	want := `A1 route:GET /health@one/routes.go:1 -http-> a.go#A|
+A2 a.go#A -db-> table:items|
+A3 a.go#A -db-> table:items|
+A4 a.go#A -call-> s.go#Save|new
+B1 route:GET /health@two/routes.go:1 -http-> h.go#H|
+C1 b.go#B -call-> c.go#C|new
+C2 c.go#C -call-> b.go#B|new
+`
+	if got := routeOf(r); got != want {
+		t.Errorf("edges:\n%s\nwant:\n%s", got, want)
+	}
+	if r.Edges[1].Verb != "reads" || r.Edges[2].Verb != "writes" {
+		t.Errorf("verbs %+v", r.Edges[1:3])
+	}
+	lone := BuildRoute(Data{Diff: newFile("b.go", "package x\n\nfunc B() {}\n"), Symbols: map[string][]Symbol{"B": {{Path: "b.go", Line: 3, Exact: true, State: "new"}}}})
+	if b, _ := json.Marshal(lone); !strings.Contains(string(b), `"edges":[]`) {
+		t.Errorf("%s", b)
 	}
 }
