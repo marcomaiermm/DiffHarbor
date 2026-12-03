@@ -38,7 +38,7 @@ shows, one after the other. */}}
   <div class="gside"><div class="gtabs">{{with .Calls}}<span role="group" aria-label="What to show for this stop"><button type="button" class="gtab" data-gtab="code" aria-pressed="true">Code</button><button type="button" class="gtab" data-gtab="calls" aria-pressed="false">Calls <span class="i3">{{len .}}</span></button></span>{{else}}<span class="gcl">Code</span>{{end}}
 </div>
     <div class="gcode" data-gpanel="code">{{range .Files}}<p class="gfile" data-file="{{.Path}}"><a class="path" href="#{{.Path}}">{{template "fic" .Path}}{{wb .Path}}</a> <span class="gadd">+{{.Add}}</span> <span class="gdel">−{{.Del}}</span></p>{{end}}{{range .Elsewhere}}<p class="gelse"><span class="path">{{template "fic" .Path}}{{wb .Path}}</span> is shown at <a class="lnk" href="#stop-{{.Stop}}">stop {{.Stop}}</a></p>{{end}}</div>
-    {{with .Calls}}<div class="gpanel gcalls-t" data-gpanel="calls" hidden><table><thead><tr><th>#</th><th>From → to</th><th>Call</th>{{if $st.CallHow}}<th>How</th>{{end}}</tr></thead><tbody>{{range .}}<tr{{with .Status}} class="gc-{{.}}"{{end}}><td class="m12">{{or .No "−"}}</td><td>{{.From}} → {{.To}}</td><td>{{with .Code}}<code class="cd" translate="no">{{.}}</code>{{end}}{{if .Href}} <a class="lnk m12" href="{{.Href}}" title="{{slice .Href 1}}">{{wb .At}}</a>{{else}}{{with .At}} <span class="m12">{{wb .}}</span>{{end}}{{end}}</td>{{if $st.CallHow}}<td>{{.How}}</td>{{end}}</tr>{{end}}</tbody></table></div>{{end}}
+    {{with .Calls}}<div class="gpanel gcalls-t" data-gpanel="calls" hidden><table><thead><tr><th>#</th><th>From → to</th><th>Call</th>{{if $st.CallHow}}<th>How</th>{{end}}</tr></thead><tbody>{{range .}}<tr{{with .Status}} class="gc-{{.}}"{{end}}><td class="m12">{{or .No "−"}}</td><td>{{wb .From}} → {{wb .To}}</td><td>{{with .Code}}<code class="cd" translate="no">{{.}}</code>{{end}}{{if .Href}} <a class="lnk m12" href="{{.Href}}" title="{{slice .Href 1}}">{{wb .At}}</a>{{else}}{{with .At}} <span class="m12">{{wb .}}</span>{{end}}{{end}}</td>{{if $st.CallHow}}<td>{{.How}}</td>{{end}}</tr>{{end}}</tbody></table></div>{{end}}
   </div>
   {{template "groute" .N}}
   <p class="gnav">{{if gt .N 1}}<a class="gbtn" href="#stop-{{add .N -1}}">← Stop {{add .N -1}}</a>{{else}}<a class="gbtn" href="#guide">← Overview</a>{{end}}{{if lt .N $n}}<a class="gbtn gprim" href="#stop-{{add .N 1}}">Stop {{add .N 1}} →</a>{{else}}<a class="gbtn gprim" href="#guide">Back to the overview</a>{{end}}</p>
@@ -161,7 +161,7 @@ html[data-view="changes"] .lay { grid-template-columns: minmax(0, 1fr) } /* the 
 .rn.changed rect { fill: color-mix(in oklab, var(--major) 9%, var(--surface)); stroke: var(--major) } .rn.changed .sg { fill: var(--major) }
 .rn.signature rect { fill: color-mix(in oklab, var(--k-type) 9%, var(--surface)); stroke: var(--k-type) } .rn.signature .sg { fill: var(--k-type) }
 .rn.affected rect { stroke: var(--line-ev); stroke-dasharray: 4 3 } .rn.affected text:not(.sub) { fill: var(--ink) } .rn.test text:not(.sub) { fill: var(--ink2) } .rn.test rect { stroke: var(--line3) } .rn .gtt { fill: var(--c-test) } .gcalls .gtt { color: var(--c-test) }
-.gsb rect { fill: var(--hover); stroke: var(--line3) } .gsb text { fill: var(--inkhi); font: 500 10.5px var(--mono) }
+.gsb text { fill: var(--inkhi); font: 500 10.5px var(--mono) }
 .gsn { display: inline-block; min-width: 16px; padding: 0 4px; border: 1px solid var(--line3); border-radius: 4px; background: var(--hover); color: var(--inkhi); font: 500 10.5px/14px var(--mono); text-align: center; text-decoration: none }
 a.gsn { margin: 0 0 0 4px } a.gsn:hover { border-color: var(--acc) } @media (pointer: coarse) { a.gsn { min-width: 24px; line-height: 20px } } /* a finger's target */
 .rn.here rect { stroke: var(--acc); stroke-width: 3 } .rn.effect rect { rx: 2px } .rn.entry rect { rx: 12px }
@@ -446,6 +446,8 @@ a.gsn { margin: 0 0 0 4px } a.gsn:hover { border-color: var(--acc) } @media (poi
     if (wb) { wb.hidden = rv !== "seq"; wb.setAttribute("aria-pressed", whole); }
     grb.innerHTML = rv === "list" ? flows.map(f => calls(f, here)).join("") : `<div class="gst">${rv === "map" ? map(here) : `<div class="gsqs">${R.flows.map(f => seqFlow(f, here)).join("").replace(/(<figure class="gsqf off">.*?<\/figure>)+/g, '<div class="gchips">$&</div>')}</div>`}</div>`; // chips side by side, close: one group
     for (const k of $$("[data-k]", fig)) k.hidden = !$(k.dataset.k, grb); // the legend names only the marks drawn
+    const sq = $(".gk-seq", fig), f1 = rv === "list" ? flows[0]?.id : $(".gsqf[data-f]", grb)?.dataset.f; // the numbers of the flow drawn first
+    if (sq && f1) sq.textContent = `${f1}1, ${f1}2 …: the calls of flow ${f1}, in order`;
     canvas(fig);
   }
   // the canvas: wider than its frame, a drawing moves by drag and zooms with Ctrl or ⌘ and the wheel (a trackpad's
