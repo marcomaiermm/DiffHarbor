@@ -36,7 +36,7 @@ jobs:
 
 <!-- x-release-please-end -->
 
-- It comments as `github-actions[bot]`, with the workflow's `GITHUB_TOKEN`. The action's `token` input takes another one.
+- It comments as `github-actions[bot]`, with the workflow's `GITHUB_TOKEN`. Keep that token: DiffHarbor finds its walkthrough and findings again by that login, so another account's token in the action's `token` input would post them anew on every push.
 - Without `statuses: write` there is no `diffharbor` status. The job's own check says the same.
 - A fork's PR gets no secrets and a read-only token in its run, so it isn't reviewed. A Dependabot run isn't either. Don't switch to `pull_request_target` to change that: the review runs the PR's code, and that event would hand a fork's code your secrets.
 - github.com only, not GitHub Enterprise Server yet.
@@ -61,7 +61,7 @@ Then under Settings → CI/CD → Variables, masked and not protected (merge req
 | `GITLAB_TOKEN` | A project access token with the Developer role and the `api` scope. Its bot user comments. GitLab.com has these only with Premium or Ultimate: on Free, use the personal access token (`api` scope) of a separate user you add to the project as Developer, not your own, as its comments count as DiffHarbor's. The job's `CI_JOB_TOKEN` can't write comments. |
 | A model key | Such as `ANTHROPIC_API_KEY`, see [Models](../configuration/#models). |
 
-- The job `diffharbor` runs in the merge request's pipelines. In a project with branch pipelines only, it runs in those of a branch with an open merge request. Opening one starts no pipeline there: the review comes with the next push, or run the branch's pipeline by hand.
+- The job `diffharbor` runs in the merge request's pipelines. In a project with branch pipelines only, it runs in those of a branch with an open merge request. Opening one starts no pipeline there: the review comes with the next push, or run the branch's pipeline by hand. A branch pipeline reviews one merge request, the branch's first in the project: for a branch with merge requests into two target branches, use merge request pipelines.
 - It runs in the `.post` stage without waiting for other jobs, so it fits any `stages`. GitLab creates no pipeline of `.post` jobs alone, so the job never adds one that would stand in for your tests as the pipeline that must succeed. In a project without other jobs, set `diffharbor: { stage: test }`.
 - A branch's reviews run one at a time (`resource_group`). A project that runs a branch and a merge request pipeline for each push reviews it once.
 - A newer push's pipeline stops it (`interruptible`, with Auto-cancel redundant pipelines on).
@@ -77,7 +77,7 @@ The job writes `diffharbor-report.html` into its working directory. The page car
 - **GitHub:** the action uploads it as the run's artifact, the HTML file itself, and the walkthrough links the run.
 - **GitLab:** `expose_as` links it in the merge request, and the walkthrough links the job's artifact. GitLab shows HTML artifacts in the browser only with GitLab Pages on. Without Pages you download it.
 - **Size:** about 1 MB for a PR without graphs, 3.5 MB with them, 5.5 MB with a database diagram. Each language's syntax colors add some: TypeScript about 0.5 MB, Ruby 2.5 MB. Zipped, as GitLab stores artifacts, it is a third of that.
-- **On your server:** with `REPORT_URL` and the `REPORT_S3_*` variables of [Report](../configuration/#report), the job writes to the bucket and your DiffHarbor server serves the report under `/r/`, versions included.
+- **On your server:** with `REPORT_URL` and the `REPORT_S3_*` variables of [Report](../configuration/#report), the job writes the report to the bucket instead, with no artifact, and the walkthrough links your DiffHarbor server, which serves it under `/r/`, versions included.
 
 ## Pass or fail
 

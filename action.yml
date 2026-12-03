@@ -6,7 +6,9 @@ branding:
   color: blue
 inputs:
   token:
-    description: The token it reads the PR and comments with. The workflow's permissions decide what it may do.
+    description: >-
+      The token it reads the PR and comments with. Keep the run's: DiffHarbor finds its earlier comments by
+      github-actions[bot]. The workflow's permissions decide what it may do.
     default: ${{ github.token }}
 runs:
   using: composite # the caller step's env (the model key) reaches the image's step

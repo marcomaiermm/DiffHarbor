@@ -118,7 +118,8 @@ func TestMatrix(t *testing.T) {
 	}
 }
 
-// Without a model key no review can run; a review model without one whose fallback has one can.
+// Without a model key no review can run. A model with its key can, also one Matrix lacks (review.json's), and one
+// without whose fallback has one.
 func TestReady(t *testing.T) {
 	for _, r := range Matrix {
 		t.Setenv(KeyEnv(r.Name), "")
@@ -128,18 +129,22 @@ func TestReady(t *testing.T) {
 			}
 		}
 	}
-	dir, model, fallback := proc.DataDir, Model, FallbackModel
-	t.Cleanup(func() { proc.DataDir, Model, FallbackModel = dir, model, fallback })
-	proc.DataDir, Model, FallbackModel = t.TempDir(), "", "" // no ChatGPT login there
-	if Ready() == nil {
+	t.Setenv(KeyEnv("google"), "")
+	dir, fallback := proc.DataDir, FallbackModel
+	t.Cleanup(func() { proc.DataDir, FallbackModel = dir, fallback })
+	proc.DataDir, FallbackModel = t.TempDir(), "" // no ChatGPT login there
+	if Ready(Default()) == nil {
 		t.Error("no key: ready")
 	}
-	t.Setenv("ANTHROPIC_API_KEY", "k")
-	if err := Ready(); err != nil {
-		t.Errorf("a key: %v", err)
+	t.Setenv("GEMINI_API_KEY", "k")
+	if err := Ready("google/gemini-3-pro:high"); err != nil {
+		t.Errorf("a key for the model: %v", err)
 	}
-	Model = "openai/gpt-6.1-terra:high" // without its key or a login, passes move to Anthropic's
-	if err := Ready(); err != nil {
+	if Ready(Default()) == nil {
+		t.Error("another provider's key: ready")
+	}
+	t.Setenv("ANTHROPIC_API_KEY", "k")
+	if err := Ready("openai/gpt-6.1-terra:high"); err != nil { // without its key or a login, passes move to Anthropic's
 		t.Errorf("a fallback with a key: %v", err)
 	}
 }

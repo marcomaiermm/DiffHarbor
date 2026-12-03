@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"diffharbor/internal/agent"
 	"diffharbor/internal/forge"
+	"diffharbor/internal/review"
 	"errors"
 	"fmt"
 	"maps"
@@ -112,12 +114,18 @@ func TestGitLabEvent(t *testing.T) {
 
 type statusPR struct {
 	forge.PR
-	got  []string
-	note error
+	got   []string
+	write error  // what Note and Post return
+	cfg   string // the base's review.json
 }
 
 func (p *statusPR) Status(_, state, _ string)         { p.got = append(p.got, state) }
-func (p *statusPR) Note(int64, string) (int64, error) { return 1, p.note }
+func (p *statusPR) Note(int64, string) (int64, error) { return 1, p.write }
+func (p *statusPR) Post(string, review.Result, []forge.Thread, string, string) (int, error) {
+	return 0, p.write
+}
+func (p *statusPR) Refresh() error                { return nil }
+func (p *statusPR) File(string, ...string) string { return p.cfg }
 
 type statusForge struct {
 	forge.Forge
@@ -143,18 +151,40 @@ func TestCIForge(t *testing.T) {
 	}
 }
 
-// A comment the forge refuses stops the review before it spends the model's tokens; one that failed otherwise doesn't.
+// A comment or review the forge refuses stops the review before it spends the model's tokens and fails the job; a
+// write that failed otherwise doesn't.
 func TestCIForgeDenied(t *testing.T) {
-	for cause, denied := range map[error]bool{forge.ErrDenied: true, errors.New("502 Bad Gateway"): false} {
-		ctx, cancel := context.WithCancel(t.Context())
-		p := &statusPR{note: fmt.Errorf("walkthrough: %w", cause)}
-		f := &ciForge{Forge: statusForge{p: p}, stop: cancel}
-		pr, _ := f.Open(&forge.Event{})
-		_, _ = pr.Note(0, "x")
-		if (f.denied != nil) != denied || (ctx.Err() != nil) != denied {
-			t.Errorf("%v: denied %v, stopped %v", cause, f.denied, ctx.Err())
+	writes := map[string]func(forge.PR) error{
+		"note": func(pr forge.PR) error { _, err := pr.Note(0, "x"); return err },
+		"post": func(pr forge.PR) error { _, err := pr.Post("abc", review.Result{}, nil, "", ""); return err },
+	}
+	for name, write := range writes {
+		for cause, denied := range map[error]bool{forge.ErrDenied: true, errors.New("502 Bad Gateway"): false} {
+			ctx, cancel := context.WithCancel(t.Context())
+			p := &statusPR{write: fmt.Errorf("%s: %w", name, cause)}
+			f := &ciForge{Forge: statusForge{p: p}, stop: cancel}
+			pr, _ := f.Open(&forge.Event{})
+			_ = write(pr)
+			if (f.denied != nil) != denied || (ctx.Err() != nil) != denied || (f.exit(nil) == 1) != denied {
+				t.Errorf("%s, %v: denied %v, stopped %v", name, cause, f.denied, ctx.Err())
+			}
+			cancel()
 		}
-		cancel()
+	}
+}
+
+// The model the job checks is review.json's on the base, unless REVIEW_MODEL is set: that one wins.
+func TestReviewModel(t *testing.T) {
+	saved := agent.Model
+	t.Cleanup(func() { agent.Model = saved })
+	f := statusForge{p: &statusPR{cfg: `{"review_model":"google/gemini-3-pro:high"}`}}
+	agent.Model = ""
+	if m, err := reviewModel(f, &forge.Event{}); err != nil || m != "google/gemini-3-pro:high" {
+		t.Errorf("review.json's: %q %v", m, err)
+	}
+	agent.Model = "anthropic/claude-sonnet-5-5:high"
+	if m, err := reviewModel(f, &forge.Event{}); err != nil || m != agent.Model {
+		t.Errorf("REVIEW_MODEL's: %q %v", m, err)
 	}
 }
 

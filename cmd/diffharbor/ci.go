@@ -8,6 +8,7 @@ import (
 	"diffharbor/internal/forge/github"
 	"diffharbor/internal/forge/gitlab"
 	"diffharbor/internal/job"
+	"diffharbor/internal/review"
 	"diffharbor/internal/server"
 	"encoding/json"
 	"errors"
@@ -50,7 +51,14 @@ func ci(gl gitlab.Config) int {
 		p = onGitLab(os.Getenv)
 		f, e, err = ciGitLab(os.Getenv, gl)
 	default:
-		err = errors.New("not in GitHub Actions or GitLab CI")
+		log.Println("ci: not in GitHub Actions or GitLab CI")
+		return 1
+	}
+	// A reused build dir (GIT_STRATEGY none, a self-hosted runner) may hold another PR's report: the CI would keep it as
+	// this run's, a skip's and a failure's too.
+	if err := os.Remove(reportFile); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		log.Println("ci:", err)
+		return 1
 	}
 	var why skip
 	switch {
@@ -61,7 +69,12 @@ func ci(gl gitlab.Config) int {
 		log.Println("ci:", err)
 		return 1
 	}
-	if err := agent.Ready(); err != nil {
+	model, err := reviewModel(f, e)
+	if err != nil {
+		log.Println("ci:", err)
+		return 1
+	}
+	if err := agent.Ready(model); err != nil {
 		log.Printf("ci: no model can review: %v. Set a model key %s, see https://marcomaiermm.github.io/DiffHarbor/configuration/#models", err, p.keyHint)
 		return 1
 	}
@@ -72,11 +85,6 @@ func ci(gl gitlab.Config) int {
 		return 1
 	case job.ReportS3 == nil: // REPORT_URL alone would serve from this job's disk, gone after it
 		job.WriteReportsTo(reportFile, p.link)
-		// a reused build dir (GIT_STRATEGY none, a self-hosted runner) may hold another PR's: it isn't this run's
-		if err := os.Remove(reportFile); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			log.Println("ci:", err)
-			return 1
-		}
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -89,6 +97,21 @@ func ci(gl gitlab.Config) int {
 		log.Println(e.Key(), err)
 	}
 	return c.exit(err)
+}
+
+// reviewModel is the model the review runs on (review.Settings.Models): REVIEW_MODEL, else review.json's on the PR's
+// base, else the first with credentials. A review.json that doesn't parse names none: the review says why.
+func reviewModel(f forge.Forge, e *forge.Event) (string, error) {
+	pr, err := f.Open(e)
+	if err == nil {
+		err = pr.Refresh() // a GitLab event has no base yet
+	}
+	if err != nil {
+		return "", err
+	}
+	cfg, _ := review.LoadSettings(pr.File(e.PullRequest.Base.SHA, "review.json"))
+	m, _ := cfg.Models()
+	return m, nil
 }
 
 // platform is what a job says and does differently on GitHub Actions and on GitLab CI.
@@ -232,14 +255,14 @@ func gitlabEvent(env func(string) string) (*forge.Event, error) {
 }
 
 // ciForge keeps the review's last commit status: the job's exit code. Only GitHub gets the status as well: on GitLab
-// the job is the pipeline's. A comment the forge refuses (forge.ErrDenied) stops the review: it would spend the
-// model's tokens on findings it can't post, as the walkthrough only logs a failed write.
+// the job is the pipeline's. A comment or review the forge refuses (forge.ErrDenied) stops the review and fails the
+// job: it would spend the model's tokens on findings it can't post, as the walkthrough only logs a failed write.
 type ciForge struct {
 	forge.Forge
 	statuses bool
 	state    string
 	stop     context.CancelFunc
-	denied   error // the refused comment's
+	denied   error // the refused write's
 }
 
 // Bot is none: nobody answers a comment in a CI job, so the walkthrough asks for a re-run of the job instead.
@@ -278,9 +301,21 @@ func (p ciPR) Status(sha, state, desc string) {
 
 func (p ciPR) Note(id int64, body string) (int64, error) {
 	n, err := p.PR.Note(id, body)
-	if errors.Is(err, forge.ErrDenied) {
-		p.f.denied = cmp.Or(p.f.denied, err)
-		p.f.stop()
-	}
+	p.f.refused(err)
 	return n, err
+}
+
+// Post is Note's for the findings: a token that may comment but not review (GitHub's issues: write alone) fails the job.
+func (p ciPR) Post(sha string, r review.Result, threads []forge.Thread, raw, footer string) (int, error) {
+	n, err := p.PR.Post(sha, r, threads, raw, footer)
+	p.f.refused(err)
+	return n, err
+}
+
+// refused keeps err when the forge refused the token a write (forge.ErrDenied), and stops the review.
+func (f *ciForge) refused(err error) {
+	if errors.Is(err, forge.ErrDenied) {
+		f.denied = cmp.Or(f.denied, err)
+		f.stop()
+	}
 }
