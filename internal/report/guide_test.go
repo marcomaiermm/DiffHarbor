@@ -1,9 +1,11 @@
 package report
 
 import (
+	"diffharbor/internal/checks"
 	"diffharbor/internal/diff"
 	"diffharbor/internal/review"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -56,14 +58,14 @@ func TestGuideCoverage(t *testing.T) {
 }
 
 // A stop's reach names where code outside the PR still calls each declaration, tests left out, and the overview's
-// Reach tile sums it.
+// Reach tile sums every changed declaration once, a file no stop shows too.
 func TestGuideReach(t *testing.T) {
 	d := Data{
 		Diff: newFile("svc/a.go", "package svc\n"),
 		Flow: []review.Step{{Title: "Service", Files: []string{"svc/a.go"}}},
 		Symbols: map[string][]Symbol{"svc.Save": {{Path: "svc/a.go", State: "changed", NOutside: 4, NOutsideTests: 1, Outside: []Ref{
 			{Path: "api/h.go", Line: 8, In: "Handle"}, {Path: "api/h_test.go", Line: 3, Test: true}, {Path: "job/run.go", Line: 12},
-		}}}},
+		}}}, "db.Row": {{Path: "db/row.go", State: "changed", NOutside: 5}}, "db.Old": {{Path: "db/row.go", NOutside: 9}}},
 	}
 	v := prepare(d)
 	g := v.guideView()
@@ -73,7 +75,8 @@ func TestGuideReach(t *testing.T) {
 	}
 	for _, f := range g.Facts {
 		if f.Key == "reach" {
-			if f.Value != "3 places outside the PR · 1 declaration" || len(f.Items) != 1 || f.Items[0].Href != "#stop-1" {
+			want := []glink{{Text: "`db.Row` · 5 places", Href: "#db/row.go", Note: "in Changes"}, {Text: "`svc.Save` · 3 places", Href: "#stop-1", Note: "stop 1"}}
+			if f.Value != "8 places outside the PR · 2 declarations" || !slices.Equal(f.Items, want) {
 				t.Errorf("%+v", f)
 			}
 			return
@@ -110,6 +113,44 @@ func TestGuideOpenNamed(t *testing.T) {
 			if f.Warn != "" || f.Value != "1 change to read: `a.spec.ts`" || f.Items[0].Text != "`a.spec.ts`: 1 expectation changed" {
 				t.Errorf("tests: %+v", f)
 			}
+		}
+	}
+}
+
+// The status's tests line is one sentence, whatever the stat's own text ends in.
+func TestRanLine(t *testing.T) {
+	for _, c := range []struct {
+		ci   *CI
+		ran  map[string]string
+		want string
+	}{
+		{&CI{Workflows: []string{"test.yml"}, Tests: "test.yml"}, nil, "No tests ran here: left to CI (test.yml)."},
+		{&CI{}, nil, "No tests ran here: no CI workflow on the base branch."},
+		{nil, map[string]string{"TestA": "pass", "TestB": "fail"}, "2 tests ran here: 1 passed, 1 failed at "},
+	} {
+		v := prepare(Data{Diff: newFile("a.go", "package a\n"), CI: c.ci, Tests: checks.Tests{Ran: c.ran}})
+		v.Page.Status = v.status()
+		if got := v.ranLine(); !strings.HasPrefix(got, c.want) || strings.HasSuffix(got, "..") {
+			t.Errorf("ranLine() = %q, want %q", got, c.want)
+		}
+	}
+}
+
+// A stop's flows: the flow starts at its box (D, no calls), or one of the flow's calls touches it (B); a flow
+// elsewhere (C) isn't its.
+func TestStopFlows(t *testing.T) {
+	v := prepare(Data{})
+	if v.stopFlows(1) != nil {
+		t.Error("flows without a route")
+	}
+	v.Route = &Route{
+		Nodes: []RNode{{ID: "e", Stop: 1}, {ID: "x"}, {ID: "s", Stop: 2}, {ID: "y"}, {ID: "d", Stop: 3}},
+		Edges: []REdge{{From: "e", To: "x", Flow: "A"}, {From: "x", To: "s", Flow: "B"}, {From: "y", To: "x", Flow: "C"}},
+		Flows: []RFlow{{ID: "A", Entry: "e"}, {ID: "B", Entry: "x"}, {ID: "C", Entry: "y"}, {ID: "D", Entry: "d"}},
+	}
+	for n, want := range map[int][]string{1: {"A"}, 2: {"B"}, 3: {"D"}, 4: nil} {
+		if got := v.stopFlows(n); !slices.Equal(got, want) {
+			t.Errorf("stopFlows(%d) = %q, want %q", n, got, want)
 		}
 	}
 }

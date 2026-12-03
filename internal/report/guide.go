@@ -25,7 +25,6 @@ type guide struct {
 	NLeft         int
 	Open          []glink // the status's open items, named, each with its stop
 	Ran           string  // the status's line on the tests run here, which the Report shows as a stat
-	reach         []greach
 }
 
 // gfact is a tile of the overview: a kind of fact, the worst of it in one line (Warn "crit" or "major" colours it),
@@ -133,7 +132,6 @@ func (v *view) guideView() *guide {
 			}
 		}
 		slices.SortFunc(st.Reach, func(a, b greach) int { return cmp.Or(cmp.Compare(b.N, a.N), cmp.Compare(a.Name, b.Name)) })
-		g.reach = append(g.reach, st.Reach...)
 		st.Reach = st.Reach[:min(len(st.Reach), maxGuideReach)]
 		for _, k := range v.found {
 			if !slices.ContainsFunc(k.Paths, func(p string) bool { return in[p] }) { // Place is the part's label, not the path
@@ -314,10 +312,11 @@ func (v *view) ranLine() string {
 		if !strings.HasSuffix(s.Label, "run here") {
 			continue
 		}
+		second := strings.TrimSuffix(s.Second, ".") // "No CI workflow on the base branch." ends in one already
 		if s.N == "0" {
-			return "No tests ran here: " + strings.ToLower(s.Second[:1]) + s.Second[1:] + "."
+			return "No tests ran here: " + strings.ToLower(second[:1]) + second[1:] + "."
 		}
-		return s.N + " " + strings.Replace(s.Label, "run", "ran", 1) + ": " + s.Second + "."
+		return s.N + " " + strings.Replace(s.Label, "run", "ran", 1) + ": " + second + "."
 	}
 	return ""
 }
@@ -473,17 +472,35 @@ func (v *view) facts(g *guide) []gfact {
 		f.Items = append(f.Items, glink{Text: k.Title, Href: "#" + k.ID})
 	}
 	fs = append(fs, f)
-	if len(g.reach) > 0 {
+	// every changed declaration once, a stop's or not, tests left out: the blast radius the map sums too
+	fileStop := map[string]int{}
+	for _, st := range g.Stops {
+		for _, x := range st.Files {
+			fileStop[x.Path] = st.N
+		}
+	}
+	var reach []greach
+	for _, name := range slices.Sorted(maps.Keys(v.Symbols)) {
+		for _, s := range v.Symbols[name] {
+			if s.State != "" && s.NOutside > s.NOutsideTests {
+				reach = append(reach, greach{Name: name, Path: s.Path, N: s.NOutside - s.NOutsideTests, Stop: fileStop[s.Path]})
+			}
+		}
+	}
+	if len(reach) > 0 {
 		f := gfact{Key: "reach", Label: "Reach"}
 		n := 0
-		for _, r := range g.reach {
+		for _, r := range reach {
 			n += r.N
 		}
-		f.Value = plural(n, "place", "places") + " outside the PR · " + plural(len(g.reach), "declaration", "declarations")
-		top := slices.Clone(g.reach)
-		slices.SortStableFunc(top, func(a, b greach) int { return cmp.Compare(b.N, a.N) })
-		for _, r := range top[:min(len(top), maxGuideReach)] {
-			f.Items = append(f.Items, glink{Text: "`" + r.Name + "` · " + plural(r.N, "place", "places"), Href: "#stop-" + strconv.Itoa(r.Stop), Note: "stop " + strconv.Itoa(r.Stop)})
+		f.Value = plural(n, "place", "places") + " outside the PR · " + plural(len(reach), "declaration", "declarations")
+		slices.SortStableFunc(reach, func(a, b greach) int { return cmp.Compare(b.N, a.N) })
+		for _, r := range reach[:min(len(reach), maxGuideReach)] {
+			l := glink{Text: "`" + r.Name + "` · " + plural(r.N, "place", "places"), Href: "#" + r.Path, Note: "in Changes"}
+			if r.Stop > 0 {
+				l.Href, l.Note = "#stop-"+strconv.Itoa(r.Stop), "stop "+strconv.Itoa(r.Stop)
+			}
+			f.Items = append(f.Items, l)
 		}
 		if v.Page.Map != nil {
 			f.Href, f.HrefText = "#map", "Open the map"
