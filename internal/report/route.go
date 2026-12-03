@@ -33,6 +33,7 @@ type RNode struct {
 	Col    string `json:"col"`
 	Status string `json:"status"` // new, changed, signature, unchanged
 	Stop   int    `json:"stop,omitempty"`
+	Test   bool   `json:"test,omitempty"` // affected: in a test file, as Reach counts tests: set by the page (routeCode)
 }
 
 // REdge is a call, a request or a query. Flow and Order: the Order-th edge of flow Flow ("A", 3); an affected
@@ -56,7 +57,8 @@ type RFlow struct {
 	ID     string `json:"id"`
 	Method string `json:"method,omitempty"`
 	Route  string `json:"route"`
-	Entry  string `json:"entry"` // the node it starts at
+	Entry  string `json:"entry"`          // the node it starts at
+	Open   bool   `json:"open,omitempty"` // the overview draws it, not a chip: set by the page (openFlows)
 }
 
 const maxRouteNodes, maxRouteEdges, maxFlows, maxRouteAffected = 40, 60, 6, 3
