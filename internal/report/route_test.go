@@ -1,12 +1,11 @@
 package report
 
 import (
+	"diffharbor/internal/review"
 	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
-
-	"diffharbor/internal/review"
 )
 
 // routeOf is the route, one line per edge: flow and order, from, kind, to | status.
@@ -34,16 +33,21 @@ func TestBuildRoute(t *testing.T) {
 			"diff --git a/svc/issue.go b/svc/issue.go\n--- a/svc/issue.go\n+++ b/svc/issue.go\n@@ -6,0 +6,1 @@\n+\tledger.Post()\n",
 		Flow: []review.Step{{Title: "API", Files: []string{"api/refund.go"}}, {Title: "Helpers", Files: []string{"svc/helper.go"}}},
 		Symbols: map[string][]Symbol{
-			"Refund": {{Path: "api/refund.go", Line: 3, From: 3, To: 6, Exact: true, State: "new", Ways: []Way{way(refund)},
-				down: []routeCall{{To: declKey{Path: "svc/issue.go", Name: "Issue"}, At: 5}, {To: declKey{Path: "lib/log.go", Name: "Info"}, At: 4}}}},
-			"Issue": {{Path: "svc/issue.go", Line: 3, From: 3, To: 9, Exact: true, State: "signature", Ways: []Way{way(refund, issue)},
+			"Refund": {{
+				Path: "api/refund.go", Line: 3, From: 3, To: 6, Exact: true, State: "new", Ways: []Way{way(refund)},
+				down: []routeCall{{To: declKey{Path: "svc/issue.go", Name: "Issue"}, At: 5}, {To: declKey{Path: "lib/log.go", Name: "Info"}, At: 4}},
+			}},
+			"Issue": {{
+				Path: "svc/issue.go", Line: 3, From: 3, To: 9, Exact: true, State: "signature", Ways: []Way{way(refund, issue)},
 				Stores: []StorePath{
 					{Kind: "writes", Table: "refunds", At: "svc/issue.go:5"},
 					{Kind: "reads", Table: "accounts", At: "ledger/post.go:8", Calls: []StoreCall{{At: "svc/issue.go:6", Callee: "Post"}}},
 				},
 				Requests: []OutsideCall{{System: "api.stripe.com", Path: "svc/issue.go", Line: 7, Calls: []StoreCall{{At: "svc/issue.go:7", Callee: "Post"}}}},
-				down: []routeCall{{To: declKey{Path: "ledger/post.go", Name: "Post"}, At: 6,
-					Stores: []StorePath{{Kind: "reads", Table: "accounts", At: "ledger/post.go:8"}}}, {To: declKey{Path: "svc/audit.go", Name: "Audit"}, At: 8}},
+				down: []routeCall{{
+					To: declKey{Path: "ledger/post.go", Name: "Post"}, At: 6,
+					Stores: []StorePath{{Kind: "reads", Table: "accounts", At: "ledger/post.go:8"}},
+				}, {To: declKey{Path: "svc/audit.go", Name: "Audit"}, At: 8}},
 				Outside: []Ref{{Path: "other/use.go", Line: 9, In: "Use"}, {Path: "other/use_test.go", Line: 4, In: "TestUse", Test: true}},
 			}},
 			"Helper": {{Path: "svc/helper.go", Line: 3, From: 3, To: 3, Exact: true, State: "new"}},
@@ -112,9 +116,11 @@ func TestBuildRouteCases(t *testing.T) {
 		Diff: "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -20,0 +20,1 @@\n+\tSave()\n" +
 			newFile("b.go", "package x\n\nfunc B() {}\n") + newFile("c.go", "package x\n\nfunc C() {}\n"),
 		Symbols: map[string][]Symbol{
-			"A": {{Path: "a.go", Line: 3, Exact: true, State: "changed", Ways: []Way{way("one/routes.go", Hop{Name: "A", Path: "a.go", In: "one/routes.go", At: 1})},
+			"A": {{
+				Path: "a.go", Line: 3, Exact: true, State: "changed", Ways: []Way{way("one/routes.go", Hop{Name: "A", Path: "a.go", In: "one/routes.go", At: 1})},
 				down:   []routeCall{{To: declKey{Path: "s.go", Name: "Save"}, At: 10}, {To: declKey{Path: "s.go", Name: "Save"}, At: 20}},
-				Stores: []StorePath{{Kind: "reads", Table: "items", At: "a.go:5"}, {Kind: "writes", Table: "items", At: "a.go:6"}}}},
+				Stores: []StorePath{{Kind: "reads", Table: "items", At: "a.go:5"}, {Kind: "writes", Table: "items", At: "a.go:6"}},
+			}},
 			"H": {{Path: "h.go", Line: 3, Exact: true, State: "changed", Ways: []Way{way("two/routes.go", Hop{Name: "H", Path: "h.go", In: "two/routes.go", At: 1})}}},
 			"B": {{Path: "b.go", Line: 3, Exact: true, State: "new", down: []routeCall{{To: declKey{Path: "c.go", Name: "C"}, At: 3}}}},
 			"C": {{Path: "c.go", Line: 3, Exact: true, State: "new", down: []routeCall{{To: declKey{Path: "b.go", Name: "B"}, At: 3}}}},
