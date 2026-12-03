@@ -22,7 +22,6 @@ COPY --chown=node internal internal
 # assets_test checks the docs site serves the same lighthouse.
 COPY --chown=node docs/public/reviewing*.svg docs/public/
 # depguard fails the build on an import across the package boundaries in .golangci.yml.
-# ponytail: depguard only, the other linters still flag older code; run all of .golangci.yml once they pass.
 COPY --chown=node .golangci.yml ./
 RUN golangci-lint run --enable-only depguard ./...
 ARG VERSION=dev
