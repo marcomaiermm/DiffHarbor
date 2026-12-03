@@ -62,21 +62,23 @@ html[data-view="changes"] .lay { grid-template-columns: minmax(0, 1fr) } /* the 
 .gv { max-width: 1320px; margin: 0 auto; font: 14px/1.55 var(--sans); color: var(--ink) }
 .gv code { font: 12.5px var(--mono) }
 /* the bar: Overview and a pill per stop, under the top bar */
-.gbar { position: sticky; top: 56px; z-index: 4; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; background: var(--ground); border-bottom: 1px solid var(--line); margin-bottom: 20px }
+.gbar { position: sticky; top: 56px; z-index: 4; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; scroll-padding-inline: 28px; background: var(--ground); border-bottom: 1px solid var(--line); margin-bottom: 20px }
 /* where more pills hide past an edge, that edge fades */
 .gbar::before, .gbar::after { content: ""; position: sticky; z-index: 1; flex: none; width: 28px; pointer-events: none; opacity: 0; transition: opacity .15s }
 .gbar::before { left: 0; margin-right: -30px; background: linear-gradient(to right, var(--ground), transparent) } .gbar::after { right: 0; margin-left: -30px; background: linear-gradient(to left, var(--ground), transparent) }
 .gbar.fl::before, .gbar.fr::after { opacity: 1 }
 /* a pill's name gives way only when the bar runs out of room; the title holds it whole */
-.gpill { flex: 0 1 auto; min-width: 7ch; display: flex; gap: 6px; align-items: baseline; padding: 10px 11px 9px; font-size: 13px; color: var(--ink3); text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap }
+.gpill { flex: 0 1 auto; min-width: 12ch; display: flex; gap: 6px; align-items: baseline; padding: 10px 11px 9px; font-size: 13px; color: var(--ink3); text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap }
 .gpill:first-child { flex: none } .gpill span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .gpill b { font-weight: 500 } .gpill wbr { display: none } .gpill code { display: inline; font-size: 12px; padding: 0; background: none; border: 0; white-space: nowrap }
 .gpill:hover { color: var(--inkhi) } .gpill[aria-current] { color: var(--inkhi); font-weight: 500; border-bottom-color: var(--acc) }
 .gpill.seen:not([aria-current]) b::before { content: "✓ "; color: var(--add) }
+@media (max-width: 640px) { .gpill { flex: none; max-width: 70vw } }
 /* back to the stop the reader left for the Report */
 .gback { position: fixed; z-index: 30; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); background: var(--raised); box-shadow: 0 12px 32px -8px rgb(0 0 0 / .5) } .gback[hidden] { display: none }
 /* the header in the Guide: no evidence chips to explain; its own status says where the PR stands */
 html[data-view="guide"] .popwrap:has(> #key-btn), html[data-view="guide"] #morelist li:has(> #more-key) { display: none }
 @media (max-width: 1439px) { html[data-view="guide"] .tb-c [data-short] { display: none } }
+@media (min-width: 1440px) { html[data-view="guide"] .tb-l { min-width: max-content } } /* a long repo name pushes the status aside, which then ellipsizes */
 .gpage { display: grid; gap: 20px; padding-block: 0 48px; min-width: 0 }
 .gcol { display: flex; flex-direction: column; gap: 14px; min-width: 0 }
 .gmeta { margin: 0; color: var(--ink3); font-size: 13px; display: flex; flex-wrap: wrap; gap: 4px 14px }
@@ -188,7 +190,7 @@ html[data-view="guide"] .popwrap:has(> #key-btn), html[data-view="guide"] #morel
 .gwh { margin: 0; font: 600 16px/1.4 var(--sans); color: var(--inkhi) }
 
 @media (max-width: 520px) { .gcards { grid-template-columns: minmax(0, 1fr) } }
-@media (max-width: 640px) { .views a, .grh .seg button, .gtab, .gpill, .gbtn { min-height: 40px; display: inline-flex; align-items: center } .gnote .lnk { padding-block: 10px } .views a { padding: 2px 6px; font-size: 12px } .top .slb { display: none } .top:has(.views) [data-short] { display: none !important } .top:has(.views) #verwrap { display: none } /* Versions stays in the ⋯ menu */ .grhead .gbtn { margin-left: 0 } .gh1 { font-size: 23px } .gpill { flex: none; max-width: 70vw } }
+@media (max-width: 640px) { .views a, .grh .seg button, .gtab, .gpill, .gbtn { min-height: 40px; display: inline-flex; align-items: center } .gnote .lnk { padding-block: 10px } .views a { padding: 2px 6px; font-size: 12px } .top .slb { display: none } .top:has(.views) [data-short] { display: none !important } .top:has(.views) #verwrap { display: none } /* Versions stays in the ⋯ menu */ .grhead .gbtn { margin-left: 0 } .gh1 { font-size: 23px } }
 </style>{{end}}
 
 {{define "guidejs"}}<script>
