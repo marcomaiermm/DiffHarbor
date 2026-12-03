@@ -144,7 +144,7 @@ html[data-view="changes"] .lay { grid-template-columns: minmax(0, 1fr) } /* the 
 .gpage .diff tr.gout { display: none } .gpage :is(tr.hunk, .split-bar) { scroll-margin-top: calc(var(--gtop) + 8px) } .hunk-in > .gmark { flex: none }
 .gother { display: flex; width: 100%; align-items: center; gap: 12px; min-height: 30px; padding: 3px 8px 3px 16px; border: 0; border-top: 1px solid color-mix(in oklab, var(--diff-fg) 12%, transparent); background: var(--diff-hunk); color: var(--gap-ink); font: 12px var(--mono); text-align: left; cursor: pointer }
 .gother > span:first-child { flex: 1 } .gother .btn { display: inline-flex; align-items: center; flex: none; height: 22px; padding: 0 8px; font: 11.5px var(--sans); background: transparent; color: var(--gap-ink); border-color: color-mix(in oklab, var(--diff-fg) 30%, transparent) }
-.gother:hover .btn { border-color: color-mix(in oklab, var(--diff-fg) 55%, transparent) }
+.gother:hover .btn { border-color: color-mix(in oklab, var(--diff-fg) 55%, transparent) } .gother:focus-visible { outline-offset: -2px } /* the file card clips a ring drawn outside */
 .gelse { margin: 12px 0 0; color: var(--ink2) } .gfile { margin: 0 } .gfile:has(+ .file) { display: none } .gadd { color: var(--add) } .gdel { color: var(--remove) }
 .gcalls-t { padding: 0; overflow-x: auto } .gcalls-t table { border-collapse: collapse; width: 100%; font-size: 13px }
 .gcalls-t th { text-align: left; font: 500 12px var(--sans); color: var(--ink3); padding: 8px 12px; border-bottom: 1px solid var(--line) }
