@@ -22,7 +22,7 @@ Pull requests are welcome. For anything bigger than a small fix, open an issue o
 
 Before your first pull request can be merged, you sign the [Contributor License Agreement](CLA.md) once. The CLA Assistant bot comments on the pull request with a link. You keep the copyright in your code. The CLA lets DiffHarbor use your code under any license, now and later.
 
-If you wrote the code at work, it may belong to your employer. You can sign only with their written permission.
+If you wrote the code at work, it may belong to your employer. You can sign only with their written permission or if they waived their rights in it.
 
 A fix described in an issue is welcome too: a failing case or the wrong line is often all it takes.
 

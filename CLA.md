@@ -2,10 +2,11 @@
 
 Version 1.0
 
-This agreement sets out the rights you grant when you contribute to DiffHarbor. It follows the Apache Individual Contributor License Agreement, with three differences:
+This agreement sets out the rights you grant when you contribute to DiffHarbor. It follows the Apache Individual Contributor License Agreement. The main differences:
 - we may use your Contribution under any license;
 - we may pass these rights on;
-- the rights are listed one by one.
+- the rights are listed one by one;
+- German law governs it.
 
 **You keep the copyright in your Contribution.** You grant a license, not ownership.
 
