@@ -117,9 +117,8 @@ func (v *view) guideView() *guide {
 			}
 			for j, o := range v.Steps[:v.NSteps] {
 				for _, f := range o.Files {
-					if !in[f.Path] && (f.Path == m[1] || strings.HasSuffix(f.Path, "/"+m[1])) {
-						st.Elsewhere = append(st.Elsewhere, gelse{f.Path, j + 1})
-						in[f.Path] = true
+					if e := (gelse{f.Path, j + 1}); !in[f.Path] && !slices.Contains(st.Elsewhere, e) && (f.Path == m[1] || strings.HasSuffix(f.Path, "/"+m[1])) {
+						st.Elsewhere = append(st.Elsewhere, e) // shown at its own stop: its findings and reach stay there
 					}
 				}
 			}

@@ -995,3 +995,13 @@ func TestLinks(t *testing.T) {
 		t.Fatal("thread url")
 	}
 }
+
+// A method that only loses a line is changed: the removed line sits at the line after it, inside the method.
+func TestSpanStatesRemoved(t *testing.T) {
+	d := "diff --git a/s.ts b/s.ts\n--- a/s.ts\n+++ b/s.ts\n@@ -1,5 +1,4 @@\n class S {\n   run() {\n-    log();\n     go();\n   }\n"
+	syms := map[string][]Symbol{"S.run": {{Path: "s.ts", Line: 2, From: 2, To: 4, Exact: true}}, "S.other": {{Path: "s.ts", Line: 6, From: 6, To: 8, Exact: true}}}
+	spanStates(syms, d)
+	if syms["S.run"][0].State != "changed" || syms["S.other"][0].State != "" {
+		t.Errorf("states %q %q", syms["S.run"][0].State, syms["S.other"][0].State)
+	}
+}

@@ -58,9 +58,12 @@ const unbased = snap => {
   const swap = new Map();
   for (const p of ps) {
     const o = p.parsedCommandLine.options;
-    if (!o.baseUrl || o.paths) continue;
+    if (!o.baseUrl || o.paths?.["*"]) continue;
+    const paths = {}; // its own paths kept, made absolute: the new tsconfig sits elsewhere
+    for (const [k, vs] of Object.entries(o.paths || {})) paths[k] = vs.map(v => path.resolve(o.pathsBasePath || o.baseUrl, v));
+    paths["*"] = [o.baseUrl + "/*"];
     const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "tsedges-")), "tsconfig.json");
-    fs.writeFileSync(f, JSON.stringify({ extends: p.configFileName, compilerOptions: { paths: { "*": [o.baseUrl + "/*"] } },
+    fs.writeFileSync(f, JSON.stringify({ extends: p.configFileName, compilerOptions: { paths },
       files: p.parsedCommandLine.fileNames, include: [] }));
     swap.set(p.configFileName, f);
   }

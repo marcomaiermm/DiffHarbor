@@ -564,7 +564,7 @@ func prepare(d Data) view {
 			}
 		}
 	}
-	spanStates(d.Symbols, diff.RightLines(d.Diff, false))
+	spanStates(d.Symbols, d.Diff)
 	stations(&v, chs)
 	v.Ways = ways(&v, d.Symbols)
 	if len(d.Tests.Ran) > 0 || len(d.Tests.Broken) > 0 {
@@ -924,12 +924,14 @@ func Sources(sb *proc.Sandbox, diffText string) map[string]string {
 
 // spanStates gives a declaration the scan of heads doesn't read its state from its lines by the index: a class's
 // method in TypeScript or Java, an indented def. All its lines added: "new"; its head line added: "signature"; any
-// other added line: "changed".
-func spanStates(syms map[string][]Symbol, added map[string]bool) {
+// other added or removed line: "changed".
+func spanStates(syms map[string][]Symbol, d string) {
+	added, touched := diff.RightLines(d, false), map[string]bool{}
+	diff.EachLine(d, func(at, l string) { touched[at] = touched[at] || l[0] != ' ' }) // a removed line: at the line after it
 	for _, ss := range syms {
 		for i := range ss {
 			s := &ss[i]
-			if s.State != "" || !s.Exact || s.From == 0 || s.To < s.From || !addedIn(added, s.Path, s.From, s.To) {
+			if s.State != "" || !s.Exact || s.From == 0 || s.To < s.From || !addedIn(touched, s.Path, s.From, s.To) {
 				continue
 			}
 			all := true

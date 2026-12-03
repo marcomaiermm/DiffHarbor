@@ -290,14 +290,21 @@ func TestWrappedHandlerTS(t *testing.T) {
 }
 
 // An import by baseUrl alone, `from "src/repo"`, resolves: TypeScript 7 only follows paths, so the helper maps one to
-// the other. A call through an injected property then reaches the other file's method.
+// the other, beside paths of the project's own. A call through an injected property then reaches the other file's method.
 func TestBaseURLImportTS(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(tsAPI, "dist", "api", "sync", "api.js")); err != nil {
 		t.Skip("no TypeScript 7.1 at DIFFHARBOR_TS")
 	}
+	for _, paths := range []string{"", `,"paths":{"@/*":["src/*"]}`} {
+		baseURLImport(t, `{"compilerOptions":{"baseUrl":"./"`+paths+`,"module":"node16","moduleResolution":"node16","strict":true}}`)
+	}
+}
+
+func baseURLImport(t *testing.T, cfg string) {
+	t.Helper()
 	repo := t.TempDir()
 	for p, s := range map[string]string{
-		"tsconfig.json": `{"compilerOptions":{"baseUrl":"./","module":"node16","moduleResolution":"node16","strict":true}}`,
+		"tsconfig.json": cfg,
 		"src/repo.ts":   "export class Repo {\n  get(id: string) {\n    return id;\n  }\n}\n",
 		"src/svc.ts":    "import { Repo } from 'src/repo';\nexport class Svc {\n  constructor(protected repo: Repo) {}\n  run() {\n    return this.repo.get('a');\n  }\n}\n",
 	} {
@@ -313,7 +320,7 @@ func TestBaseURLImportTS(t *testing.T) {
 		got = append(got, fmt.Sprintf("%s %s.%s:%d %s.%s %s", e.Kind, e.SOwner, e.SName, e.Line, e.TOwner, e.TName, e.TPath))
 	}
 	if w := "calls Svc.run:5 Repo.get src/repo.ts"; !slices.Contains(got, w) {
-		t.Errorf("no %q in\n%s", w, strings.Join(got, "\n"))
+		t.Errorf("%s: no %q in\n%s", cfg, w, strings.Join(got, "\n"))
 	}
 }
 

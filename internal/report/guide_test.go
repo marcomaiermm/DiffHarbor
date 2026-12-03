@@ -334,3 +334,19 @@ func TestNameWords(t *testing.T) {
 		t.Errorf("nameWords = %q", got)
 	}
 }
+
+// A stop whose title names another stop's file links to it, and leaves its findings to that stop.
+func TestGuideElsewhere(t *testing.T) {
+	v := prepare(Data{
+		Diff: newFile("a.ts", "a\n") + newFile("b.ts", "b\n"),
+		Flow: []review.Step{{Title: "`a.ts` calls `b.ts`", Files: []string{"a.ts"}}, {Title: "`b.ts`: the job", Files: []string{"b.ts"}}},
+	})
+	v.found = []*card{{ID: "f1", Paths: []string{"b.ts"}, Sev: "major"}}
+	g := v.guideView()
+	if s := g.Stops[0]; len(s.Elsewhere) != 1 || s.Elsewhere[0] != (gelse{"b.ts", 2}) || len(s.Findings)+len(s.Also) != 0 {
+		t.Errorf("stop 1: %+v", s)
+	}
+	if s := g.Stops[1]; len(s.Findings) != 1 {
+		t.Errorf("stop 2: %+v", s)
+	}
+}

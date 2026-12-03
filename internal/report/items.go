@@ -711,5 +711,9 @@ func (v *view) kindBar() *kindsBar {
 
 // cutNote says a search stopped early and how to finish it: a git grep at the head for the names.
 func cutNote(names ...string) string {
-	return "The search stopped early, so this list may be short: `git grep -nw -e " + strings.Join(names, " -e ") + "` at the head lists every place."
+	q := make([]string, len(names))
+	for i, n := range names { // one shell word each: a name may hold a space or a quote
+		q[i] = "'" + strings.ReplaceAll(n, "'", `'\''`) + "'"
+	}
+	return "The search stopped early, so this list may be short: `git grep -nwF -e " + strings.Join(q, " -e ") + "` at the head lists every place."
 }
