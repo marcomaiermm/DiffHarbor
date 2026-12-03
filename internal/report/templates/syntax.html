@@ -254,7 +254,7 @@ const split = table => {
       b.addEventListener("click", () => { row.querySelector(".fold-toggle").click(); split(table); });
       box.append(b);
       lineOf.set(row, b);
-    } else if (row.matches("tr.gone") || fold && !fold.classList.contains("open")) {
+    } else if (row.matches("tr.gone, tr.gout") || fold && !fold.classList.contains("open")) {
       continue;
     } else if (row.matches("tr.gap")) { // its buttons click the table's
       flush();

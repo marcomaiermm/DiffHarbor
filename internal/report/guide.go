@@ -45,7 +45,9 @@ type gstop struct {
 	Elsewhere                []gelse // files the title names that another stop shows
 	Reach                    []greach
 	NReach                   int // places outside the PR in all, tests left out
-	Findings                 []*card
+	Findings                 []*card // on code the stop shows: its hunks (gfile.Open), all of a file it shows whole
+	Also                     []*card // in its files, outside that code
+	At, AtHref               string  // the first hunk it picks, "person.service.ts:542"; "" when it shows its files whole
 	Calls                    []gcall
 	Blockers, Majors, Minors int
 	Nits                     int // apart from the minors, as the findings label them
@@ -54,6 +56,10 @@ type gstop struct {
 type gfile struct {
 	Path     string
 	Add, Del int
+	Open     string // the hunks the stop shows, their indexes in the file's diff; "" all of them
+	First    bool   // the file of the stop's first picked hunk: its Stop N mark
+	hunks    [][2]int
+	open     []int
 }
 
 // gelse is a file a stop's title names that another stop shows.
@@ -84,7 +90,7 @@ func (v *view) guideView() *guide {
 		in := map[string]bool{}
 		for _, f := range vs.Files {
 			in[f.Path] = true
-			st.Files = append(st.Files, gfile{f.Path, f.Add, f.Del})
+			st.Files = append(st.Files, gfile{Path: f.Path, Add: f.Add, Del: f.Del, hunks: hunkSpans(f)})
 		}
 		for _, m := range mdSpan.FindAllStringSubmatch(fs.Title, -1) {
 			if m[1] == "" { // a label, no `code`
@@ -109,8 +115,21 @@ func (v *view) guideView() *guide {
 		}
 		slices.SortFunc(st.Reach, func(a, b greach) int { return cmp.Or(cmp.Compare(b.N, a.N), cmp.Compare(a.Name, b.Name)) })
 		st.Reach = st.Reach[:min(len(st.Reach), maxGuideReach)]
-		for _, k := range v.found {
+		spans := v.stopSpans(st.N, fs)
+		if v.Route == nil { // no route: the findings in its files are the stop's, each opens its hunk
+			for i := range v.found {
+				if p, l := v.findingAt(i); in[p] && l > 0 {
+					spans[p] = append(spans[p], [2]int{l, l})
+				}
+			}
+		}
+		st.pick(spans)
+		for i, k := range v.found {
 			if !slices.ContainsFunc(k.Paths, func(p string) bool { return in[p] }) { // Place is the part's label, not the path
+				continue
+			}
+			if v.Route != nil && !st.shows(v.findingAt(i)) {
+				st.Also = append(st.Also, k)
 				continue
 			}
 			st.Findings = append(st.Findings, k)
@@ -130,6 +149,195 @@ func (v *view) guideView() *guide {
 	}
 	g.Facts = v.facts(g)
 	return g
+}
+
+// stopSpans is the lines of each file that hold stop n's code: the declarations of its route nodes that its texts
+// are about (stopNodes). A declaration's lines are the index's, else read off the file (declEnd).
+func (v *view) stopSpans(n int, fs review.Step) map[string][][2]int {
+	spans := map[string][][2]int{}
+	for _, x := range v.stopNodes(n, fs) {
+		if x.Path == "" || x.Line < 1 {
+			continue
+		}
+		s := [2]int{x.Line, declEnd(v.Sources[x.Path], x.Line)}
+		for _, ss := range v.Symbols {
+			for _, y := range ss {
+				if y.Path == x.Path && y.Line == x.Line && y.To >= y.Line {
+					s = [2]int{min(cmp.Or(y.From, y.Line), y.Line), y.To}
+				}
+			}
+		}
+		spans[x.Path] = append(spans[x.Path], s)
+	}
+	return spans
+}
+
+// stopNodes is the route's nodes of stop n that its texts are about: the flows through the nodes whose names its
+// title, why, check and case say the most words of; all of the stop's nodes when they say none.
+// ponytail: word overlap, no stemming ("face" isn't "faces"); a stop's flows from the guide pass if it misses.
+func (v *view) stopNodes(n int, fs review.Step) []RNode {
+	if v.Route == nil {
+		return nil
+	}
+	text := fs.Title + " " + fs.Why + " " + fs.Check
+	if fs.IO != nil {
+		text += " " + fs.IO.Before + " " + fs.IO.After
+	}
+	said := map[string]bool{}
+	for _, w := range nameWords(text) {
+		said[w] = true
+	}
+	var mine []RNode
+	score, best := map[string]int{}, 0
+	for _, x := range v.Route.Nodes {
+		if x.Stop != n {
+			continue
+		}
+		mine = append(mine, x)
+		for _, w := range nameWords(x.Label[strings.LastIndex(x.Label, ".")+1:]) {
+			if said[w] {
+				score[x.ID]++
+			}
+		}
+		best = max(best, score[x.ID])
+	}
+	if best == 0 {
+		return mine
+	}
+	flows := map[string]bool{}
+	for _, e := range v.Route.Edges {
+		if e.Flow != "" && (score[e.From] == best || score[e.To] == best) {
+			flows[e.Flow] = true
+		}
+	}
+	on := map[string]bool{}
+	for _, e := range v.Route.Edges {
+		if flows[e.Flow] {
+			on[e.From], on[e.To] = true, true
+		}
+	}
+	return slices.DeleteFunc(mine, func(x RNode) bool { return score[x.ID] < best && !on[x.ID] })
+}
+
+// nameWords is s's words in lower case, a name's camelCase and snake_case parts apart, without the short ones and
+// those every other name has (get, handle …).
+func nameWords(s string) []string {
+	var out []string
+	w := []rune{}
+	flush := func() {
+		if x := strings.ToLower(string(w)); len(w) > 2 && !commonWords[x] {
+			out = append(out, x)
+		}
+		w = w[:0]
+	}
+	var prev rune
+	for _, r := range s {
+		switch {
+		case !unicode.IsLetter(r) && !unicode.IsDigit(r):
+			flush()
+		case unicode.IsUpper(r) && unicode.IsLower(prev):
+			flush()
+			w = append(w, r)
+		default:
+			w = append(w, r)
+		}
+		prev = r
+	}
+	flush()
+	return out
+}
+
+var commonWords = map[string]bool{"get": true, "set": true, "for": true, "with": true, "from": true, "and": true, "the": true, "new": true, "handle": true, "has": true, "all": true}
+
+// declEnd is the last line of the declaration that starts at line n of src: its closing bracket at its own indent,
+// else the line before the next one indented no deeper; n when src doesn't have it.
+func declEnd(src string, n int) int {
+	lines := strings.Split(src, "\n")
+	if n < 1 || n > len(lines) {
+		return n
+	}
+	base := indent(lines[n-1])
+	for i := n; i < len(lines); i++ {
+		t := strings.TrimSpace(lines[i])
+		if t == "" || indent(lines[i]) > base || strings.HasPrefix(t, ")") || strings.HasPrefix(t, "]") { // a signature's own lines
+			continue
+		}
+		if (strings.HasPrefix(t, "}") || t == "end") && indent(lines[i]) == base {
+			return i + 1
+		}
+		return i
+	}
+	return len(lines)
+}
+
+// hunkSpans is the new lines each of f's hunks shows, first to last; one that only removes, the line it is at.
+func hunkSpans(f *file) [][2]int {
+	var out [][2]int
+	fresh := false
+	for _, l := range f.Lines {
+		if l.Class == "hunk" {
+			at := 0
+			if m := hunk.FindStringSubmatch(l.Text); m != nil {
+				at, _ = strconv.Atoi(m[2])
+			}
+			out, fresh = append(out, [2]int{at, at}), true
+			continue
+		}
+		if n, err := strconv.Atoi(l.No); err == nil && len(out) > 0 {
+			if h := &out[len(out)-1]; fresh {
+				*h, fresh = [2]int{n, n}, false
+			} else {
+				h[1] = n
+			}
+		}
+	}
+	return out
+}
+
+// pick opens each file's hunks that overlap its spans, the rest fold; a file none overlaps shows whole. The first
+// picked hunk is the stop's At.
+func (st *gstop) pick(spans map[string][][2]int) {
+	for i := range st.Files {
+		f := &st.Files[i]
+		f.open = nil
+		for j, h := range f.hunks {
+			if slices.ContainsFunc(spans[f.Path], func(s [2]int) bool { return s[0] <= h[1] && h[0] <= s[1] }) {
+				f.open = append(f.open, j)
+			}
+		}
+		if f.open == nil || len(f.open) == len(f.hunks) {
+			f.open = nil
+			continue
+		}
+		var ix []string
+		for _, j := range f.open {
+			ix = append(ix, strconv.Itoa(j))
+		}
+		f.Open = strings.Join(ix, " ")
+		if st.At == "" {
+			l := strconv.Itoa(f.hunks[f.open[0]][0])
+			f.First, st.At, st.AtHref = true, f.Path[strings.LastIndex(f.Path, "/")+1:]+":"+l, f.Path+":"+l
+		}
+	}
+}
+
+// shows is whether the stop shows line l of path: whole or in a hunk it opens. A finding on the file, no line, is the
+// file's; one in a file the stop doesn't show (its title names it) stays as it was.
+func (st *gstop) shows(path string, l int) bool {
+	for _, f := range st.Files {
+		if f.Path == path {
+			return l == 0 || f.open == nil || slices.ContainsFunc(f.open, func(j int) bool { return f.hunks[j][0] <= l && l <= f.hunks[j][1] })
+		}
+	}
+	return true
+}
+
+// findingAt is the path and line of v.found[i]: its review.Comment's, "" and 0 for a card without one.
+func (v *view) findingAt(i int) (string, int) {
+	if i < len(v.Findings) {
+		return v.Findings[i].Path, v.Findings[i].Line
+	}
+	return "", 0
 }
 
 // stopCalls is the route's calls into and out of stop n's declarations, in flow order.

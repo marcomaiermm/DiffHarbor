@@ -1,6 +1,7 @@
 package report
 
 import (
+	"strings"
 	"testing"
 
 	"diffharbor/internal/review"
@@ -70,5 +71,56 @@ func TestPeople(t *testing.T) {
 		if got := people(c.in); got != c.want {
 			t.Errorf("people(%q) = %q, want %q", c.in, got, c.want)
 		}
+	}
+}
+
+// A stop opens the hunks that hold its route nodes, the ones its texts are about; a finding outside them goes to Also,
+// one inside stays the stop's. The first picked hunk is the Check's link.
+func TestGuideViewPicksHunks(t *testing.T) {
+	d := Data{
+		Diff: "diff --git a/svc/p.ts b/svc/p.ts\n--- a/svc/p.ts\n+++ b/svc/p.ts\n" +
+			"@@ -1,2 +1,2 @@\n-import a\n+import b\n x\n" +
+			"@@ -20,3 +20,3 @@\n merge() {\n-  old\n+  new\n" +
+			"@@ -40,3 +40,3 @@\n thumb() {\n-  old\n+  new\n",
+		Flow:     []review.Step{{Title: "`p.ts`: start a thumbnail job", Check: "Does it stop?", Files: []string{"svc/p.ts"}}},
+		Findings: []review.Comment{{Path: "svc/p.ts", Line: 21, Severity: "minor"}, {Path: "svc/p.ts", Line: 41, Severity: "major"}},
+		Route: &Route{
+			Nodes: []RNode{
+				{ID: "m", Label: "P.mergePerson", Path: "svc/p.ts", Line: 20, Stop: 1},
+				{ID: "t", Label: "P.handleGenerateThumbnail", Path: "svc/p.ts", Line: 40, Stop: 1},
+				{ID: "r", Label: "Repo.read", Path: "svc/r.ts", Line: 5},
+			},
+			Edges: []REdge{{From: "t", To: "r", Flow: "A", Order: 1}, {From: "m", To: "r", Flow: "B", Order: 1}},
+		},
+		Sources: map[string]string{"svc/p.ts": strings.Repeat("\n", 19) + "merge() {\n  new\n}\n" + strings.Repeat("\n", 16) + "thumb() {\n  new\n}\n"},
+	}
+	v := prepare(d)
+	v.found = []*card{{ID: "f1", Paths: []string{"svc/p.ts"}, Sev: "minor"}, {ID: "f2", Paths: []string{"svc/p.ts"}, Sev: "major"}}
+	s := v.guideView().Stops[0]
+	if f := s.Files[0]; f.Open != "2" || !f.First || s.At != "p.ts:40" || s.AtHref != "svc/p.ts:40" {
+		t.Errorf("files %+v, at %q %q", s.Files, s.At, s.AtHref)
+	}
+	if len(s.Findings) != 1 || s.Findings[0].ID != "f2" || s.Majors != 1 || s.Minors != 0 || len(s.Also) != 1 || s.Also[0].ID != "f1" {
+		t.Errorf("findings %v, also %v", s.Findings, s.Also)
+	}
+	v.Route = nil // no route: findings by file, and each opens its hunk
+	s = v.guideView().Stops[0]
+	if len(s.Findings) != 2 || len(s.Also) != 0 || s.Files[0].Open != "1 2" {
+		t.Errorf("no route: %+v", s)
+	}
+}
+
+func TestDeclEnd(t *testing.T) {
+	src := "class A {\n  f(\n    x,\n  ): void {\n    y()\n  }\n\n  g() {}\n}\ndef h():\n    pass\n\ndef i():\n"
+	for _, c := range []struct{ n, want int }{{2, 6}, {8, 8}, {10, 12}, {1, 9}, {99, 99}} {
+		if got := declEnd(src, c.n); got != c.want {
+			t.Errorf("declEnd(%d) = %d, want %d", c.n, got, c.want)
+		}
+	}
+}
+
+func TestNameWords(t *testing.T) {
+	if got := strings.Join(nameWords("handleGeneratePersonThumbnail get_by_id: a face's"), " "); got != "generate person thumbnail face" {
+		t.Errorf("nameWords = %q", got)
 	}
 }
