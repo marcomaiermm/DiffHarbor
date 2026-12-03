@@ -1,6 +1,6 @@
 name: CI
 
-# The Dockerfile is the test suite: go vet, go test, the review-guard tests and every tool's --version.
+# The Dockerfile is the test suite: depguard's package boundaries, go vet, go test, the review-guard tests and every tool's --version.
 # Required on main, so Renovate's automerge only lands what builds.
 on:
   pull_request:
