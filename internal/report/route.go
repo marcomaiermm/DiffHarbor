@@ -2,12 +2,12 @@ package report
 
 import (
 	"cmp"
+	"diffharbor/internal/diff"
 	"maps"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
-
-	"diffharbor/internal/diff"
 )
 
 // Route is the change at declaration level (Guide spec 2.1): from each entry down the calls of the changed
@@ -32,6 +32,7 @@ type RNode struct {
 	Col    string `json:"col"`
 	Status string `json:"status"` // new, changed, signature, unchanged
 	Stop   int    `json:"stop,omitempty"`
+	Test   bool   `json:"test,omitempty"` // affected: in a test file, as Reach counts tests: set by the page (routeCode)
 }
 
 // REdge is a call, a request or a query. Flow and Order: the Order-th edge of flow Flow ("A", 3); an affected
@@ -46,6 +47,7 @@ type REdge struct {
 	Verb   string `json:"verb,omitempty"` // db: reads, writes
 	Via    string `json:"via,omitempty"`  // interface: the interface the call goes through
 	At     string `json:"at,omitempty"`   // path:line of the call
+	Code   string `json:"code,omitempty"` // the call on that line, the Sequence's label: set by the page (routeCode)
 }
 
 // RFlow is an entry and the name of its flow: "A", "POST", "/orders/{id}/refunds"; Method "CALL" for a declaration
@@ -54,7 +56,9 @@ type RFlow struct {
 	ID     string `json:"id"`
 	Method string `json:"method,omitempty"`
 	Route  string `json:"route"`
-	Entry  string `json:"entry"` // the node it starts at
+	Entry  string `json:"entry"`          // the node it starts at
+	Open   bool   `json:"open,omitempty"` // the overview draws it, not a chip: set by the page (openFlows)
+	Walk   []int  `json:"walk,omitempty"` // the stops whose texts walk it: a stop draws these, the rest fold (guideView)
 }
 
 const maxRouteNodes, maxRouteEdges, maxFlows, maxRouteAffected = 40, 60, 6, 3
@@ -70,6 +74,10 @@ type routeCall struct {
 	Requests []OutsideCall
 }
 
+// logCall is a call to the project's own logger, `this.logger.error(…)`: a level on a type named for logging. It
+// moves no data, so the route leaves it out.
+var logCall = regexp.MustCompile(`^(?:\w*Logg(?:er|ing)\w*|Log(?:[A-Z]\w*)?)\.(?:log|trace|debug|verbose|info|warn|warning|error|fatal)$`)
+
 // downOf is the calls of k in line order, every call site: walk keeps a callee's first one on an added line; at
 // holds the changed declarations.
 func downOf(g map[declKey][]cgEdge, k declKey, at map[declKey][]*Symbol) []routeCall {
@@ -77,7 +85,7 @@ func downOf(g map[declKey][]cgEdge, k declKey, at map[declKey][]*Symbol) []route
 	reach := map[declKey]routeCall{} // a callee's tables and systems, once
 	for _, e := range g[k] {
 		t := e.dst()
-		if e.Kind != "calls" || e.TPath == "" || e.Line == 0 || t == k {
+		if e.Kind != "calls" || e.TPath == "" || e.Line == 0 || t == k || logCall.MatchString(e.TOwner+"."+e.TName) {
 			continue
 		}
 		r, ok := reach[t]
@@ -115,6 +123,8 @@ type routeKid struct {
 
 // BuildRoute is d's route; nil when the index found no changed declaration. Symbol.State is set as Render's page
 // does, by prepare.
+//
+//nolint:gocognit // the route step by step: declarations, entries, flows, affected callers
 func BuildRoute(d Data) *Route {
 	v := prepare(d)
 	b := &router{ // Edges [] not null: a lone declaration's flow has none, and the page filters them
@@ -173,8 +183,10 @@ func BuildRoute(d Data) *Route {
 	reached := map[declKey]bool{}
 	b.r.Cut += max(0, len(es)-maxFlows) // the entries past the budget
 	for _, e := range es[:min(len(es), maxFlows)] {
-		id := b.node(e.id, RNode{Label: e.route, Path: e.path, Line: e.line, Kind: "entry",
-			Type: map[bool]string{true: "call", false: "route"}[e.method == "CALL"], Col: "entry", Status: "unchanged"})
+		id := b.node(e.id, RNode{
+			Label: e.route, Path: e.path, Line: e.line, Kind: "entry",
+			Type: map[bool]string{true: "call", false: "route"}[e.method == "CALL"], Col: "entry", Status: "unchanged",
+		})
 		if id == "" {
 			break
 		}
@@ -199,11 +211,25 @@ func BuildRoute(d Data) *Route {
 			called[c.To] = true
 		}
 	}
+	// a flow starts at what runs: not at a type that calls nothing, nor at a class whose changed methods hold it
+	runs := func(k declKey) bool {
+		s := b.syms[k].s
+		if s.Kind != "type" { // a function, a method, a constant that holds an arrow function
+			return true
+		}
+		if len(s.down) == 0 {
+			return false
+		}
+		return !slices.ContainsFunc(changed, func(o declKey) bool {
+			c := b.syms[o].s
+			return o != k && c.Path == s.Path && c.From >= s.From && c.To <= s.To && c.From > 0
+		})
+	}
 	slices.SortStableFunc(changed, func(a, c declKey) int { return cmp.Compare(b.stopOf(a.Path), b.stopOf(c.Path)) })
 	for _, rest := range []bool{false, true} {
 		for _, k := range changed {
 			_, on := b.ids[declID(k)]
-			if reached[k] || on || (called[k] && !rest) {
+			if reached[k] || on || (called[k] && !rest) || !runs(k) {
 				continue
 			}
 			if len(b.r.Flows) >= maxFlows || b.full {
@@ -270,7 +296,7 @@ func (b *router) decl(k declKey) string {
 // the ways' calls; a changed declaration adds its own (Symbol.down) that the PR adds or that lead to another changed
 // one, an unchanged one only what it reaches.
 func (b *router) walk(f RFlow, start string, kids map[string][]routeKid, ways []Way) {
-	f.ID = string(rune('A' + len(b.r.Flows)))
+	f.ID = string(rune('A' + len(b.r.Flows))) //nolint:gosec // at most maxFlows
 	b.r.Flows = append(b.r.Flows, f)
 	b.flow, b.order = f.ID, 0
 	handlers := map[string]bool{}
@@ -294,11 +320,13 @@ func (b *router) walk(f RFlow, start string, kids map[string][]routeKid, ways []
 			for _, c := range rs.s.down {
 				// a long declaration the PR changes in one line calls much the PR doesn't touch: only the calls on
 				// added lines, and those into other changed declarations
-				if to, ok := b.syms[c.To]; !b.added[k.Path+":"+strconv.Itoa(c.At)] && !(ok && to.s.State != "") {
+				if to, ok := b.syms[c.To]; !b.added[k.Path+":"+strconv.Itoa(c.At)] && (!ok || to.s.State == "") {
 					continue
 				}
-				ks = append(ks, routeKid{to: declID(c.To), kind: map[bool]string{true: "interface", false: "call"}[c.Via != ""],
-					via: c.Via, at: k.Path + ":" + strconv.Itoa(c.At), line: c.At})
+				ks = append(ks, routeKid{
+					to: declID(c.To), kind: map[bool]string{true: "interface", false: "call"}[c.Via != ""],
+					via: c.Via, at: k.Path + ":" + strconv.Itoa(c.At), line: c.At,
+				})
 				if len(c.Stores)+len(c.Requests) > 0 {
 					if down == nil {
 						down = map[string][]routeKid{}
@@ -407,8 +435,10 @@ func (b *router) affected(changed []declKey) {
 			if r.Test || r.In == "" || n >= maxRouteAffected {
 				continue
 			}
-			from := b.node(declID(declKey{r.Path, r.owner, ownName(r.In)}), RNode{Label: r.In, Path: r.Path, Line: r.Line, Kind: "affected",
-				Type: "function", Col: "domain", Status: "unchanged"})
+			from := b.node(declID(declKey{r.Path, r.owner, ownName(r.In)}), RNode{
+				Label: r.In, Path: r.Path, Line: r.Line, Kind: "affected",
+				Type: "function", Col: "domain", Status: "unchanged",
+			})
 			if from == "" {
 				return
 			}

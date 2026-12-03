@@ -224,6 +224,9 @@ func TestTSEdges(t *testing.T) {
 		if e.SName == "view" {
 			t.Errorf("createElement(\"div\") names no store: %+v", e)
 		}
+		if e.TName == "fn" {
+			t.Errorf("client.fn.count(…) is a SQL function, no table: %+v", e)
+		}
 		if strings.HasPrefix(e.SName, "transaction") {
 			t.Errorf("a callback in a function is that function's, not a route: %+v", e)
 		}

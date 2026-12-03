@@ -75,7 +75,7 @@ func risks(fs []*file, env map[string]EnvVar) []risk {
 	n := names{env: map[string]*[2]string{}, defaults: map[string]bool{}, deps: map[string]*lib{}}
 	var data, ship, conf []riskItem
 	for _, f := range fs {
-		if f.Kind == "test" || diff.Skip.MatchString(f.Path) {
+		if f.Kind == "test" || f.Generated || diff.Skip.MatchString(f.Path) {
 			continue
 		}
 		var manifest *regexp.Regexp

@@ -48,8 +48,29 @@ const projects = () => {
     const n = want.length;
     for (const p of snap.getProjects())
       for (const r of p.parsedCommandLine.projectReferences || []) if (!known.has(r.path) && known.size < 64) known.add(r.path), want.push(r.path);
-    if (want.length === n) return snap.getProjects();
+    if (want.length === n) return unbased(snap);
   }
+};
+// unbased opens again, through a tsconfig of its own, a project that imports by baseUrl alone ("src/x"): TypeScript 7
+// resolves no import by it, only by paths. The new one extends the old with the paths baseUrl meant, same files
+const unbased = snap => {
+  const ps = snap.getProjects(), os = require("os"), path = require("path"); // path: a name the walk uses too
+  const swap = new Map();
+  for (const p of ps) {
+    const o = p.parsedCommandLine.options;
+    if (!o.baseUrl || o.paths?.["*"]) continue;
+    const paths = {}; // its own paths kept, made absolute: the new tsconfig sits elsewhere
+    for (const [k, vs] of Object.entries(o.paths || {})) paths[k] = vs.map(v => path.resolve(o.pathsBasePath || o.baseUrl, v));
+    paths["*"] = [o.baseUrl + "/*"];
+    const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "tsedges-")), "tsconfig.json");
+    fs.writeFileSync(f, JSON.stringify({ extends: p.configFileName, compilerOptions: { paths },
+      files: p.parsedCommandLine.fileNames, include: [] }));
+    swap.set(p.configFileName, f);
+  }
+  if (!swap.size) return ps;
+  const want = ps.map(p => swap.get(p.configFileName) || p.configFileName);
+  snap.dispose();
+  return api.createSnapshot({ openProjects: want }).getProjects();
 };
 const root = dir.endsWith("/") ? dir : dir + "/";
 const rel = p => (p.startsWith(root) && !p.includes("/node_modules/") ? p.slice(root.length) : "");
@@ -279,7 +300,7 @@ for (const file of program.getSourceFileNames()) {
     if (is.isCallExpression(n) || is.isNewExpression(n)) {
       const name = calleeName(n);
       const args = n.arguments || [];
-      if (name) calls.push({ n, at: need(name), scope: s });
+      if (name && !is.isDecorator(n.parent)) calls.push({ n, at: need(name), scope: s }); // `@GenerateSql(…)` is no call
       for (const a of args) wanted(a, idAt, sf);
       for (const a of args) if (is.isIdentifier(a) || is.isPropertyAccessExpression(a))
         refs.push({ call: n, n: a, at: need(is.isIdentifier(a) ? a : a.name), scope: s });
@@ -402,7 +423,8 @@ for (const file of program.getSourceFileNames()) {
         continue;
       }
       const s = syms2[c.sym], d = decl(s);
-      if (c.prop) { if (s?.declarations?.[0] && pkg(s.declarations[0].path) && !write.test(c.prop) && !read.test(c.prop)) { ch.store = { name: c.prop }; break } continue }
+      // `fn` is no table but the query builders' SQL functions: eb.fn.count(…), knex.fn.now(), sequelize.fn(…)
+      if (c.prop) { if (s?.declarations?.[0] && pkg(s.declarations[0].path) && c.prop !== "fn" && !write.test(c.prop) && !read.test(c.prop)) { ch.store = { name: c.prop }; break } continue }
       if (d && !d.fn && d.top) { ch.store = d; break }
     }
     if (!ch.store && ch.recv) typeless.push(ch);

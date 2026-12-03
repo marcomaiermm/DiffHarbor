@@ -31,7 +31,7 @@
   <span class="short t-only" data-short hidden>{{.Page.Status.Short}}</span>
   <span class="fchip" id="fchip" hidden><span class="ft"><span class="fsh">Showing </span><span id="fname"></span></span><button class="fx" type="button" aria-label="Show everything" data-clear>{{ico "x" 14}}</button></span>
 </div>
-<div class="tb-c"><span class="short" data-short hidden>{{.Page.Status.Short}}</span></div>
+<div class="tb-c"><a class="short" href="#stand" data-short hidden title="Where the PR stands, in the Report">{{.Page.Status.Short}}</a></div>
 <div class="tb-r">
   <span class="popwrap d-only"><button class="gb" id="key-btn" type="button" aria-expanded="false" aria-controls="keypop">Evidence key</button>
     <div class="pop pop-r keypop" id="keypop" role="dialog" aria-labelledby="key-title" hidden><div class="keyh"><p id="key-title" tabindex="-1">Evidence key</p><button class="ibtn" type="button" aria-label="Close" data-close>{{ico "x" 16}}</button></div>{{template "keylist" .}}</div></span>
@@ -62,7 +62,7 @@
 {{/* 5.3 Merge status */}}
 {{define "status"}}{{$s := .Page.Status}}<section class="msp" id="stand" aria-labelledby="h-stand">
   {{if eq $s.Kind "blocked"}}<span class="edge" aria-hidden="true" style="background: var(--critical);"></span>{{else if eq $s.Kind "waits"}}<span class="edge" aria-hidden="true" style="background: var(--line3);"></span>{{end}}
-  <div class="shd">{{if eq $s.Kind "blocked"}}<span style="color: var(--critical); display: inline-flex;">{{ico "octagon" 20}}</span>{{else if eq $s.Kind "waits"}}<span class="i2" style="display: inline-flex;">{{ico "pause" 20}}</span>{{else if eq $s.Kind "open"}}<span class="i2" style="display: inline-flex;">{{ico "circle-dashed" 20}}</span>{{else}}<span class="i2" style="display: inline-flex;">{{ico "circle" 20}}</span>{{end}}<h2 id="h-stand" tabindex="-1">{{$s.Head}}</h2>
+  <div class="shd">{{if eq $s.Kind "blocked"}}<span style="color: var(--critical); display: inline-flex;">{{ico "octagon" 20}}</span>{{else if eq $s.Kind "waits"}}<span class="i2" style="display: inline-flex;">{{ico "pause" 20}}</span>{{else if eq $s.Kind "open"}}<span class="i2" style="display: inline-flex;">{{ico "circle-dashed" 20}}</span>{{else}}<span class="i2" style="display: inline-flex;">{{ico "circle-check" 20}}</span>{{end}}<h2 id="h-stand" tabindex="-1">{{$s.Head}}</h2>
     {{if $s.Gate}}<span class="d-only" style="margin-left: auto;"><a class="glink" href="{{$s.Gate}}" data-gate>{{$s.GateText}}{{ico "arrow-down" 16}}</a></span>{{else if .Page.Before}}<span class="d-only" style="margin-left: auto;"><a class="glink" href="#before">Go to Before you merge{{ico "arrow-down" 16}}</a></span>{{end}}</div>
   <div class="slines">{{range $s.Lines}}{{template "mline" .}}{{end}}{{range $s.Note}}<p class="clears">{{.}}</p>{{end}}{{with $s.Clears}}<p class="clears">{{.}}</p>{{end}}
     {{with $s.Gate}}<p class="m-only"><a class="glink" href="{{.}}" data-gate>{{$s.GateText}}{{ico "arrow-down" 16}}</a></p>{{end}}</div>
@@ -120,7 +120,7 @@
 
 {{define "mkey"}}<span>{{if eq .K "heavy"}}<svg width="24" height="12" viewBox="0 0 24 12" aria-hidden="true"><path d="M1 6H23" stroke="currentColor" stroke-width="3" stroke-linecap="round"></path></svg>more calls
 {{- else if eq .K "iface"}}<svg width="24" height="12" viewBox="0 0 24 12" aria-hidden="true" fill="none"><path d="M1 6H22" stroke="currentColor" stroke-width="1" stroke-dasharray="4 4"></path><path d="M18 2L22 6L18 10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path></svg>called through an interface
-{{- else if eq .K "dash"}}<svg width="24" height="12" viewBox="0 0 24 12" aria-hidden="true"><path d="M1 6H23" stroke="currentColor" stroke-width="1" stroke-dasharray="4 4"></path></svg>named without a call
+{{- else if eq .K "dash"}}<svg width="24" height="12" viewBox="0 0 24 12" aria-hidden="true"><path d="M1 6H23" stroke="currentColor" stroke-width="1" stroke-dasharray="4 4"></path></svg>imports or types only
 {{- else if eq .K "dot"}}<svg width="24" height="12" viewBox="0 0 24 12" aria-hidden="true"><path d="M1 6H23" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2 4" stroke-linecap="round"></path></svg>a call out of the repo
 {{- else if eq .K "reach"}}<span aria-hidden="true" style="font: 400 12px var(--mono); color: var(--ink2);">↗</span>named by code outside this PR
 {{- else if eq .K "db"}}{{ico "database" 12}}used a table this PR drops
@@ -181,6 +181,11 @@
   {{with .Page.Before}}<div class="sbody8 icards">{{range .}}{{template "card" .}}{{end}}</div><p class="nomatch" data-empty hidden></p>
   {{else}}<p class="none ln">{{template "chip" (ev "shown" "Diff")}}Nothing found that merging alone doesn't finish.</p>{{end}}
 </section>{{end}}
+
+{{/* every finding in one list: each row opens its card, in the part or the box it sits in */}}
+{{define "findings"}}{{with .Page.Found}}<section class="sec" id="findings" aria-labelledby="h-findings"><h2 class="sh" id="h-findings" tabindex="-1">Findings<span class="chip cnt" data-count>{{len .}}</span></h2><p class="ssub">Each opens where it sits in the change.</p>
+  <div class="selrows">{{range .}}{{template "prow" .}}{{end}}</div>
+</section>{{end}}{{end}}
 
 {{/* 5.8 Test changes */}}
 {{define "tests"}}{{$t := .Page.Tests}}<section class="sec" id="tests" aria-labelledby="h-tests"><h2 class="sh" id="h-tests" tabindex="-1">Tests{{with $t.Cards}}<span class="chip cnt" data-count>{{len .}}</span>{{end}}</h2>{{with index .Page.Subs "tests"}}<p class="ssub">{{.}}</p>{{end}}
@@ -280,7 +285,7 @@
   {{if eq .Kind "names"}}<p class="dbw">A text search at the head: the file names it and its table.</p>{{end}}
   <table class="dbg"><caption class="vh">{{if eq .Kind "names"}}Code that still names what this PR drops{{else}}What {{.Label}} does to the tables{{end}}</caption><thead class="vh"><tr><th scope="col">Code</th><th scope="col">What it does</th></tr></thead>
   <tbody>{{range $i, $r := .Rows}}<tr data-col="{{$i}}" data-ref="{{.Ref}}" data-ref-col="{{.Col}}" data-ln="{{.What}}"><th scope="row">{{if eq $.Kind "names"}}{{if .Href}}<a class="path" href="{{.Href}}">{{template "fic" .Name}}{{wb .Name}}</a>{{else}}<span class="path">{{template "fic" .Name}}{{wb .Name}}</span>{{end}}{{with .Text}}<code class="dbl" translate="no">{{.}}</code>{{end}}{{else}}{{if .Href}}<a class="lnk" href="{{.Href}}"><code translate="no">{{.Name}}</code></a>{{else}}<code translate="no">{{.Name}}</code>{{end}}{{end}}</th><td>{{.What}} <code translate="no">{{.Of}}</code>{{if and .Text (ne $.Kind "names")}} · {{.Text}}{{end}}</td></tr>{{end}}{{with .More}}<tr><td colspan="2">and {{.}} more</td></tr>{{end}}</tbody></table>
-  {{if .Cut}}<p class="dbw dbcut">The search stopped early, so this list may be short.</p>{{end}}
+  {{if .Cut}}<p class="dbw dbcut">The search stopped early, so this list may be short: <code class="cd">git grep -nw</code> at the head for each name above lists every place.</p>{{end}}
 </article>{{end}}
 {{define "dbr"}}<tr{{with .State}} data-st="{{.}}"{{end}} data-col="{{.Name}}"{{with .RefID}} data-ref="{{.}}" data-ref-col="{{$.RefCol}}"{{if $.Guess}} data-guess=""{{else}}{{if $.One}} data-one=""{{end}}{{if $.Need}} data-need=""{{end}}{{end}}{{end}}><th scope="row"><span class="dbsg" aria-hidden="true">{{.Sign}}</span><span class="dbk">{{if .PK}}{{ico "key-round" 12}}<span class="vh">Primary key: </span>{{end}}</span>{{if .Line}}<button class="cxl" type="button" data-at="{{.Path}}" data-line="{{.Line}}" aria-expanded="false" title="Show line {{.Line}}"><code translate="no">{{.Name}}</code></button>{{else}}<code translate="no">{{.Name}}</code>{{end}}<code class="dbty" translate="no">{{.Type}}</code>{{with .State}}<span class="vh">, {{.}}</span>{{end}}</th><td>{{.Note}}{{with .Ref}}{{if $.Note}} · {{end}}{{ico "arrow-right" 12}}{{if $.RefID}}<a class="lnk" href="#{{$.RefID}}"><code translate="no">{{.}}</code></a>{{else}}<code translate="no">{{.}}</code>{{end}}{{if $.Guess}} · by its name, no foreign key{{end}}{{with $.Act}} · {{.}}{{end}}{{end}}</td></tr>{{end}}
 {{/* a Terraform or OpenTofu block the PR changes, or one a changed block names: a card as a table's, a row an attribute.
@@ -302,14 +307,14 @@
     {{range .Conn}}{{template "conn" .}}{{end}}
     {{with .ConnMore}}<div data-more-rows hidden>{{range .}}{{template "conn" .}}{{end}}</div><p><button class="dlink" type="button" data-reveal>and {{plural (len .) "more part" "more parts"}}</button></p>{{end}}
     {{range .Tables}}{{template "conn" .}}{{end}}
-    {{with .TablesMore}}<div data-more-rows hidden>{{range .}}{{template "conn" .}}{{end}}</div><p><button class="dlink" type="button" data-reveal>and {{len .}} more</button></p>{{end}}
+    {{with .TablesMore}}<div data-more-rows hidden>{{range .}}{{template "conn" .}}{{end}}</div><p><button class="dlink" type="button" data-reveal>and {{plural (len .) "more table" "more tables"}}</button></p>{{end}}
     {{range .Outside}}<p>{{md .}}</p>{{end}}
     {{with .Reach}}<p>{{md .}} <button class="dlink" type="button" data-reveal>Show them</button></p><div data-more-rows hidden>{{range $.ReachList}}{{template "rdecl" .}}{{end}}</div>{{end}}
     {{with .DB}}<p>{{.}} <span class="cite">From git at the base</span></p>{{end}}
   </div></div>{{end}}
   {{with .Cards}}<div class="icards">{{range .}}{{template "card" .}}{{end}}</div>{{end}}
   {{with .Paths}}<div class="pgp"><h4>Call paths to a finding</h4>{{range .}}<div>{{template "path" .Path}}<p class="cfoot">{{.Says}}</p></div>{{end}}</div>{{end}}
-  {{with .Steps}}<div class="pgp"><div class="bh"><h4>Steps</h4>{{template "chip" (ev "inf" "Inferred by the review")}}{{if gt (len .) 1}}<button class="glink" type="button" data-all-steps>Open all steps</button>{{end}}</div><div class="steps">{{range .}}{{$s := .}}<div class="step" data-step><button class="sbtn" type="button" aria-expanded="false"><span class="sn">{{.N}}</span><span class="stt">{{.Title}}</span><span class="sf">{{plural (len .Files) "file" "files"}}</span><span class="rmark" aria-hidden="true"></span><span class="vh" data-rmark>, not read</span>{{ico "chevron-down" 16}}{{with .Why}}<span class="sw">{{md .}}</span>{{end}}</button>
+  {{with .Steps}}<div class="pgp"><div class="bh"><h4>Steps</h4>{{template "chip" (ev "inf" "Inferred by the review")}}{{if gt (len .) 1}}<button class="glink" type="button" data-all-steps>Open all steps</button>{{end}}</div><div class="steps">{{range .}}{{$s := .}}<div class="step" data-step><button class="sbtn" type="button" aria-expanded="false"><span class="sn">{{.N}}</span><span class="stt">{{md .Title}}</span><span class="sf">{{plural (len .Files) "file" "files"}}</span><span class="rmark" aria-hidden="true"></span><span class="vh" data-rmark>, not read</span>{{ico "chevron-down" 16}}{{with .Why}}<span class="sw">{{md .}}</span>{{end}}</button>
     <div class="sexp" hidden>{{with .Check}}<p class="ln13"><strong>Check</strong> · {{md .}}</p>{{end}}{{with .Tests}}<p class="ln13">Tests that reach it: {{range $i, $t := .}}{{sep $i (len $s.Tests)}}<code class="cd" translate="no">{{test $t}}</code>{{end}}{{with $s.More}} and {{.}} more{{end}}{{if not $s.Ran}} · not run here{{end}}.</p>{{end}}{{with .Graph}}{{template "graph" .}}{{end}}<div class="pfiles">{{range .Files}}{{template "file" .}}{{end}}</div></div></div>{{end}}</div></div>{{end}}
   {{with .Minors}}<div><button class="disc" type="button" aria-expanded="false" data-disc>{{ico "chevron-down" 16}}<span>Minor findings · {{len .}} · not counted</span></button><div class="icards" hidden>{{range .}}{{template "card" .}}{{end}}</div></div>{{end}}
   {{with .Loose}}<div><button class="disc" type="button" aria-expanded="{{if $.Steps}}false{{else}}true{{end}}" data-disc>{{ico "chevron-down" 16}}<span>{{if $.Steps}}Files in no step · {{len .}}{{else}}{{plural (len .) "file" "files"}}{{end}}</span></button><div class="pfiles"{{if $.Steps}} hidden{{end}}>{{range .}}{{template "file" .}}{{end}}</div></div>{{end}}
@@ -329,7 +334,7 @@
     {{with .More}}<p class="cxm"><button class="dlink" type="button" data-uses="{{$f.Name}}">{{if $f.Sites}}and {{plural . "more call" "more calls"}}{{else}}Show {{plural . "call" "calls"}}{{end}}</button></p>{{end}}
   </div>{{end}}
   {{if or .Names .More}}<p class="cxm">Also {{range $i, $n := .Names}}{{if $i}}, {{end}}{{template "cname" $n.Name}} <span class="x">×{{$n.N}}</span>{{end}}{{with .More}}{{if $r.Names}}, {{end}}{{range $i, $n := .}}{{if $i}}, {{end}}{{template "cname" $n.Name}} <span class="x">×{{$n.N}}</span>{{end}}{{end}}.</p>{{end}}
-  {{with .NoCall}}<p class="cxm">Named without a call: {{range $i, $n := .}}{{if $i}}, {{end}}{{template "cname" $n.Name}} <span class="x">×{{$n.N}}</span>{{end}}.</p>{{end}}
+  {{with .NoCall}}<p class="cxm">Imports or types only: {{range $i, $n := .}}{{if $i}}, {{end}}{{template "cname" $n.Name}} <span class="x">×{{$n.N}}</span>{{end}}.</p>{{end}}
 </div>{{end}}
 {{/* a declaration a connection names: it opens Every use */}}
 {{define "cname"}}<button class="cn" type="button" data-uses="{{.}}"><code translate="no">{{.}}</code></button>{{end}}
@@ -341,7 +346,7 @@
     <div class="krows">{{range .Rows}}<div class="krow"><span class="sw k-{{.Kind}}" aria-hidden="true"></span><span class="nm">{{.Name}}</span><span>{{plural .N "file" "files"}}</span><span class="lc">+{{thousands .Add}} −{{thousands .Del}}</span>
       <div class="cp2">{{template "chip" .Chip}}{{md .Text}}</div>
       {{if .N}}<div class="dz"><button class="disc" type="button" aria-expanded="false" data-disc>{{ico "chevron-down" 16}}<span>Show the {{plural .N "file" "files"}}</span></button><div hidden>{{with .Links}}<div class="dlinks">{{range .}}<a class="path" href="#{{.}}">{{template "fic" .}}{{wb .}}</a>{{end}}</div>{{end}}<div class="pfiles">{{range .Files}}{{template "file" .}}{{end}}</div></div></div>{{end}}</div>{{end}}</div></div>{{end}}
-  <dl class="clist">{{range .Page.Covered}}<div class="crow"><dt>{{.Label}}</dt><dd>{{if eq .Label "Open items"}}{{with $.Page.OpenKinds}}<p class="ln olinks"><span>{{$.Page.Open}}:</span> {{range $i, $o := .}}{{with sep $i (len $.Page.OpenKinds)}}<span class="osep">{{.}}</span>{{end}}<a class="lnk" href="{{$o.Href}}">{{$o.Text}}</a>{{end}}</p>{{else}}{{range .Lines}}{{template "mline" .}}{{end}}{{end}}{{else}}{{range .Lines}}{{template "mline" .}}{{end}}{{end}}</dd></div>{{end}}
+  <dl class="clist">{{range .Page.Covered}}<div class="crow"><dt>{{.Label}}</dt><dd>{{if eq .Label "Open items"}}{{with $.Page.OpenKinds}}<p class="ln olinks">{{if gt (len .) 1}}<span>{{$.Page.Open}} in all:</span> {{end}}{{range $i, $o := .}}{{with sep $i (len $.Page.OpenKinds)}}<span class="osep">{{.}}</span>{{end}}<a class="lnk" href="{{$o.Href}}">{{$o.Text}}</a>{{end}}</p>{{else}}{{range .Lines}}{{template "mline" .}}{{end}}{{end}}{{else}}{{range .Lines}}{{template "mline" .}}{{end}}{{end}}</dd></div>{{end}}
   {{range .Page.Kinds}}<div class="crow"><dt>{{.Name}}</dt><dd><p class="ln">{{plural (len .Files) "file" "files"}} · +{{thousands .Add}} −{{thousands .Del}}</p><div><button class="disc" type="button" aria-expanded="false" data-disc>{{ico "chevron-down" 16}}<span>Show the {{plural (len .Files) "file" "files"}}</span></button><div class="pfiles" hidden>{{range .Files}}{{template "file" .}}{{end}}</div></div></dd></div>{{end}}</dl>
   </div>
 </section>{{end}}

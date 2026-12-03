@@ -41,6 +41,7 @@ type page struct {
 	Brief      []bline
 	Map        *mapView
 	Before     []*card // Before you merge, in order
+	Found      []prow2 // Findings: every finding, a row each that opens its card where it sits
 	Gap        *card   // the code the review didn't read
 	Parts      []*pblock
 	DB         *dbView  // Changes, Database: the tables the migrations change
@@ -71,6 +72,7 @@ type mstatus struct {
 	Clears            string   // what ends the wait
 	Gate, GateText    string   // the link to the gate
 	Stats             []stat
+	Ran               string // the tests stat as the Guide's sentence: "No tests ran here: left to CI (test.yml)."
 }
 
 // mline is a line of the merge status, led by its chip, with a link after it.
@@ -177,7 +179,8 @@ type kindRow struct {
 
 // team is Who changed this code (5.11).
 type team struct {
-	People    string // the git log line; "" without history
+	People    string   // the git log line; "" without history
+	Names     []string // who committed to the files in those 12 months
 	NoHistory bool
 	Rows      []teamRow
 	New       string
@@ -466,6 +469,11 @@ func (v *view) status() mstatus {
 		ran.Second = "No test result reached this page"
 	}
 	st.Stats = append(st.Stats, ran)
+	second := strings.TrimSuffix(ran.Second, ".") // "No CI workflow on the base branch." ends in one already
+	st.Ran = "No tests ran here: " + strings.ToLower(second[:1]) + second[1:] + "."
+	if n := len(v.Data.Tests.Ran); n > 0 {
+		st.Ran = plural(n, "test", "tests") + " ran here: " + second + "."
+	}
 	// the files the review didn't read
 	unread, code := v.unread()
 	total := 0
@@ -499,26 +507,36 @@ func (v *view) status() mstatus {
 	return st
 }
 
-// openKinds is the open items by kind, each with a link to its first item: differences, before merging, major
-// findings, test changes, the gap.
-func (v *view) openKinds() []cline {
+// allCards is the page's cards in its order: Before you merge, the parts, the others, the tests.
+func (v *view) allCards() []*card {
 	p := &v.Page
-	var all []*card
-	all = append(all, p.Before...)
+	all := slices.Clone(p.Before)
 	for _, b := range p.Parts {
 		all = append(all, b.Cards...)
 	}
 	if p.Others != nil {
 		all = append(all, p.Others.Cards...)
 	}
-	all = append(all, p.Tests.Cards...)
+	return append(all, p.Tests.Cards...)
+}
+
+// itemKind is a kind of open item, as a card's Kind and in a sentence.
+type itemKind struct{ kind, one, many string }
+
+// itemKinds is the open items' kinds, in the status's order.
+var itemKinds = []itemKind{
+	{"Difference", "difference", "differences"},
+	{"Before merging", "before merging", "before merging"},
+	{"Major finding", "major finding", "major findings"},
+	{"Test change", "test change", "test changes"},
+}
+
+// openKinds is the open items by kind, each with a link to its first item: differences, before merging, major
+// findings, test changes, the gap.
+func (v *view) openKinds() []cline {
+	p, all := &v.Page, v.allCards()
 	var out []cline
-	for _, k := range []struct{ kind, one, many string }{
-		{"Difference", "difference", "differences"},
-		{"Before merging", "before merging", "before merging"},
-		{"Major finding", "major finding", "major findings"},
-		{"Test change", "test change", "test changes"},
-	} {
+	for _, k := range itemKinds {
 		var first *card
 		n := 0
 		for _, c := range all {
@@ -749,6 +767,7 @@ func (v *view) cards() {
 	for i, c := range v.Findings {
 		k := v.findingCard(i, c)
 		v.found = append(v.found, k)
+		p.Found = append(p.Found, prow2{Kind: k.Kind, Title: k.Title, Place: k.Place, Href: "#" + k.ID})
 	}
 	// the gates first, then the differences: those on a deploy box are read in Before you merge, the rest in their part
 	for _, g := range v.waiting() {
@@ -1194,6 +1213,7 @@ func (v *view) team() team {
 		all = append(all, p)
 	}
 	g := Aggregate(v.Knowledge, all)
+	t.Names = g.People
 	when := "the PR opened"
 	if !v.PR.Created.IsZero() {
 		when = v.PR.Created.Format(time.DateOnly)
@@ -1268,7 +1288,11 @@ func (v *view) team() team {
 // rail is the rail's rows (component 22): the sections, and a row per part with open items.
 func (v *view) rail() []railRow {
 	p := &v.Page
-	rs := []railRow{{Label: "Overview", Href: "#top"}, {Label: "Before you merge", Href: "#before", N: len(p.Before)}}
+	rs := []railRow{{Label: "Overview", Href: "#top"}}
+	if len(p.Found) > 0 {
+		rs = append(rs, railRow{Label: "Findings", Href: "#findings", N: len(p.Found)})
+	}
+	rs = append(rs, railRow{Label: "Before you merge", Href: "#before", N: len(p.Before)})
 	rs = append(rs, railRow{Label: "Changes", Href: "#read", N: p.ReadN()})
 	for _, b := range p.Parts {
 		if b.N > 0 {

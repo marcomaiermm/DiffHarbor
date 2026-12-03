@@ -693,7 +693,7 @@ func tipOf(l *MapLine, noKinds bool) string {
 	calls := l.Calls + l.Through
 	switch {
 	case calls == 0:
-		return n.Name + " ×" + strconv.Itoa(n.N) + " · no call"
+		return n.Name + " ×" + strconv.Itoa(n.N) + " · imports or types only"
 	case l.Calls == 0:
 		return n.Name + " ×" + strconv.Itoa(n.N) + " · " + plural(calls, "call", "calls") + " through " + viaWords(l.Via, false)
 	}
@@ -852,10 +852,10 @@ func (mv *mapView) words(v *view) {
 			a, says = append(a, t), append(says, sentenceCase(t)+".")
 		}
 		if len(r.names) > 0 {
-			a, says = append(a, "names "+upToParts(r.names)), append(says, "Names "+join(r.names)+" without a call.")
+			a, says = append(a, "names "+upToParts(r.names)), append(says, "Uses imports or types only from "+join(r.names)+".")
 		}
 		if len(r.namedBy) > 0 {
-			a, says = append(a, "named by "+upToParts(r.namedBy)), append(says, "Named without a call by "+join(r.namedBy)+".")
+			a, says = append(a, "named by "+upToParts(r.namedBy)), append(says, "Reached through imports or types only by "+join(r.namedBy)+".")
 		}
 		ts := tablesOf[b.part.ID]
 		for i, verb := range []string{"writes", "reads"} {

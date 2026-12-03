@@ -7,7 +7,9 @@ import (
 	"diffharbor/internal/ticket"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -425,6 +427,27 @@ func degradedData() Data {
 	return d
 }
 
+// Every script on the page parses: a template edit that breaks one leaves the whole page without its script.
+func TestPageScriptsParse(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("no node")
+	}
+	b, _, err := Render(largeData())
+	if err != nil {
+		t.Fatal(err)
+	}
+	re := regexp.MustCompile(`(?s)<script( type="module")?>(.*?)</script>`)
+	for i, m := range re.FindAllSubmatch(b, -1) {
+		f := filepath.Join(t.TempDir(), strconv.Itoa(i)+map[bool]string{true: ".mjs", false: ".js"}[len(m[1]) > 0])
+		if err := os.WriteFile(f, m[2], 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := exec.Command("node", "--check", f).CombinedOutput(); err != nil {
+			t.Errorf("script %d: %s", i, out)
+		}
+	}
+}
+
 func TestPageFixtures(t *testing.T) {
 	out := os.Getenv("REPORT_V4_OUT")
 	clock = func() time.Time { return time.Date(2026, 11, 14, 0, 0, 0, 0, time.UTC) }
@@ -445,7 +468,7 @@ func TestPageFixtures(t *testing.T) {
 			`<p class="mrl dp">Tables it writes</p>`, `<p class="mrl dp">Tables it only reads</p>`, `aria-label="items_view, a subquery`,
 			"A subquery the project declares. The scan doesn&#39;t follow it to the tables it reads.",
 			`<p class="mrl dp">Before merging</p>`, "Follow one path from", "Outside this PR, 4 places in code name 2 of the declarations it changes.",
-			`id="before"`, "Migration 0007 drops 1 table", `id="finding-1"`, "A failed charge still saves the order",
+			`id="before"`, "Migration 0007 drops 1 table", `id="finding-1"`, `<section class="sec" id="findings"`, `<a class="selrow" href="#finding-1">`, `<a class="rrow" href="#findings"><span>Findings</span>`, "A failed charge still saves the order",
 			`id="part-internal-orders"`, "How it connects", "Called from", `Writes <code translate="no">orders</code>`,
 			`id="covered"`, `id="team"`, "2 people committed to these files", "This page posts nothing.",
 			`<h2 id="h-stand" tabindex="-1">Blocked: test failed at abcdef0</h2>`, `<li data-rail-box="part:internal/orders">`,
