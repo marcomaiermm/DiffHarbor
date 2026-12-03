@@ -419,10 +419,12 @@ a.gnum { margin: 0 0 0 4px } a.gnum:hover { border-color: var(--acc) } @media (p
   }
   function seqFlow(f, here) {
     const key = `${here}:${f.id}`, all = opened.has(key), cap = `<b>${esc(f.id)}</b> ${esc([f.method, f.route].filter(Boolean).join(" "))}`;
-    const chip = t => `<figure class="gsqf off"><button type="button" class="gchip" data-open="${esc(key)}">${cap} · ${t}</button></figure>`;
+    const chip = (t, k = key) => `<figure class="gsqf off"><button type="button" class="gchip" data-open="${esc(k)}">${cap} · ${t}</button></figure>`;
     if (!here && !f.open && !all) return chip(plural(flowCalls(f).length, "call")); // the overview draws the flows its stops walk
     const { msgs, rows, shown } = seqRows(f, here, all), at = id => N.get(id)?.stop === here, parts = flowParts(f);
     if (here && !all && !whole && !rows.some(r => r.e) && !parts.some(at)) return chip(`${plural(msgs.length, "call")}, none at this stop`);
+    if (here && !all && !whole && !opened.has(key + ":on") && !f.walk?.includes(here) && R.flows.some(x => x.walk?.includes(here))) // a flow its texts don't walk folds, and opens as drawn
+      return chip(`${shown} of ${plural(msgs.length, "call")} at this stop`, key + ":on");
     const X = id => 10 + SW / 2 + parts.indexOf(id) * SX, base = 20 + SW + (parts.length - 1) * SX;
     const used = new Set(rows.filter(r => r.e && !r.off).flatMap(r => [r.e.from, r.e.to])), inS = id => !here || at(id);
     const act = {}; // per participant: where it comes in (a), where its last own call leaves (b), the calls that arrive (in)
@@ -537,7 +539,7 @@ a.gnum { margin: 0 0 0 4px } a.gnum:hover { border-color: var(--acc) } @media (p
     $("[data-rv]", fig).parentElement.hidden = narrow;
     const wb = $("[data-whole]", $(".grh", fig));
     if (wb) { wb.hidden = rv !== "seq"; wb.setAttribute("aria-pressed", whole); }
-    grb.innerHTML = rv === "list" ? flows.map(f => calls(f, here)).join("") : `<div class="gst">${rv === "map" ? map(here) : `<div class="gsqs">${R.flows.map(f => seqFlow(f, here)).join("").replace(/(<figure class="gsqf off">.*?<\/figure>)+/g, '<div class="gchips">$&</div>')}</div>`}</div>`; // chips side by side, close: one group
+    grb.innerHTML = rv === "list" ? flows.map(f => calls(f, here)).join("") : `<div class="gst">${rv === "map" ? map(here) : `<div class="gsqs">${(here ? [...R.flows].sort((a, b) => !!b.walk?.includes(here) - !!a.walk?.includes(here)) : R.flows).map(f => seqFlow(f, here)).join("").replace(/(<figure class="gsqf off">.*?<\/figure>)+/g, '<div class="gchips">$&</div>')}</div>`}</div>`; // chips side by side, close: one group
     for (const k of $$("[data-k]", fig)) k.hidden = !$(k.dataset.k, grb); // the legend names only the marks drawn
     const sq = $(".gk-seq", fig), f1 = rv === "list" ? flows[0]?.id : $(".gsqf[data-f]", grb)?.dataset.f; // the numbers of the flow drawn first
     if (sq && f1) sq.textContent = `${f1}1, ${f1}2 …: the calls of flow ${f1}, in order`;

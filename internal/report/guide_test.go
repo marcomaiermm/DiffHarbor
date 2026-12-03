@@ -279,7 +279,8 @@ func TestPeople(t *testing.T) {
 }
 
 // A stop opens the hunks that hold its route nodes, the ones its texts are about; a finding outside them goes to Also,
-// one inside stays the stop's. The first picked hunk is the Check's link.
+// one inside stays the stop's. The first picked hunk is the Check's link. The flows through those nodes are the ones
+// the stop walks: its page draws them, the rest fold.
 func TestGuideViewPicksHunks(t *testing.T) {
 	d := Data{
 		Diff: "diff --git a/svc/p.ts b/svc/p.ts\n--- a/svc/p.ts\n+++ b/svc/p.ts\n" +
@@ -295,6 +296,7 @@ func TestGuideViewPicksHunks(t *testing.T) {
 				{ID: "r", Label: "Repo.read", Path: "svc/r.ts", Line: 5},
 			},
 			Edges: []REdge{{From: "t", To: "r", Flow: "A", Order: 1}, {From: "m", To: "r", Flow: "B", Order: 1}},
+			Flows: []RFlow{{ID: "A", Entry: "t"}, {ID: "B", Entry: "m"}},
 		},
 		Sources: map[string]string{"svc/p.ts": strings.Repeat("\n", 19) + "merge() {\n  new\n}\n" + strings.Repeat("\n", 16) + "thumb() {\n  new\n}\n"},
 	}
@@ -307,10 +309,16 @@ func TestGuideViewPicksHunks(t *testing.T) {
 	if len(s.Findings) != 1 || s.Findings[0].ID != "f2" || s.Majors != 1 || s.Minors != 0 || len(s.Also) != 2 || s.Also[0].ID != "f1" || s.Also[1].ID != "f3" { // f3 lies past its hunk's last line
 		t.Errorf("findings %v, also %v", s.Findings, s.Also)
 	}
+	if fs := v.Route.Flows; !slices.Equal(fs[0].Walk, []int{1}) || fs[1].Walk != nil {
+		t.Errorf("walks %+v", fs)
+	}
 	v.Flow[0].Title = "`p.ts`: the jobs" // no node named: every node of the stop counts
 	s = v.guideView().Stops[0]
 	if len(s.Findings) != 2 || len(s.Also) != 1 || s.Files[0].Open != "1 2" {
 		t.Errorf("no name: %+v", s)
+	}
+	if fs := v.Route.Flows; !slices.Equal(fs[0].Walk, []int{1}) || !slices.Equal(fs[1].Walk, []int{1}) {
+		t.Errorf("no name, walks %+v", fs)
 	}
 	v.Route = nil // no route: findings by file, and each opens its hunk
 	s = v.guideView().Stops[0]

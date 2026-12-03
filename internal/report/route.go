@@ -59,6 +59,7 @@ type RFlow struct {
 	Route  string `json:"route"`
 	Entry  string `json:"entry"`          // the node it starts at
 	Open   bool   `json:"open,omitempty"` // the overview draws it, not a chip: set by the page (openFlows)
+	Walk   []int  `json:"walk,omitempty"` // the stops whose texts walk it: a stop draws these, the rest fold (guideView)
 }
 
 const maxRouteNodes, maxRouteEdges, maxFlows, maxRouteAffected = 40, 60, 6, 3

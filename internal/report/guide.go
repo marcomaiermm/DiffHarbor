@@ -146,7 +146,13 @@ func (v *view) guideView() *guide {
 		}
 		slices.SortFunc(st.Reach, func(a, b greach) int { return cmp.Or(cmp.Compare(b.N, a.N), cmp.Compare(a.Name, b.Name)) })
 		st.Reach = st.Reach[:min(len(st.Reach), maxGuideReach)]
-		spans := v.stopSpans(st.N, fs)
+		nodes, walk := v.stopNodes(st.N, fs)
+		spans := v.stopSpans(nodes)
+		for i := 0; v.Route != nil && i < len(v.Route.Flows); i++ { // a stop page draws the flows it walks, the rest fold
+			if f := &v.Route.Flows[i]; slices.Contains(walk, f.ID) && !slices.Contains(f.Walk, st.N) {
+				f.Walk = append(f.Walk, st.N)
+			}
+		}
 		if v.Route == nil { // no route: the findings in its files are the stop's, each opens its hunk
 			for i := range v.found {
 				if p, l := v.findingAt(i); in[p] && l > 0 {
@@ -313,11 +319,11 @@ func (v *view) openNamed(g *guide) []glink {
 	return out
 }
 
-// stopSpans is the lines of each file that hold stop n's code: the declarations of its route nodes that its texts
+// stopSpans is the lines of each file that hold a stop's code: the declarations of its route nodes that its texts
 // are about (stopNodes). A declaration's lines are the index's, else read off the file (declEnd).
-func (v *view) stopSpans(n int, fs review.Step) map[string][][2]int {
+func (v *view) stopSpans(nodes []RNode) map[string][][2]int {
 	spans := map[string][][2]int{}
-	for _, x := range v.stopNodes(n, fs) {
+	for _, x := range nodes {
 		if x.Path == "" || x.Line < 1 {
 			continue
 		}
@@ -334,12 +340,13 @@ func (v *view) stopSpans(n int, fs review.Step) map[string][][2]int {
 	return spans
 }
 
-// stopNodes is the route's nodes of stop n that its texts are about: the flows through the nodes whose names its
-// title, why, check and case say the most words of; all of the stop's nodes when they say none.
+// stopNodes is the route's nodes of stop n that its texts are about, and the flows it walks: the flows through the
+// nodes whose names its title, why, check and case say the most words of; all of the stop's nodes and their flows
+// when they say none.
 // ponytail: word overlap, no stemming ("face" isn't "faces"); a stop's flows from the guide pass if it misses.
-func (v *view) stopNodes(n int, fs review.Step) []RNode {
+func (v *view) stopNodes(n int, fs review.Step) ([]RNode, []string) {
 	if v.Route == nil {
-		return nil
+		return nil, nil
 	}
 	text := fs.Title + " " + fs.Why + " " + fs.Check
 	if fs.IO != nil {
@@ -363,14 +370,19 @@ func (v *view) stopNodes(n int, fs review.Step) []RNode {
 		}
 		best = max(best, score[x.ID])
 	}
-	if best == 0 {
-		return mine
+	top := map[string]bool{}
+	for _, x := range mine {
+		top[x.ID] = score[x.ID] == best
 	}
 	flows := map[string]bool{}
 	for _, e := range v.Route.Edges {
-		if e.Flow != "" && (score[e.From] == best || score[e.To] == best) {
+		if e.Flow != "" && (top[e.From] || top[e.To]) {
 			flows[e.Flow] = true
 		}
+	}
+	walk := slices.Sorted(maps.Keys(flows))
+	if best == 0 {
+		return mine, walk
 	}
 	on := map[string]bool{}
 	for _, e := range v.Route.Edges {
@@ -378,7 +390,7 @@ func (v *view) stopNodes(n int, fs review.Step) []RNode {
 			on[e.From], on[e.To] = true, true
 		}
 	}
-	return slices.DeleteFunc(mine, func(x RNode) bool { return score[x.ID] < best && !on[x.ID] })
+	return slices.DeleteFunc(mine, func(x RNode) bool { return score[x.ID] < best && !on[x.ID] }), walk
 }
 
 // nameWords is s's words in lower case, a name's camelCase and snake_case parts apart, without the short ones and
