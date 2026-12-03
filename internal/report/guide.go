@@ -10,6 +10,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"diffharbor/internal/checks"
+	"diffharbor/internal/diff"
 	"diffharbor/internal/review"
 )
 
@@ -37,9 +39,10 @@ type gfact struct {
 
 type glink struct{ Text, Href, Note string }
 
-// gcall is a call of the route at a stop: its number in its flow ("A3"), who calls whom, how, and the line.
+// gcall is a call of the route at a stop: its number in its flow ("A3"), who calls whom, how, and the line: At
+// names the file only where the row before is in another one, Href opens the line.
 type gcall struct {
-	No, From, To, How, Code, At, Status string
+	No, From, To, How, Code, At, Href, Status string
 }
 
 // gstop is a step of the reading order as a page: the guide's texts, its files, what outside the PR names its
@@ -60,6 +63,7 @@ type gstop struct {
 	Also                     []*card  // in its files, outside that code
 	At, AtHref               string   // the first hunk it picks, "person.service.ts:542"; "" when it shows its files whole
 	Calls                    []gcall
+	CallHow                  bool // a call that isn't a plain call: the table's How column
 	Blockers, Majors, Minors int
 	Nits                     int // apart from the minors, as the findings label them
 }
@@ -95,6 +99,9 @@ func (v *view) guideView() *guide {
 		return nil
 	}
 	v.routeCode()
+	if v.Route != nil {
+		openFlows(v.Route)
+	}
 	g := &guide{Story: v.Story}
 	for i, vs := range v.Steps[:v.NSteps] { // a step's texts and files from one Flow entry, numbered as the report's
 		fs := v.Flow[vs.Flow-1]
@@ -170,6 +177,7 @@ func (v *view) guideView() *guide {
 		}
 		st.Calls = v.stopCalls(st.N)
 		st.Flows = v.stopFlows(st.N)
+		st.CallHow = slices.ContainsFunc(st.Calls, func(c gcall) bool { return c.How != "call" })
 		g.Stops = append(g.Stops, st)
 	}
 	v.coverage(g)
@@ -537,42 +545,62 @@ func (v *view) stopCalls(n int) []gcall {
 	for _, x := range v.Route.Nodes {
 		node[x.ID] = x
 	}
+	inPR := map[string]bool{} // a line links only into a file the diff shows
+	for _, p := range diff.Paths(v.Diff) {
+		inPR[p] = true
+	}
 	var out []gcall
+	last := ""
 	for _, e := range v.Route.Edges {
 		a, b := node[e.From], node[e.To]
 		if a.Stop != n && b.Stop != n {
 			continue
 		}
-		c := gcall{From: a.Label, To: b.Label, Code: e.Code, At: e.At, Status: e.Status}
+		c := gcall{From: a.Label, To: b.Label, Code: e.Code, Status: e.Status}
 		if e.Flow != "" {
 			c.No = e.Flow + strconv.Itoa(e.Order)
+		}
+		if p, l, ok := strings.Cut(e.At, ":"); ok {
+			c.At = "line " + l
+			if inPR[p] {
+				c.Href = "#" + e.At
+			}
+			if p != last {
+				c.At = p[strings.LastIndex(p, "/")+1:] + ":" + l
+			}
+			last = p
 		}
 		c.How = cmp.Or(e.Verb, map[string]string{"http": "request", "interface": "via " + e.Via, "request": "request", "call": "call", "db": "query"}[e.Kind], e.Kind)
 		if e.Status == "affected" {
 			c.How = "outside the PR, still calls it"
+			if a.Test {
+				c.How = "a test outside the PR, still calls it"
+			}
 		}
 		out = append(out, c)
 	}
 	return out
 }
 
-// routeCode sets each edge's Code from the line it is on: the call's expression, the Sequence's arrow label.
-// The route is copied first: the caller's Data keeps its own.
+// routeCode sets each edge's Code from the line it is on: the call's expression, the Sequence's arrow label; a query
+// keeps none, the page says what it does to which table. An outside caller in a test file is marked a test. The
+// route is copied first: the caller's Data keeps its own.
 func (v *view) routeCode() {
 	if v.Route == nil {
 		return
 	}
 	r := *v.Route
-	r.Edges = slices.Clone(r.Edges)
+	r.Nodes, r.Edges, r.Flows = slices.Clone(r.Nodes), slices.Clone(r.Edges), slices.Clone(r.Flows)
 	node := map[string]RNode{}
-	for _, x := range r.Nodes {
+	for i, x := range r.Nodes {
+		r.Nodes[i].Test = x.Kind == "affected" && checks.IsTest(x.Path) // as Reach counts them
 		node[x.ID] = x
 	}
 	for i, e := range r.Edges {
 		p, l, ok := strings.Cut(e.At, ":")
 		n, _ := strconv.Atoi(l)
 		src := v.Sources[p]
-		if !ok || n < 1 || src == "" {
+		if !ok || n < 1 || src == "" || e.Kind == "db" {
 			continue
 		}
 		lines := strings.SplitN(src, "\n", n+1)
@@ -587,14 +615,15 @@ func (v *view) routeCode() {
 // maxCallText is the runes of an arrow's label.
 const maxCallText = 44
 
-// callText is the call of name on line: "svc.Create(ctx, req)", from the receiver to the closing parenthesis;
-// the trimmed line when the name isn't called on it.
+// callText is the call of name on line: "svc.Create(ctx, req)", from the receiver to the closing parenthesis, the
+// receiver left out where name has an owner (its box names it: "Create(ctx, req)"); the trimmed line when the name
+// isn't called on it; "this." and a chain's leading dot say nothing. A long call keeps its called name whole and its end.
 func callText(line, name string) string {
 	line = strings.TrimSpace(line)
 	short := name[strings.LastIndexAny(name, "./")+1:]
 	if i := strings.Index(line, short+"("); short != "" && i >= 0 {
 		s := i
-		for s > 0 && (line[s-1] == '.' || line[s-1] == '_' || unicode.IsLetter(rune(line[s-1])) || unicode.IsDigit(rune(line[s-1]))) {
+		for !strings.Contains(name, ".") && s > 0 && (line[s-1] == '.' || line[s-1] == '_' || unicode.IsLetter(rune(line[s-1])) || unicode.IsDigit(rune(line[s-1]))) {
 			s--
 		}
 		d, e := 0, len(line)
@@ -613,11 +642,74 @@ func callText(line, name string) string {
 	if i := strings.Index(line, " //"); i >= 0 {
 		line = line[:i]
 	}
-	line = strings.TrimSpace(strings.TrimSuffix(line, "{"))
+	line = strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(strings.TrimSuffix(line, "{")), "this."), ".")
 	if r := []rune(line); len(r) > maxCallText {
-		line = string(r[:maxCallText-1]) + "…"
+		h := max(maxCallText*2/3, min(slices.Index(r, '(')+1, maxCallText-9)) // the called name stays whole where it fits
+		line = string(r[:h]) + "…" + string(r[len(r)-(maxCallText-h-1):])
 	}
 	return line
+}
+
+// openFlows orders r's flows for the overview: the fewest that reach every stop come first, open, by their
+// first stop; the others follow as chips. Without a box at a stop every flow is open.
+func openFlows(r *Route) {
+	stop := map[string]int{}
+	for _, n := range r.Nodes {
+		stop[n.ID] = n.Stop
+	}
+	at, first := make([]map[int]bool, len(r.Flows)), make([]int, len(r.Flows))
+	for i, f := range r.Flows {
+		at[i], first[i] = map[int]bool{}, 1<<30
+		ids := []string{f.Entry}
+		for _, e := range r.Edges {
+			if e.Flow == f.ID {
+				ids = append(ids, e.From, e.To)
+			}
+		}
+		for _, id := range ids {
+			if s := stop[id]; s > 0 {
+				at[i][s], first[i] = true, min(first[i], s)
+			}
+		}
+	}
+	seen := map[int]bool{}
+	for {
+		best, most := -1, 0
+		for i := range r.Flows {
+			n := 0
+			for s := range at[i] {
+				if !seen[s] {
+					n++
+				}
+			}
+			if !r.Flows[i].Open && (n > most || n == most && n > 0 && first[i] < first[best]) {
+				best, most = i, n
+			}
+		}
+		if best < 0 {
+			break
+		}
+		r.Flows[best].Open = true
+		maps.Copy(seen, at[best])
+	}
+	if len(seen) == 0 {
+		for i := range r.Flows {
+			r.Flows[i].Open = true
+		}
+	}
+	idx := map[string]int{}
+	for i, f := range r.Flows {
+		idx[f.ID] = i
+	}
+	slices.SortStableFunc(r.Flows, func(a, b RFlow) int {
+		if a.Open != b.Open {
+			return map[bool]int{true: -1, false: 1}[a.Open]
+		}
+		if a.Open {
+			return cmp.Compare(first[idx[a.ID]], first[idx[b.ID]])
+		}
+		return 0
+	})
 }
 
 // facts is the overview's tiles, each only when it has something to say.

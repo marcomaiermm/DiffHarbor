@@ -177,18 +177,75 @@ func TestStopFlows(t *testing.T) {
 	}
 }
 
+// A box that names the owner takes the receiver off the arrow; a long call keeps its end.
 func TestCallText(t *testing.T) {
 	for _, c := range []struct{ line, name, want string }{
-		{"\tif err := s.repo.Create(ctx, refund(req)); err != nil {", "refunds.Repo.Create", "s.repo.Create(ctx, refund(req))"},
-		{"  return await this.personRepository.getById(id);", "PersonRepository.getById", "this.personRepository.getById(id)"},
-		{"x := pricing.LineTotal(", "pricing.LineTotal", "pricing.LineTotal("},
+		{"\tif err := s.repo.Create(ctx, refund(req)); err != nil {", "refunds.Repo.Create", "Create(ctx, refund(req))"},
+		{"  return await this.personRepository.getById(id);", "PersonRepository.getById", "getById(id)"},
+		{"  const d = await this.media.getSize(path);", "getSize", "media.getSize(path)"},
+		{"    const d = await this.mediaRepository.getImageDimensions(asset.previewPath);", "getImageDimensions", "mediaRepository.getImageDimensions(…iewPath)"},
+		{"x := pricing.LineTotal(", "pricing.LineTotal", "LineTotal("},
+		{"      .select(withFaceSearch)", "withFaceSearch", "select(withFaceSearch)"},
 		{"\tdefer close() {", "orders.Save", "defer close()"},
 		{"    return this.db // the kysely handle", "PersonRepository.db", "return this.db"},
-		{"\tv := strings.Repeat(\"abcdefghij\", 9) + compute(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)", "x.compute", "compute(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…"},
+		{"\tv := strings.Repeat(\"abcdefghij\", 9) + compute(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)", "compute", "compute(aaaaaaaaaaaaaaaaaaaaa…aaaaaaaaaaaaa)"},
+		{"    await this.personRepository.update({ id, thumbnailPath, faceAssetId: face.id });", "PersonRepository.update", "update({ id, thumbnailPath, f…Id: face.id })"},
 	} {
 		if got := callText(c.line, c.name); got != c.want {
 			t.Errorf("callText(%q, %q) = %q, want %q", c.line, c.name, got, c.want)
 		}
+	}
+}
+
+// The overview opens the fewest flows that show every stop, by their first stop; the rest are chips, in their order.
+// B shows stops 1 and 3, D stop 2, A only stop 1 again; C has no stop's box.
+func TestOpenFlows(t *testing.T) {
+	r := &Route{
+		Nodes: []RNode{{ID: "a", Stop: 1}, {ID: "b", Stop: 3}, {ID: "b2", Stop: 1}, {ID: "c"}, {ID: "d", Stop: 2}, {ID: "t"}},
+		Edges: []REdge{{From: "b", To: "b2", Flow: "B"}, {From: "c", To: "t", Flow: "C"}, {From: "d", To: "t", Flow: "D"}},
+		Flows: []RFlow{{ID: "A", Entry: "a"}, {ID: "D", Entry: "d"}, {ID: "B", Entry: "b"}, {ID: "C", Entry: "c"}}, // D before B: the order comes from the stops
+	}
+	openFlows(r)
+	var got []string
+	for _, f := range r.Flows {
+		got = append(got, f.ID+map[bool]string{true: "+"}[f.Open])
+	}
+	if s := strings.Join(got, " "); s != "B+ D+ A C" {
+		t.Errorf("flows %s, want B+ D+ A C", s)
+	}
+	none := &Route{Nodes: []RNode{{ID: "a"}}, Flows: []RFlow{{ID: "A", Entry: "a"}}}
+	if openFlows(none); !none.Flows[0].Open {
+		t.Error("without stops every flow is open")
+	}
+}
+
+// A stop's calls: the file once per run of rows, a link to each line, a query by its verb, a test caller as a test.
+func TestStopCalls(t *testing.T) {
+	v := &view{}
+	v.Diff = "diff --git a/src/svc.ts b/src/svc.ts\n--- a/src/svc.ts\n+++ b/src/svc.ts\n@@ -1 +1 @@\n-a\n+b\n"
+	v.Route = &Route{
+		Nodes: []RNode{
+			{ID: "s", Label: "Svc.run", Stop: 1},
+			{ID: "r", Label: "Repo.get"},
+			{ID: "t", Label: "items"},
+			{ID: "f", Label: "make", Path: "test/factory.ts", Kind: "affected"},
+			{ID: "e", Label: "spec", Path: "e2e/src/api.ts", Kind: "affected"},
+		},
+		Edges: []REdge{
+			{From: "s", To: "r", Kind: "call", Flow: "A", Order: 1, At: "src/svc.ts:4"},
+			{From: "s", To: "t", Kind: "db", Verb: "reads", Flow: "A", Order: 2, At: "src/svc.ts:9"},
+			{From: "f", To: "s", Kind: "call", Status: "affected", At: "test/factory.ts:3"},
+			{From: "e", To: "s", Kind: "call", Status: "affected", At: "e2e/src/api.ts:7"},
+		},
+	}
+	v.routeCode()
+	if !v.Route.Nodes[3].Test || v.Route.Nodes[4].Test {
+		t.Error("an outside caller in test/ is a test, one in e2e/ isn't: Reach counts it")
+	}
+	got := v.stopCalls(1)
+	if len(got) != 4 || got[2].Href != "" || got[3].How != "outside the PR, still calls it" || got[0].At != "svc.ts:4" || got[0].Href != "#src/svc.ts:4" || got[1].At != "line 9" || got[1].How != "reads" ||
+		got[2].At != "factory.ts:3" || got[2].How != "a test outside the PR, still calls it" {
+		t.Errorf("%+v", got)
 	}
 }
 
