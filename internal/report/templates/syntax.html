@@ -247,14 +247,14 @@ const split = table => {
   };
   for (const row of [...table.tBodies].flatMap(b => [...b.rows])) {
     const fold = row.closest("tbody.fold");
-    if (row.matches("tr.fold-head")) {
+    if (row.matches("tr.fold-head:not(.gout)")) {
       flush();
       const b = el("button", "split-fold" + (fold.classList.contains("open") ? " open" : ""), ...clone(row.querySelector(".fold-toggle")));
       b.type = "button";
       b.addEventListener("click", () => { row.querySelector(".fold-toggle").click(); split(table); });
       box.append(b);
       lineOf.set(row, b);
-    } else if (row.matches("tr.gone") || fold && !fold.classList.contains("open")) {
+    } else if (row.matches("tr.gone, tr.gout") || fold && !fold.classList.contains("open")) {
       continue;
     } else if (row.matches("tr.gap")) { // its buttons click the table's
       flush();
@@ -303,8 +303,11 @@ const split = table => {
   }
   flush();
   built.add(table);
-  table.parentElement.querySelector(":scope > .split")?.remove();
+  const old = table.parentElement.querySelector(":scope > .split");
+  const had = old ? [...old.querySelectorAll(".split-bar .hunk-seen")].indexOf(document.activeElement) : -1; // a hunk's Fold keeps the focus when drawn anew
+  old?.remove();
   table.after(box);
+  if (had >= 0) box.querySelectorAll(".split-bar .hunk-seen")[had]?.focus();
   if (keep?.table === table) {
     if (keep.row.isConnected) {
       const bs = [...lineOf.get(keep.row)?.querySelectorAll("button") || []];
