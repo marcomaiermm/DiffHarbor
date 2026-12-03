@@ -121,6 +121,20 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 		p.Status(sha, "success", "Skipped: bot author")
 		return nil
 	}
+	// Someone else's PR runs none of its code until a maintainer asks: only they can (trusted comments). Both lists
+	// hold where set, so a repo's review.json narrows the server's, never widens it.
+	login, list := pr.User.Login, ""
+	switch {
+	case !listed(ReviewAuthors, login):
+		list = "the server's `REVIEW_AUTHORS`"
+	case !listed(cfg.ReviewAuthors, login):
+		list = "`authors`"
+	}
+	if list != "" && !manual {
+		s.Write(fmt.Sprintf("⏭️ **Review skipped:** `%s` is not in %s. Comment `@%s review` for one.", login, list, f.Bot()), "")
+		p.Status(sha, "success", "Skipped: author")
+		return nil
+	}
 	// The lighthouse comes from this server when it has a public URL, else from the docs site: the forge fetches it.
 	// GitHub picks a <source> by its theme setting; elsewhere the <img> follows the OS's color scheme.
 	img := cmp.Or(ReportURL, "https://marcomaiermm.github.io/DiffHarbor") + "/reviewing"
@@ -584,6 +598,14 @@ func failing(t checks.Tests) int {
 
 // ReportURL is where the server serves reports (REPORT_URL); "" = no reports.
 var ReportURL string
+
+// ReviewAuthors is REVIEW_AUTHORS: the logins whose PRs get reviewed without asking on every repo; nil = everyone's.
+var ReviewAuthors []string
+
+// listed reports whether login is in authors, in any case; no authors lists everyone.
+func listed(authors []string, login string) bool {
+	return len(authors) == 0 || slices.ContainsFunc(authors, func(a string) bool { return strings.EqualFold(a, login) })
+}
 
 // maxVersions is the reports a PR keeps, one per reviewed head: the newest.
 const maxVersions = 10

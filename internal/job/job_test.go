@@ -71,6 +71,48 @@ func TestReviewSkipsBaseBranch(t *testing.T) {
 	}
 }
 
+// authors: someone else's PR is skipped, green, unless asked for; a listed login, in any case, is reviewed.
+func TestReviewSkipsAuthor(t *testing.T) {
+	for _, c := range []struct {
+		action, login string
+		skip          bool
+	}{{"opened", "someone", true}, {"manual", "someone", false}, {"opened", "marco", false}} {
+		pr := &skipPR{cfg: `{"authors":["Marco"]}`}
+		if err := reviewAs(t, pr, c.action, c.login); c.skip && (err != nil || pr.status != "success Skipped: author" ||
+			!strings.Contains(pr.notes[0], "`someone` is not in `authors`")) || !c.skip && !passed(err) {
+			t.Errorf("%+v: %v %q", c, err, pr.status)
+		}
+	}
+}
+
+// REVIEW_AUTHORS holds on every repo, with or without review.json, and a repo's authors can't widen it.
+func TestReviewSkipsServerAuthor(t *testing.T) {
+	ReviewAuthors = []string{"marco"}
+	t.Cleanup(func() { ReviewAuthors = nil })
+	for _, c := range []struct{ cfg, login string }{{`{}`, "someone"}, {`{"authors":["marco","someone"]}`, "someone"}} {
+		pr := &skipPR{cfg: c.cfg}
+		if err := reviewAs(t, pr, "opened", c.login); err != nil || pr.status != "success Skipped: author" ||
+			!strings.Contains(pr.notes[0], "not in the server's `REVIEW_AUTHORS`") {
+			t.Errorf("%s: %v %q %q", c.cfg, err, pr.status, pr.notes)
+		}
+	}
+	if err := reviewAs(t, &skipPR{cfg: `{}`}, "opened", "Marco"); !passed(err) {
+		t.Errorf("listed: %v", err)
+	}
+}
+
+// reviewAs reviews an open PR into main by login; past the gates it panics on panicForge.
+func reviewAs(t *testing.T, pr *skipPR, action, login string) error {
+	e := &forge.Event{Action: action}
+	e.Repository.ID, e.Repository.DefaultBranch = 1, "main"
+	e.PullRequest.State, e.PullRequest.Head.SHA, e.PullRequest.Base.Ref = "open", strings.Repeat("a", 40), "main"
+	e.PullRequest.User.Login = login
+	return Review(t.Context(), panicForge{skipForge{pr: pr}}, e, "")
+}
+
+// passed reports whether a review got past its gates: to panicForge's panic.
+func passed(err error) bool { return err != nil && strings.HasPrefix(err.Error(), "panic: boom") }
+
 // A draft gets no review on open by default: no status, no comment, ready_for_review brings it.
 func TestReviewSkipsDraft(t *testing.T) {
 	pr := &skipPR{}

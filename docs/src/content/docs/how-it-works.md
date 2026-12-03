@@ -85,6 +85,7 @@ Runners for both:
 
 - PRs from bots: Dependabot, Renovate, also a self-hosted one on a user token. Its branch starts with `renovate/` or `dependabot/`, or Renovate's hidden comments are in the description.
 - PRs into a branch other than the default branch or one in [`base_branches`](../per-repo/#reviewjson-reference).
+- PRs by someone not in [`authors`](../per-repo/#reviewjson-reference) or the server's [`REVIEW_AUTHORS`](../configuration/#forges), when set.
 
 ## The queue
 

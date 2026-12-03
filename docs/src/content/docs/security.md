@@ -4,7 +4,7 @@ description: What runs where, and whom to trust.
 ---
 
 :::caution
-The checks and the agent run the PR's code, also for PRs from forks. Install the bot only on repos whose PR authors you trust, such as your team.
+The checks and the agent run the PR's code, also for PRs from forks. Install the bot only on repos whose PR authors you trust, such as your team. On a public repo, list them in [`REVIEW_AUTHORS`](../configuration/#forges) on the server or in a repo's [`authors`](../per-repo/#reviewjson-reference): anyone else's PR then waits for a maintainer's `@<bot> review`.
 :::
 
 Within that:
