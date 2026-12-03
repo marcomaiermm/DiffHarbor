@@ -5,7 +5,7 @@ shows, one after the other. */}}
 
 {{define "gfind"}}{{if .Blockers}}<span class="gf gf-c">{{plural .Blockers "blocker" "blockers"}}</span>{{end}}{{if .Majors}}<span class="gf gf-m">{{.Majors}} major</span>{{end}}{{if .Minors}}<span class="gf">{{.Minors}} minor</span>{{end}}{{if .Nits}}<span class="gf">{{plural .Nits "nit" "nits"}}</span>{{end}}{{end}}
 
-{{define "groute"}}<figure class="groute" data-here="{{.}}" hidden><div class="grh"><div class="grt">{{if .}}<h3 class="gwh">Where this stop sits on the route</h3>{{else}}<h2>Route of the change</h2><span class="ghint">How the stops call each other; each box opens its stop.</span>{{end}}</div>{{if .}}<button type="button" class="gtab" data-whole aria-pressed="false">Whole route</button>{{end}}<span class="seg" role="group" aria-label="Route view"><button type="button" data-rv="seq" aria-pressed="true">Sequence</button><button type="button" data-rv="map" aria-pressed="false">Map</button><button type="button" data-rv="list" aria-pressed="false">List</button></span><span class="gtools btn-group" role="group" aria-label="Route" hidden><button type="button" class="btn" data-variant="outline" data-size="icon-sm" data-gact="fit" title="Fit to view" aria-label="Fit to view">{{icon "maximize" ""}}</button><button type="button" class="btn" data-variant="outline" data-size="icon-sm" data-gact="full" title="Full screen" aria-label="Full screen">{{icon "expand" ""}}</button></span></div><p class="grk"><span class="gk-d" data-k=".rn.new, .re.new"><i class="gk-new"></i>+ new</span><span class="gk-d" data-k=".rn.changed"><i class="gk-chg"></i>~ changed</span><span class="gk-d" data-k=".rn.signature"><i class="gk-sig"></i>( ) signature changed</span><span data-k=".gsb, .gsn"><b class="gsn">1</b>read at stop 1</span><span data-k=".rn.affected, .gout">▲ called from outside the PR</span><span class="gk-d" data-k=".re.interface">dotted: through an interface</span>{{if .}}<span class="gk-d"><i class="gk-here"></i>this stop · paler: the calls into and out of it</span>{{else}}<span class="gk-seq">A1, A2 …: the calls of flow A, in order</span>{{end}}<span class="gdrag" hidden><b>Drag</b> sideways · <b>Ctrl+scroll</b> zoom</span></p><div class="grb"></div><p class="gcut" hidden></p></figure>{{end}}
+{{define "groute"}}<figure class="groute" data-here="{{.}}" hidden><div class="grh"><div class="grt">{{if .}}<h3 class="gwh">Where this stop sits on the route</h3>{{else}}<h2>Route of the change</h2><span class="ghint">How the stops call each other; each box opens its stop.</span>{{end}}</div>{{if .}}<button type="button" class="gtab" data-whole aria-pressed="false">Whole route</button>{{end}}<span class="seg" role="group" aria-label="Route view"><button type="button" data-rv="seq" aria-pressed="true">Sequence</button><button type="button" data-rv="map" aria-pressed="false">Map</button><button type="button" data-rv="list" aria-pressed="false">List</button></span><span class="gtools btn-group" role="group" aria-label="Route" hidden><button type="button" class="btn" data-variant="outline" data-size="icon-sm" data-gact="fit" title="Fit to view" aria-label="Fit to view">{{icon "maximize" ""}}</button><button type="button" class="btn" data-variant="outline" data-size="icon-sm" data-gact="full" title="Full screen" aria-label="Full screen">{{icon "expand" ""}}</button></span></div><p class="grk"><span class="gk-d" data-k=".rn.new, .re.new"><i class="gk-new"></i>+ new</span><span class="gk-d" data-k=".rn.changed"><i class="gk-chg"></i>~ changed</span><span class="gk-d" data-k=".rn.signature"><i class="gk-sig"></i>( ) signature changed</span><span data-k=".gsb, .gsn"><b class="gsn">1</b> belongs to stop 1</span><span data-k=".rn.affected, .gout">▲ called from outside the PR</span><span class="gk-d" data-k=".re.interface">dotted: through an interface</span>{{if .}}<span class="gk-d"><i class="gk-here"></i>this stop · paler: the calls into and out of it</span>{{else}}<span class="gk-seq">A1, A2 …: the calls of flow A, in order</span>{{end}}<span class="gdrag" hidden><b>Drag</b> sideways · <b>Ctrl+scroll</b> zoom</span></p><div class="grb"></div><p class="gcut" hidden></p></figure>{{end}}
 
 {{define "guide"}}{{with .Page.Guide}}{{$n := len .Stops}}<div class="gv blockw" data-view="guide" id="guide">
 <svg width="0" height="0" style="position: absolute;" aria-hidden="true"><defs><marker id="g-ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 8 4 0 8z" fill="context-stroke"/></marker></defs></svg>
@@ -126,6 +126,7 @@ html[data-view="changes"] .lay { grid-template-columns: minmax(0, 1fr) } /* the 
 .diff tr.add .chg, .sl.add .chg { background: rgb(158 206 106 / 0.3) } .diff tr.del .chg { background: rgb(247 118 142 / 0.3) } .diff .chg, .sl .chg { color: var(--inkhi) !important }
 @media (max-width: 767px) { .cxc .cxi { white-space: normal; overflow-wrap: anywhere } }
 .gelse { margin: 12px 0 0; color: var(--ink2) } .gfile { margin: 0 } .gfile:has(+ .file) { display: none } .gadd { color: var(--add) } .gdel { color: var(--remove) }
+@media (max-width: 640px) { .gtab { gap: 6px } } /* "Calls 12", not "Calls12" */
 .gcalls-t { padding: 0; overflow-x: auto } .gcalls-t table { border-collapse: collapse; width: 100%; font-size: 13px }
 .gcalls-t th { text-align: left; font: 500 12px var(--sans); color: var(--ink3); padding: 8px 12px; border-bottom: 1px solid var(--line) }
 .gcalls-t td { padding: 6px 12px; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere } .gcalls-t tr:last-child td { border-bottom: 0 }
@@ -160,10 +161,11 @@ html[data-view="changes"] .lay { grid-template-columns: minmax(0, 1fr) } /* the 
 .rn.signature rect { fill: color-mix(in oklab, var(--k-type) 9%, var(--surface)); stroke: var(--k-type) } .rn.signature .sg { fill: var(--k-type) }
 .rn.affected rect { stroke: var(--line-ev); stroke-dasharray: 4 3 } .rn.affected text:not(.sub) { fill: var(--ink) } .rn.test text:not(.sub) { fill: var(--ink2) } .rn.test rect { stroke: var(--line3) } .rn .gtt { fill: var(--c-test) } .gcalls .gtt { color: var(--c-test) }
 .gsb rect { fill: var(--hover); stroke: var(--line3) } .gsb text { fill: var(--inkhi); font: 500 10.5px var(--mono) }
-.gsn { display: inline-block; min-width: 16px; margin-right: 5px; padding: 0 4px; border: 1px solid var(--line3); border-radius: 4px; background: var(--hover); color: var(--inkhi); font: 500 10.5px/14px var(--mono); text-align: center; text-decoration: none }
+.gsn { display: inline-block; min-width: 16px; padding: 0 4px; border: 1px solid var(--line3); border-radius: 4px; background: var(--hover); color: var(--inkhi); font: 500 10.5px/14px var(--mono); text-align: center; text-decoration: none }
 a.gsn { margin: 0 0 0 4px } a.gsn:hover { border-color: var(--acc) } @media (pointer: coarse) { a.gsn { min-width: 24px; line-height: 20px } } /* a finger's target */
 .rn.here rect { stroke: var(--acc); stroke-width: 3 } .rn.effect rect { rx: 2px } .rn.entry rect { rx: 12px }
-.rn[data-stop] { cursor: pointer } .rn[data-stop]:focus-visible { outline: none } .rn[data-stop]:focus-visible > rect { stroke: var(--acc); stroke-width: 2.5 }
+.rn .gsb rect { fill: var(--hover); stroke: var(--line3); stroke-width: 1; stroke-dasharray: none } /* the pills' look, whatever the box's status */
+.rn[data-stop] { cursor: pointer } .rn[data-stop]:focus-visible { outline: none } .rn[data-stop]:focus-visible > rect { stroke: var(--inkhi); stroke-width: 2.5; stroke-dasharray: 5 3 } /* not the accent: that is this stop */
 .re path, .re line { stroke: var(--ink3); fill: none; stroke-width: 1.4 } .re.new path, .re.new line { stroke: var(--add) } .re.interface path, .re.interface line { stroke-dasharray: 2 3 }
 .re.affected path, .re.affected line { stroke: var(--line-ev); stroke-dasharray: 4 3 } .re text { fill: var(--ink); font: 12px var(--mono); paint-order: stroke; stroke: var(--surface); stroke-width: 4px }
 .re text .id { font-weight: 600; fill: var(--inkhi) } .re text.te { text-anchor: end } .re text.nt { font: 10.5px var(--sans); fill: var(--ink3) }
@@ -185,7 +187,7 @@ a.gsn { margin: 0 0 0 4px } a.gsn:hover { border-color: var(--acc) } @media (poi
 .gwh { margin: 0; font: 600 16px/1.4 var(--sans); color: var(--inkhi) }
 
 @media (max-width: 520px) { .gcards { grid-template-columns: minmax(0, 1fr) } }
-@media (max-width: 640px) { .gtab { gap: 6px } .views a, .grh .seg button, .gtab, .gpill, .gbtn { min-height: 40px; display: inline-flex; align-items: center } .gnote .lnk { padding-block: 10px } .views a { padding: 2px 6px; font-size: 12px } .top .slb { display: none } .top:has(.views) [data-short] { display: none !important } .top:has(.views) #verwrap { display: none } /* Versions stays in the ⋯ menu */ .grhead .gbtn { margin-left: 0 } .gh1 { font-size: 23px } }
+@media (max-width: 640px) { .views a, .grh .seg button, .gtab, .gpill, .gbtn { min-height: 40px; display: inline-flex; align-items: center } .gnote .lnk { padding-block: 10px } .views a { padding: 2px 6px; font-size: 12px } .top .slb { display: none } .top:has(.views) [data-short] { display: none !important } .top:has(.views) #verwrap { display: none } /* Versions stays in the ⋯ menu */ .grhead .gbtn { margin-left: 0 } .gh1 { font-size: 23px } }
 </style>{{end}}
 
 {{define "guidejs"}}<script>
@@ -265,16 +267,18 @@ a.gsn { margin: 0 0 0 4px } a.gsn:hover { border-color: var(--acc) } @media (poi
     return R.edges.filter(e => keep.has(e));
   };
   const what = e => e.kind === "db" ? e.verb : e.kind === "request" ? "request" : e.kind === "http" ? "" : e.via ? "via " + e.via : "";
+  const tip = e => e.kind === "db" && e.verb === "reads" ? "marker-start" : "marker-end"; // arrows point where data goes, as on the Report's map: a read to the code
   const label = e => e.kind === "db" ? `${e.verb} ${N.get(e.to)?.label || ""}` : e.code || what(e); // a query by what it does to which table
   // a box of a stop carries the stop's number, as the bar's pills do
   const badge = (n, x, y) => { if (!n.stop) return ""; const w = String(n.stop).length * 6.5 + 9;
     return `<g class="gsb" aria-hidden="true"><rect x="${x}" y="${y}" width="${w}" height="15" rx="4"/><text x="${x + w / 2}" y="${y + 11}" text-anchor="middle">${n.stop}</text></g>`; };
+  const atE = k => k.e.at ? k.e.at.split("/").pop() : at1(k.n); // where the caller calls, not where it starts
   const at1 = n => n.path ? n.path.split("/").pop() + (n.line ? ":" + n.line : "") : "outside the PR";
   const tt = (n, s, el) => (n.test ? `<${el} class="gtt">test</${el}> · ` : "") + s; // a caller in a test file, in the tests' colour
   const linkable = n => n.stop ? ` data-stop="${n.stop}" tabindex="0" role="link"` : "";
   // a method's box names the method, its type under it: five PersonRepository.ge… tell nothing apart
-  const box = (n, x, y, w, here) => { const d = n.label.lastIndexOf("."), aff = n.kind === "affected", name = (aff ? "▲ " : "") + (d > 0 ? n.label.slice(d + 1) : n.label), under = aff ? at1(n) : d > 0 ? n.label.slice(0, d) : sub(n), g = aff ? "" : GLYPH[n.status] || "", b = n.stop ? 22 : 0, tw = w - b, cx = x + b + tw / 2, gw = g ? g.length * 7 + 6 : 0; // the badge left, the names beside it; the mark low right, beside the owner: not by colour alone
-    return `<g class="rn ${aff ? "affected" : n.status} ${n.kind}${n.test ? " test" : ""}${here && n.stop !== here ? " dim" : ""}"${linkable(n)} aria-label="${esc(n.label)}${n.stop ? ", stop " + n.stop : ""}${aff ? ", outside the PR" + (n.test ? ", a test" : "") : ""}">
+  const box = (n, x, y, w, here, link) => { const d = n.label.lastIndexOf("."), aff = n.kind === "affected", name = (aff ? "▲ " : "") + (d > 0 ? n.label.slice(d + 1) : n.label), under = aff ? at1(n) : d > 0 ? n.label.slice(0, d) : sub(n), g = aff ? "" : GLYPH[n.status] || "", b = n.stop ? 22 : 0, tw = w - b, cx = x + b + tw / 2, gw = g ? g.length * 7 + 6 : 0; // the badge left, the names beside it; the mark low right, beside the owner: not by colour alone
+    return `<g class="rn ${aff ? "affected" : n.status} ${n.kind}${n.test ? " test" : ""}${here && n.stop !== here ? " dim" : ""}"${link ? linkable(n) : n.stop ? ` data-stop="${n.stop}"` : ""} aria-label="${esc(n.label)}${n.stop ? ", stop " + n.stop : ""}${aff ? ", outside the PR" + (n.test ? ", a test" : "") : ""}">
     <title>${esc(n.label)}${n.path ? " · " + esc(n.path) + (n.line ? ":" + n.line : "") : ""}</title>
     <rect x="${x}" y="${y}" width="${w}" height="38" rx="6"/><text x="${cx}" y="${y + 16}" text-anchor="middle">${esc(short(name, tw))}</text>
     ${g ? `<text class="sg" x="${x + w - 7}" y="${y + 31}">${g}</text>` : ""}<text class="sub" x="${cx - gw / 2}" y="${y + 31}" text-anchor="middle">${aff ? tt(n, esc(short(under, tw - (n.test ? 48 : 0))), "tspan") : esc(short(under, tw - gw))}</text>${badge(n, x + 5, y + 11)}</g>`; };
@@ -321,7 +325,7 @@ a.gsn { margin: 0 0 0 4px } a.gsn:hover { border-color: var(--acc) } @media (poi
   }
   function seqFlow(f, here) {
     const key = `${here}:${f.id}`, all = opened.has(key), cap = `<b>${esc(f.id)}</b> ${esc([f.method, f.route].filter(Boolean).join(" "))}`;
-    const chip = t => `<figure class="gsqf off"><button type="button" class="gchip" data-open="${esc(key)}" aria-expanded="false">${cap} · ${t}</button></figure>`;
+    const chip = t => `<figure class="gsqf off"><button type="button" class="gchip" data-open="${esc(key)}">${cap} · ${t}</button></figure>`;
     if (!here && !f.open && !all) return chip(plural(flowCalls(f).length, "call")); // the overview draws the flows its stops walk
     const { msgs, rows, shown } = seqRows(f, here, all), at = id => N.get(id)?.stop === here, parts = flowParts(f);
     if (here && !all && !whole && !rows.some(r => r.e) && !parts.some(at)) return chip(`${plural(msgs.length, "call")}, none at this stop`);
@@ -332,7 +336,7 @@ a.gsn { margin: 0 0 0 4px } a.gsn:hover { border-color: var(--acc) } @media (poi
     const flush = () => { // the notes that wait: side by side where they fit, else one under the other
       let rowY = y, end = -Infinity;
       for (const k of wait.sort((a, b) => X(a.on) - X(b.on))) {
-        const n = k.n, name = "▲ " + n.label, sub = at1(n);
+        const n = k.n, name = "▲ " + n.label, sub = atE(k);
         const w = Math.round(Math.max(name.length * 6.9, (sub.length + (n.test ? 7 : 0)) * 6.2) + 22), lx = X(k.on);
         const toLeft = lx + 12 + w > base && lx - 12 - w > 0, x = toLeft ? lx - 12 - w : lx + 12;
         if (x < end + 12) { rowY += NOTE; end = -Infinity; }
@@ -359,7 +363,7 @@ a.gsn { margin: 0 0 0 4px } a.gsn:hover { border-color: var(--acc) } @media (poi
       act[e.from].b = y; act[e.to].in.push(y);
       const d = x1 === x2 ? `M${x1 + 4} ${y - 8}h22v12h-18` : `M${x1 + 4 * dir} ${y}H${x2 - 5 * dir}`; // a call of itself: a loop at the lifeline
       front += `<g class="re ${e.kind} ${e.status || ""} ${r.off ? "dim" : r.ctx ? "ctx" : ""}"><title>${esc([no, text, e.via && "via " + e.via, e.at].filter(Boolean).join(" · "))}</title>
-        <path d="${d}" marker-end="url(#g-ah)"/><text class="${end ? "te" : ""}" x="${lx}" y="${y - 7}">${no ? `<tspan class="id">${no}</tspan> ` : ""}${esc(text)}</text></g>`;
+        <path d="${d}" ${tip(e)}="url(#g-ah)"/><text class="${end ? "te" : ""}" x="${lx}" y="${y - 7}">${no ? `<tspan class="id">${no}</tspan> ` : ""}${esc(text)}</text></g>`;
       right = Math.max(right, l1 + 10);
       wait.push(...r.notes);
       flush();
@@ -382,18 +386,22 @@ a.gsn { margin: 0 0 0 4px } a.gsn:hover { border-color: var(--acc) } @media (poi
         ${ls.map((l, i) => `<text x="${x + 9}" y="${(n.stop || TYPE[n.type] !== "" ? 0 : -6) + (ls.length === 1 ? 40 : 36 + i * 14)}"${l.length > 17 ? ` textLength="${SW - 18}" lengthAdjust="spacingAndGlyphs"` : ""}>${esc(l)}</text>`).join("")}</g>`;
     }).join("");
     const title = `${cap} · ${!msgs.length ? "calls nothing on the route" : here ? `${shown} of ${plural(msgs.length, "call")} at this stop` : plural(msgs.length, "call")}`;
-    return `<figure class="gsqf"><figcaption>${title}</figcaption>
+    return `<figure class="gsqf" data-f="${esc(f.id)}"><figcaption tabindex="-1">${title}</figcaption>
       <svg viewBox="0 0 ${right} ${yEnd + (also.length ? 22 : 4)}" width="${right}" height="${yEnd + (also.length ? 22 : 4)}" role="group" aria-label="Flow ${esc(f.id)}: its calls as a sequence diagram, time runs down">${head}${bars}${front}${foot}</svg></figure>`;
   }
   // the calls as a list: on a phone, and for whoever reads rather than looks; what outside the PR still calls a
-  // declaration sits under the first call that reaches it
+  // declaration sits under the last call into it, else under the first out of it, as in the Sequence
   function calls(f, here) {
     const es = partOf(here).filter(e => e.flow === f.id), lone = es.length ? "" : `<li><code>${esc(N.get(f.entry)?.label || f.route)}</code> <span class="k">calls nothing on the route</span></li>`;
-    const name = id => { const n = N.get(id); return `<code>${brk(n.label)}</code>${n.stop ? `<a class="gsn" href="#stop-${n.stop}" aria-label="stop ${n.stop}">${n.stop}</a>` : ""}`; }, told = new Set();
-    const outs = e => told.has(e.to) ? "" : (told.add(e.to), NOTES.filter(k => k.on === e.to).map(({ n }) =>
-      `<li class="gout">▲ still called from <code>${brk(n.label)}</code> <span class="k">${tt(n, esc(at1(n)), "span")}</span></li>`).join(""));
-    return `<p class="fl">${esc(f.id)} · ${esc([f.method, f.route].filter(Boolean).join(" "))}</p><ol class="gcalls">${lone}${es.map(e =>
-      `<li${touches(e, here) ? "" : ' class="dim"'}><span class="k">${callNo(e) || e.order + "."}</span> ${name(e.from)} <span class="k">→${e.kind === "call" && !what(e) ? "" : " " + esc(what(e) || e.kind)}</span> ${name(e.to)}</li>${outs(e)}`).join("")}</ol>`;
+    const name = id => { const n = N.get(id); return `<code>${brk(n.label)}</code>${n.stop ? `<a class="gsn" href="#stop-${n.stop}" aria-label="stop ${n.stop}">${n.stop}</a>` : ""}`; };
+    const under = es.length ? es.map(() => []) : [[]];
+    for (const k of NOTES) {
+      const i = es.findLastIndex(e => e.to === k.on), j = i >= 0 ? i : es.length ? es.findIndex(e => e.from === k.on) : k.on === f.entry ? 0 : -1;
+      if (j >= 0) under[j].push(k);
+    }
+    const outs = i => under[i].map(k => `<li class="gout">▲ still called from <code>${brk(k.n.label)}</code> <span class="k">${tt(k.n, esc(atE(k)), "span")}</span></li>`).join("");
+    return `<p class="fl">${esc(f.id)} · ${esc([f.method, f.route].filter(Boolean).join(" "))}</p><ol class="gcalls">${lone}${lone && outs(0)}${es.map((e, i) =>
+      `<li${touches(e, here) ? "" : ' class="dim"'}><span class="k">${callNo(e) || e.order + "."}</span> ${name(e.from)} <span class="k">→${e.kind === "call" && !what(e) ? "" : " " + esc(what(e) || e.kind)}</span> ${name(e.to)}</li>${outs(i)}`).join("")}</ol>`;
   }
   // the Map's columns are call depth: the entries left, each callee a column right of its first caller, tables and
   // systems last; rows in the order the flows reach them
@@ -414,10 +422,10 @@ a.gsn { margin: 0 0 0 4px } a.gsn:hover { border-color: var(--acc) } @media (poi
     let s = ES.map(e => {
       const [x1, y1] = pos(e.from), [x2, y2] = pos(e.to), fwd = x2 >= x1;
       const a = [fwd ? x1 + BW : x1, y1 + 19], b = [fwd ? x2 : x2 + BW, y2 + 19], m = (a[0] + b[0]) / 2;
-      return `<g class="re ${e.status || ""}${touches(e, here) ? "" : " dim"}"><title>${esc(N.get(e.from).label)} → ${esc(N.get(e.to).label)}${e.kind === "db" ? ": " + esc(e.verb) : ""} ${esc(e.at || "")}</title><path d="M${a} C${m},${a[1]} ${m},${b[1]} ${b}" marker-end="url(#g-ah)"/></g>`;
+      return `<g class="re ${e.status || ""}${touches(e, here) ? "" : " dim"}"><title>${esc(N.get(e.from).label)} → ${esc(N.get(e.to).label)}${e.kind === "db" ? ": " + esc(e.verb) : ""} ${esc(e.at || "")}</title><path d="M${a} C${m},${a[1]} ${m},${b[1]} ${b}" ${tip(e)}="url(#g-ah)"/></g>`;
     }).join("");
-    s += NS.map(n => box(n, ...pos(n.id), BW, here)).join("");
-    return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Map of the route">${s}</svg>`;
+    s += NS.map(n => box(n, ...pos(n.id), BW, here, true)).join("");
+    return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="group" aria-label="Map of the route">${s}</svg>`;
   }
   function draw(page) {
     const fig = $(".groute", page);
@@ -461,7 +469,7 @@ a.gsn { margin: 0 0 0 4px } a.gsn:hover { border-color: var(--acc) } @media (poi
     grb.style.height = (clip ? cap : h + 16) + "px";
     place(fig);
     if (!clip) return;
-    const n = $$(".gsqf", st).filter(f => f.offsetTop + 60 > cap).length;
+    const n = $$(".gsqf", st).filter(f => f.offsetTop + f.offsetHeight > cap).length;
     grb.classList.add("clip");
     grb.insertAdjacentHTML("beforeend", `<button type="button" class="btn gmorefl" data-variant="outline" data-size="sm" data-gact="tall">${n ? `${n} more ${n === 1 ? "flow" : "flows"}` : "Show the whole drawing"}</button>`);
   }
@@ -518,7 +526,12 @@ a.gsn { margin: 0 0 0 4px } a.gsn:hover { border-color: var(--acc) } @media (poi
     if (t?.dataset.gact === "full") { full(tf) ? document.exitFullscreen() : tf.requestFullscreen?.(); return; }
     if (t?.dataset.gact === "tall") { tf.tall = true; canvas(tf); return; }
     const op = e.target.closest("[data-open]");
-    if (op) { opened.add(op.dataset.open); draw(op.closest("[data-gpage]")); return; }
+    if (op) { // focus goes to what opened: the drawing replaced the chip or the fold
+      const pg = op.closest("[data-gpage]"), id = op.dataset.open.split(":")[1];
+      opened.add(op.dataset.open); draw(pg);
+      $$(".gsqf", pg).find(x => x.dataset.f === id)?.querySelector("figcaption").focus({ preventScroll: true });
+      return;
+    }
     const wh = e.target.closest("[data-whole]");
     if (wh) { whole = !whole; draw(wh.closest("[data-gpage]")); return; }
     const tb = e.target.closest("[data-gtab]");
@@ -548,7 +561,7 @@ a.gsn { margin: 0 0 0 4px } a.gsn:hover { border-color: var(--acc) } @media (poi
     const ins = uniq(R.edges.filter(x => x.to === id), "from"), outs = uniq(R.edges.filter(x => x.from === id), "to");
     if (!ins.length && !outs.length) return;
     const wide = sheetWide(), BW = wide ? 180 : 240, BH = 38, G = 12;
-    const link = (d, x) => `<g class="re ${x.status || ""}"><title>${esc(x.at || "")}</title><path d="${d}" marker-end="url(#g-ah)"/></g>`;
+    const link = (d, x) => `<g class="re ${x.status || ""}"><title>${esc(x.at || "")}</title><path d="${d}" ${tip(x)}="url(#g-ah)"/></g>`;
     let s = "", W, H;
     if (wide) {
       W = 640; H = Math.max(ins.length, outs.length, 1) * (BH + G) + G;

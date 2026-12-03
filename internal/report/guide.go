@@ -9,6 +9,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"diffharbor/internal/checks"
+	"diffharbor/internal/diff"
 	"diffharbor/internal/review"
 )
 
@@ -148,6 +150,10 @@ func (v *view) stopCalls(n int) []gcall {
 	for _, x := range v.Route.Nodes {
 		node[x.ID] = x
 	}
+	inPR := map[string]bool{} // a line links only into a file the diff shows
+	for _, p := range diff.Paths(v.Diff) {
+		inPR[p] = true
+	}
 	var out []gcall
 	last := ""
 	for _, e := range v.Route.Edges {
@@ -160,7 +166,10 @@ func (v *view) stopCalls(n int) []gcall {
 			c.No = e.Flow + strconv.Itoa(e.Order)
 		}
 		if p, l, ok := strings.Cut(e.At, ":"); ok {
-			c.At, c.Href = "line "+l, "#"+e.At
+			c.At = "line " + l
+			if inPR[p] {
+				c.Href = "#" + e.At
+			}
 			if p != last {
 				c.At = p[strings.LastIndex(p, "/")+1:] + ":" + l
 			}
@@ -189,7 +198,7 @@ func (v *view) routeCode() {
 	r.Nodes, r.Edges, r.Flows = slices.Clone(r.Nodes), slices.Clone(r.Edges), slices.Clone(r.Flows)
 	node := map[string]RNode{}
 	for i, x := range r.Nodes {
-		r.Nodes[i].Test = x.Kind == "affected" && isTest(x.Path)
+		r.Nodes[i].Test = x.Kind == "affected" && checks.IsTest(x.Path) // as Reach counts them
 		node[x.ID] = x
 	}
 	for i, e := range r.Edges {
@@ -246,7 +255,7 @@ func callText(line, name string) string {
 	return line
 }
 
-// openFlows orders r's flows for the overview: the fewest that show every stop's boxes come first, open, by their
+// openFlows orders r's flows for the overview: the fewest that reach every stop come first, open, by their
 // first stop; the others follow as chips. Without a box at a stop every flow is open.
 func openFlows(r *Route) {
 	stop := map[string]int{}

@@ -75,20 +75,28 @@ func TestOpenFlows(t *testing.T) {
 // A stop's calls: the file once per run of rows, a link to each line, a query by its verb, a test caller as a test.
 func TestStopCalls(t *testing.T) {
 	v := &view{}
+	v.Diff = "diff --git a/src/svc.ts b/src/svc.ts\n--- a/src/svc.ts\n+++ b/src/svc.ts\n@@ -1 +1 @@\n-a\n+b\n"
 	v.Route = &Route{
-		Nodes: []RNode{{ID: "s", Label: "Svc.run", Stop: 1}, {ID: "r", Label: "Repo.get"}, {ID: "t", Label: "items"}, {ID: "f", Label: "make", Path: "test/factory.ts", Kind: "affected"}},
+		Nodes: []RNode{
+			{ID: "s", Label: "Svc.run", Stop: 1},
+			{ID: "r", Label: "Repo.get"},
+			{ID: "t", Label: "items"},
+			{ID: "f", Label: "make", Path: "test/factory.ts", Kind: "affected"},
+			{ID: "e", Label: "spec", Path: "e2e/src/api.ts", Kind: "affected"},
+		},
 		Edges: []REdge{
 			{From: "s", To: "r", Kind: "call", Flow: "A", Order: 1, At: "src/svc.ts:4"},
 			{From: "s", To: "t", Kind: "db", Verb: "reads", Flow: "A", Order: 2, At: "src/svc.ts:9"},
 			{From: "f", To: "s", Kind: "call", Status: "affected", At: "test/factory.ts:3"},
+			{From: "e", To: "s", Kind: "call", Status: "affected", At: "e2e/src/api.ts:7"},
 		},
 	}
 	v.routeCode()
-	if !v.Route.Nodes[3].Test {
-		t.Error("an outside caller in test/ is a test")
+	if !v.Route.Nodes[3].Test || v.Route.Nodes[4].Test {
+		t.Error("an outside caller in test/ is a test, one in e2e/ isn't: Reach counts it")
 	}
 	got := v.stopCalls(1)
-	if len(got) != 3 || got[0].At != "svc.ts:4" || got[0].Href != "#src/svc.ts:4" || got[1].At != "line 9" || got[1].How != "reads" ||
+	if len(got) != 4 || got[2].Href != "" || got[3].How != "outside the PR, still calls it" || got[0].At != "svc.ts:4" || got[0].Href != "#src/svc.ts:4" || got[1].At != "line 9" || got[1].How != "reads" ||
 		got[2].At != "factory.ts:3" || got[2].How != "a test outside the PR, still calls it" {
 		t.Errorf("%+v", got)
 	}
