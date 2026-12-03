@@ -149,7 +149,7 @@ html[data-view="changes"] .lay { grid-template-columns: minmax(0, 1fr) } /* the 
 .grk i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1.5px solid; vertical-align: -2px; margin-right: 5px }
 .gk-new { border-color: var(--add) !important; background: color-mix(in oklab, var(--add) 12%, transparent) } .gk-chg { border-color: var(--major) !important; background: color-mix(in oklab, var(--major) 12%, transparent) }
 .gk-sig { border-color: var(--k-type) !important; background: color-mix(in oklab, var(--k-type) 12%, transparent) } .gk-here { border-color: var(--acc) !important; border-width: 2.5px !important }
-.gsqs { display: flex; flex-wrap: wrap; gap: 18px 36px; align-items: flex-start }
+.gsqs { display: flex; flex-wrap: wrap; gap: 18px 36px; align-items: flex-start } .gchips { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 8px }
 .gsqf { margin: 0; min-width: 0 } .gsqf figcaption { font: 500 12px var(--sans); color: var(--ink3); margin-bottom: 4px } .gsqf figcaption b { font: 600 12px var(--mono); color: var(--inkhi) }
 .gchip { border: 1px dashed var(--line3); border-radius: 6px; padding: 4px 10px; margin: 0; cursor: pointer; background: transparent; font: 500 12px var(--sans); color: var(--ink3); text-align: left }
 .gchip b { font: 600 12px var(--mono); color: var(--inkhi) } .gchip:hover { color: var(--inkhi); border-color: var(--ink3) }
@@ -443,7 +443,7 @@ a.gsn { margin: 0 0 0 4px } a.gsn:hover { border-color: var(--acc) } @media (poi
     $("[data-rv]", fig).parentElement.hidden = narrow;
     const wb = $("[data-whole]", $(".grh", fig));
     if (wb) { wb.hidden = rv !== "seq"; wb.setAttribute("aria-pressed", whole); }
-    grb.innerHTML = rv === "list" ? flows.map(f => calls(f, here)).join("") : `<div class="gst">${rv === "map" ? map(here) : `<div class="gsqs">${R.flows.map(f => seqFlow(f, here)).join("")}</div>`}</div>`;
+    grb.innerHTML = rv === "list" ? flows.map(f => calls(f, here)).join("") : `<div class="gst">${rv === "map" ? map(here) : `<div class="gsqs">${R.flows.map(f => seqFlow(f, here)).join("").replace(/(<figure class="gsqf off">.*?<\/figure>)+/g, '<div class="gchips">$&</div>')}</div>`}</div>`; // chips side by side, close: one group
     for (const k of $$("[data-k]", fig)) k.hidden = !$(k.dataset.k, grb); // the legend names only the marks drawn
     canvas(fig);
   }
