@@ -566,7 +566,7 @@ a.gsn { margin: 0 0 0 4px } a.gsn:hover { border-color: var(--acc) } @media (poi
       for (const x of $$("[data-fact]")) { x.setAttribute("aria-expanded", on && x === ft); $("#gf-" + x.dataset.fact).hidden = !(on && x === ft); }
       return;
     }
-    const b = e.target.closest("[data-rv]");
+    const b = e.target.closest("button[data-rv]");
     if (b) { set("diffharbor:route", b.dataset.rv); draw(b.closest("[data-gpage]")); return; }
     const n = e.target.closest(".rn[data-stop]");
     if (n) location.hash = "stop-" + n.dataset.stop;
