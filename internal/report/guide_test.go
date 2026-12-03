@@ -117,6 +117,28 @@ func TestGuideOpenNamed(t *testing.T) {
 	}
 }
 
+// The Tests tile warns only when a test is deleted or weakened: a deleted test in a file that stays, or a deleted test
+// file; an expectation change alone stays neutral.
+func TestTestsFactWarn(t *testing.T) {
+	expect := TestStay{Path: "svc/a.spec.ts", Flags: []diff.Flag{{What: "expectation changed: `1` → `2`"}}}
+	for _, c := range []struct {
+		name, warn, item string
+		tc               TestChanges
+	}{
+		{"expectation", "", "`a.spec.ts`: 1 expectation changed", TestChanges{Stay: []TestStay{expect}}},
+		{"deleted in stay", "major", "`a.spec.ts`: 1 test deleted", TestChanges{Stay: []TestStay{{Path: "svc/a.spec.ts", Flags: []diff.Flag{{What: "test deleted"}}}}}},
+		{"file kept", "major", "`a.spec.ts`: 1 expectation changed", TestChanges{Kept: []TestFile{{Path: "svc/b.spec.ts"}}, Stay: []TestStay{expect}}},
+		{"file with", "major", "`a.spec.ts`: 1 expectation changed", TestChanges{With: []TestFile{{Path: "svc/b.spec.ts"}}, Stay: []TestStay{expect}}},
+	} {
+		v := prepare(Data{Diff: newFile("svc/a.spec.ts", "x\n"), TestChanges: c.tc})
+		v.Page.Tests.Cards = []*card{{ID: "tests-stay", Kind: "Test change"}}
+		f := v.testsFact()
+		if f.Warn != c.warn || len(f.Items) == 0 || f.Items[0].Text != c.item {
+			t.Errorf("%s: %+v", c.name, f)
+		}
+	}
+}
+
 // The status's tests line is one sentence, whatever the stat's own text ends in.
 func TestRanLine(t *testing.T) {
 	for _, c := range []struct {
