@@ -56,7 +56,7 @@ func TestOpenFlows(t *testing.T) {
 	r := &Route{
 		Nodes: []RNode{{ID: "a", Stop: 1}, {ID: "b", Stop: 3}, {ID: "b2", Stop: 1}, {ID: "c"}, {ID: "d", Stop: 2}, {ID: "t"}},
 		Edges: []REdge{{From: "b", To: "b2", Flow: "B"}, {From: "c", To: "t", Flow: "C"}, {From: "d", To: "t", Flow: "D"}},
-		Flows: []RFlow{{ID: "A", Entry: "a"}, {ID: "B", Entry: "b"}, {ID: "C", Entry: "c"}, {ID: "D", Entry: "d"}},
+		Flows: []RFlow{{ID: "A", Entry: "a"}, {ID: "D", Entry: "d"}, {ID: "B", Entry: "b"}, {ID: "C", Entry: "c"}}, // D before B: the order comes from the stops
 	}
 	openFlows(r)
 	var got []string

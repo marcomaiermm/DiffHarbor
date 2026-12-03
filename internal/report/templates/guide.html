@@ -38,7 +38,7 @@ shows, one after the other. */}}
   <div class="gside"><div class="gtabs">{{with .Calls}}<span role="group" aria-label="What to show for this stop"><button type="button" class="gtab" data-gtab="code" aria-pressed="true">Code</button><button type="button" class="gtab" data-gtab="calls" aria-pressed="false">Calls <span class="i3">{{len .}}</span></button></span>{{else}}<span class="gcl">Code</span>{{end}}
 </div>
     <div class="gcode" data-gpanel="code">{{range .Files}}<p class="gfile" data-file="{{.Path}}"><a class="path" href="#{{.Path}}">{{template "fic" .Path}}{{wb .Path}}</a> <span class="gadd">+{{.Add}}</span> <span class="gdel">−{{.Del}}</span></p>{{end}}{{range .Elsewhere}}<p class="gelse"><span class="path">{{template "fic" .Path}}{{wb .Path}}</span> is shown at <a class="lnk" href="#stop-{{.Stop}}">stop {{.Stop}}</a></p>{{end}}</div>
-    {{with .Calls}}<div class="gpanel gcalls-t" data-gpanel="calls" hidden><table><thead><tr><th>#</th><th>From → to</th><th>Call</th>{{if $st.CallHow}}<th>How</th>{{end}}</tr></thead><tbody>{{range .}}<tr{{with .Status}} class="gc-{{.}}"{{end}}><td class="m12">{{or .No "−"}}</td><td>{{.From}} → {{.To}}</td><td>{{with .Code}}<code class="cd" translate="no">{{.}}</code>{{end}}{{if .Href}} <a class="lnk m12" href="{{.Href}}" title="{{slice .Href 1}}">{{wb .At}}</a>{{end}}</td>{{if $st.CallHow}}<td>{{.How}}</td>{{end}}</tr>{{end}}</tbody></table></div>{{end}}
+    {{with .Calls}}<div class="gpanel gcalls-t" data-gpanel="calls" hidden><table><thead><tr><th>#</th><th>From → to</th><th>Call</th>{{if $st.CallHow}}<th>How</th>{{end}}</tr></thead><tbody>{{range .}}<tr{{with .Status}} class="gc-{{.}}"{{end}}><td class="m12">{{or .No "−"}}</td><td>{{.From}} → {{.To}}</td><td>{{with .Code}}<code class="cd" translate="no">{{.}}</code>{{end}}{{if .Href}} <a class="lnk m12" href="{{.Href}}" title="{{slice .Href 1}}">{{wb .At}}</a>{{else}}{{with .At}} <span class="m12">{{wb .}}</span>{{end}}{{end}}</td>{{if $st.CallHow}}<td>{{.How}}</td>{{end}}</tr>{{end}}</tbody></table></div>{{end}}
   </div>
   {{template "groute" .N}}
   <p class="gnav">{{if gt .N 1}}<a class="gbtn" href="#stop-{{add .N -1}}">← Stop {{add .N -1}}</a>{{else}}<a class="gbtn" href="#guide">← Overview</a>{{end}}{{if lt .N $n}}<a class="gbtn gprim" href="#stop-{{add .N 1}}">Stop {{add .N 1}} →</a>{{else}}<a class="gbtn gprim" href="#guide">Back to the overview</a>{{end}}</p>
@@ -469,9 +469,21 @@ a.gsn { margin: 0 0 0 4px } a.gsn:hover { border-color: var(--acc) } @media (poi
     grb.style.height = (clip ? cap : h + 16) + "px";
     place(fig);
     if (!clip) return;
-    const n = $$(".gsqf", st).filter(f => f.offsetTop + f.offsetHeight > cap).length;
+    const n = hid(fig).length;
     grb.classList.add("clip");
     grb.insertAdjacentHTML("beforeend", `<button type="button" class="btn gmorefl" data-variant="outline" data-size="sm" data-gact="tall">${n ? `${n} more ${n === 1 ? "flow" : "flows"}` : "Show the whole drawing"}</button>`);
+  }
+  const hid = fig => $$(".gsqf[data-f]", fig).filter(f => f.offsetTop > parseFloat($(".grb", fig).style.height) - 96); // flows that start under the fade
+  // the whole drawing in place, from its start: nothing is redrawn, so a focused box keeps its focus
+  function unclip(fig) {
+    const grb = $(".grb", fig);
+    fig.tall = true;
+    grb.scrollTop = 0;
+    grb.classList.remove("clip");
+    $(".gmorefl", grb)?.remove();
+    Object.assign(fig.cv, { k: 1, x: 8, y: 8 });
+    grb.style.height = fig.cv.h + 16 + "px";
+    place(fig);
   }
   const place = fig => { const c = fig.cv; $(".gst", fig).style.transform = `translate(${c.x}px, ${c.y}px) scale(${c.k})`; };
   function fit(fig) {
@@ -524,7 +536,13 @@ a.gsn { margin: 0 0 0 4px } a.gsn:hover { border-color: var(--acc) } @media (poi
     const t = e.target.closest("[data-gact]"), tf = t?.closest(".groute");
     if (t?.dataset.gact === "fit") { fit(tf); return; }
     if (t?.dataset.gact === "full") { full(tf) ? document.exitFullscreen() : tf.requestFullscreen?.(); return; }
-    if (t?.dataset.gact === "tall") { tf.tall = true; canvas(tf); return; }
+    if (t?.dataset.gact === "tall") { // the button goes; focus moves to the first flow it showed
+      const f = hid(tf)[0], b = $(".grb", tf).getBoundingClientRect().bottom - 96; // else the first box under the fade (a Map)
+      const to = f ? $("figcaption", f) : $$('[tabindex="0"]', $(".grb", tf)).find(x => x.getBoundingClientRect().top > b);
+      unclip(tf);
+      to?.focus({ preventScroll: true });
+      return;
+    }
     const op = e.target.closest("[data-open]");
     if (op) { // focus goes to what opened: the drawing replaced the chip or the fold
       const pg = op.closest("[data-gpage]"), id = op.dataset.open.split(":")[1];
@@ -603,6 +621,10 @@ a.gsn { margin: 0 0 0 4px } a.gsn:hover { border-color: var(--acc) } @media (poi
   gv.addEventListener("pointerover", e => { const c = e.target.closest(".gcard"); if (c) light(c.dataset.hl); });
   gv.addEventListener("pointerout", e => { if (e.target.closest(".gcard") && !e.relatedTarget?.closest?.(".gcard")) light(""); });
   gv.addEventListener("focusin", e => { const c = e.target.closest(".gcard"); if (c) light(c.dataset.hl); });
+  gv.addEventListener("focusin", e => { // a key into the faded part shows the whole drawing, not the fade over it
+    const g = e.target.closest?.(".grb.clip");
+    if (g && !e.target.closest(".gmorefl")) { unclip(g.closest(".groute")); e.target.scrollIntoView({ block: "nearest" }); }
+  });
   gv.addEventListener("focusout", e => { if (e.target.closest(".gcard") && !e.relatedTarget?.closest?.(".gcard")) light(""); });
   addEventListener("hashchange", show);
   addEventListener("resize", () => { const p = $("[data-gpage].on"); if (p) draw(p); });
