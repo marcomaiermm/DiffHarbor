@@ -113,6 +113,16 @@ func TestGuideViewPicksHunks(t *testing.T) {
 	if len(s.Findings) != 3 || len(s.Also) != 0 || s.Files[0].Open != "1 2" {
 		t.Errorf("no route: %+v", s)
 	}
+	w := prepare(Data{ // its only hunk holds its code: open, marked and linked all the same
+		Diff:    "diff --git a/svc/q.ts b/svc/q.ts\n--- a/svc/q.ts\n+++ b/svc/q.ts\n@@ -5,3 +5,3 @@\n run() {\n-  old\n+  new\n",
+		Flow:    []review.Step{{Title: "`q.ts`: run it", Check: "Does it run?", Files: []string{"svc/q.ts"}}},
+		Route:   &Route{Nodes: []RNode{{ID: "q", Label: "Q.run", Path: "svc/q.ts", Line: 5, Stop: 1}}},
+		Sources: map[string]string{"svc/q.ts": strings.Repeat("\n", 4) + "run() {\n  new\n}\n"},
+	})
+	one := w.guideView().Stops[0]
+	if f := one.Files[0]; f.Open != "0" || !f.First || one.At != "q.ts:5" {
+		t.Errorf("one hunk: files %+v, at %q", one.Files, one.At)
+	}
 }
 
 func TestDeclEnd(t *testing.T) {

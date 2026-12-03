@@ -247,7 +247,7 @@ const split = table => {
   };
   for (const row of [...table.tBodies].flatMap(b => [...b.rows])) {
     const fold = row.closest("tbody.fold");
-    if (row.matches("tr.fold-head")) {
+    if (row.matches("tr.fold-head:not(.gout)")) {
       flush();
       const b = el("button", "split-fold" + (fold.classList.contains("open") ? " open" : ""), ...clone(row.querySelector(".fold-toggle")));
       b.type = "button";

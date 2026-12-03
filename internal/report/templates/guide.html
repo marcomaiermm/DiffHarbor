@@ -34,7 +34,7 @@ shows, one after the other. */}}
     {{with .IO}}<dl class="gio" aria-label="The case at this stop"><dt>before</dt><dd>{{md .Before}}</dd><dt>after</dt><dd>{{md .After}}</dd></dl>{{end}}
     {{range .Findings}}{{template "gnote" .}}{{end}}
     {{with .Check}}<p class="gcheck"><span class="lbl">Check</span><span>{{md .}}{{with $st.At}} <a class="lnk" href="#{{$st.AtHref}}" data-ghunk>at {{.}}</a>{{end}}</span></p>{{end}}
-    {{with .Also}}<details class="galso"><summary>Also in this file<span>{{plural (len .) "finding" "findings"}} outside this stop's code</span></summary><div>{{range .}}{{template "gnote" .}}{{end}}</div></details>{{end}}
+    {{with .Also}}<details class="galso"><summary>{{if gt (len $st.Files) 1}}Also in these files{{else}}Also in this file{{end}}<span>{{plural (len .) "finding" "findings"}} outside this stop's code</span></summary><div>{{range .}}{{template "gnote" .}}{{end}}</div></details>{{end}}
     {{if or .Background .Reach .Detail}}<div class="gmore">{{with .Background}}<details><summary>Background<span>new to this code</span></summary><div><p>{{md .}}</p></div></details>{{end}}
       {{with .Reach}}<details><summary>Reach<span>{{plural $st.NReach "place" "places"}} outside the PR</span></summary><div><ul class="greach">{{range .}}<li>{{template "cname" .Name}} <span class="m12">{{wb .Path}}</span> <span class="i3">{{plural .N "place" "places"}}</span></li>{{end}}</ul></div></details>{{end}}
       {{with .Detail}}<details><summary>Detail<span>the rule here</span></summary><div><p>{{md .}}</p></div></details>{{end}}</div>{{end}}
@@ -253,16 +253,18 @@ html[data-view="changes"] .lay { grid-template-columns: minmax(0, 1fr) } /* the 
       $(".fold-toggle", f).setAttribute("aria-expanded", true);
     }
     if (n) $(".hunk-in", hs[keep[0]])?.prepend(Object.assign(document.createElement("span"), { className: "dchip changed gmark", textContent: "Stop " + n }));
-    const row = document.createElement("button");
-    row.type = "button";
-    row.className = "gother";
-    row.innerHTML = `<span>${out.size} other ${out.size === 1 ? "hunk" : "hunks"} in this file</span><span class="btn" data-variant="outline" data-size="xs">Show</span>`;
-    row.onclick = () => { // focus stays on the hunks Show brought back
-      const h = $("tr.hunk.gout", el);
-      unpick(el, true);
-      if (h) $(".hunk-seen", window.inSplit?.(h) || h)?.focus();
-    };
-    $(".diff", el).before(row);
+    if (out.size) { // every hunk picked: the mark alone
+      const row = document.createElement("button");
+      row.type = "button";
+      row.className = "gother";
+      row.innerHTML = `<span>${out.size} other ${out.size === 1 ? "hunk" : "hunks"} in this file</span><span class="btn" data-variant="outline" data-size="xs">Show</span>`;
+      row.onclick = () => { // focus stays on the hunks Show brought back
+        const h = $("tr.hunk.gout", el);
+        unpick(el, true);
+        if (h) $(".hunk-seen", window.inSplit?.(h) || h)?.focus();
+      };
+      $(".diff", el).before(row);
+    }
     window.inSplit?.(t);
   };
   const unpick = (el, keepMark) => { // every hunk again: Show, or the file back in the report (its mark and opened folds go too)
@@ -546,7 +548,7 @@ html[data-view="changes"] .lay { grid-template-columns: minmax(0, 1fr) } /* the 
       return;
     }
     const hk = e.target.closest("[data-ghunk]"); // the Check's hunk: in this stop, the view stays
-    if (hk) { const h = $(".gmark", hk.closest("[data-gpage]"))?.closest("tr"); if (h) { e.preventDefault(); (window.inSplit?.(h) || h).scrollIntoView({ block: "start" }); } return; }
+    if (hk) { const h = $(".gmark", hk.closest("[data-gpage]"))?.closest("tr"); if (h) { e.preventDefault(); const t = window.inSplit?.(h) || h; t.scrollIntoView({ block: "start" }); $(".hunk-seen", t)?.focus({ preventScroll: true }); } return; }
     const ft = e.target.closest("[data-fact]");
     if (ft) {
       const on = ft.getAttribute("aria-expanded") !== "true";

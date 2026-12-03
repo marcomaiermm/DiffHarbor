@@ -295,7 +295,7 @@ func hunkSpans(f *file) [][2]int {
 }
 
 // pick opens each file's hunks that overlap its spans, the rest fold; a file none overlaps shows whole. The first
-// picked hunk is the stop's At.
+// picked hunk is the stop's At, even when every hunk of its file is picked.
 func (st *gstop) pick(spans map[string][][2]int) {
 	for i := range st.Files {
 		f := &st.Files[i]
@@ -305,8 +305,7 @@ func (st *gstop) pick(spans map[string][][2]int) {
 				f.open = append(f.open, j)
 			}
 		}
-		if f.open == nil || len(f.open) == len(f.hunks) {
-			f.open = nil
+		if f.open == nil {
 			continue
 		}
 		var ix []string
