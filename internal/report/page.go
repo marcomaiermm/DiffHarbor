@@ -41,6 +41,7 @@ type page struct {
 	Brief      []bline
 	Map        *mapView
 	Before     []*card // Before you merge, in order
+	Found      []prow2 // Findings: every finding, a row each that opens its card where it sits
 	Gap        *card   // the code the review didn't read
 	Parts      []*pblock
 	DB         *dbView  // Changes, Database: the tables the migrations change
@@ -749,6 +750,7 @@ func (v *view) cards() {
 	for i, c := range v.Findings {
 		k := v.findingCard(i, c)
 		v.found = append(v.found, k)
+		p.Found = append(p.Found, prow2{Kind: k.Kind, Title: k.Title, Place: k.Place, Href: "#" + k.ID})
 	}
 	// the gates first, then the differences: those on a deploy box are read in Before you merge, the rest in their part
 	for _, g := range v.waiting() {
@@ -1268,7 +1270,11 @@ func (v *view) team() team {
 // rail is the rail's rows (component 22): the sections, and a row per part with open items.
 func (v *view) rail() []railRow {
 	p := &v.Page
-	rs := []railRow{{Label: "Overview", Href: "#top"}, {Label: "Before you merge", Href: "#before", N: len(p.Before)}}
+	rs := []railRow{{Label: "Overview", Href: "#top"}}
+	if len(p.Found) > 0 {
+		rs = append(rs, railRow{Label: "Findings", Href: "#findings", N: len(p.Found)})
+	}
+	rs = append(rs, railRow{Label: "Before you merge", Href: "#before", N: len(p.Before)})
 	rs = append(rs, railRow{Label: "Changes", Href: "#read", N: p.ReadN()})
 	for _, b := range p.Parts {
 		if b.N > 0 {

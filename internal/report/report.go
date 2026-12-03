@@ -291,6 +291,7 @@ type file struct {
 	Placed           string     // why the guide put it in its step, when it isn't plain
 	Skipped          int        // tests it skips or narrows to one (skip, only)
 	New, Gone        bool       // the PR adds or deletes it
+	Generated        bool       // says so in its first lines: no deploy risk of its own
 	Src              string     // its text at the head, for the lines between hunks: Data.Sources
 	SrcN             int        // its lines
 }
@@ -419,6 +420,7 @@ func prepare(d Data) view {
 	diff.EachFile(d.Diff, func(p, f string) {
 		files[p] = parse(p, f, d.Walkthrough[p])
 		files[p].ID = ids[p]
+		files[p].Generated = diff.Generated("", p, f) || diff.GeneratedText(d.Sources[p])
 		if fl := files[p]; !fl.New && fl.Cut == 0 && d.Sources[p] != "" {
 			fl.Src = d.Sources[p]
 			fl.SrcN = strings.Count(strings.TrimSuffix(fl.Src, "\n"), "\n") + 1
@@ -562,6 +564,7 @@ func prepare(d Data) view {
 			}
 		}
 	}
+	spanStates(d.Symbols, diff.RightLines(d.Diff, false))
 	stations(&v, chs)
 	v.Ways = ways(&v, d.Symbols)
 	if len(d.Tests.Ran) > 0 || len(d.Tests.Broken) > 0 {
@@ -917,4 +920,30 @@ func Sources(sb *proc.Sandbox, diffText string) map[string]string {
 		out[p], total = string(b), total+len(b)
 	})
 	return out
+}
+
+// spanStates gives a declaration the scan of heads doesn't read its state from its lines by the index: a class's
+// method in TypeScript or Java, an indented def. All its lines added: "new"; its head line added: "signature"; any
+// other added line: "changed".
+func spanStates(syms map[string][]Symbol, added map[string]bool) {
+	for _, ss := range syms {
+		for i := range ss {
+			s := &ss[i]
+			if s.State != "" || !s.Exact || s.From == 0 || s.To < s.From || !addedIn(added, s.Path, s.From, s.To) {
+				continue
+			}
+			all := true
+			for l := s.From; l <= s.To && all; l++ {
+				all = added[s.Path+":"+strconv.Itoa(l)]
+			}
+			switch {
+			case all:
+				s.State = "new"
+			case added[s.Path+":"+strconv.Itoa(s.Line)]:
+				s.State = "signature"
+			default:
+				s.State = "changed"
+			}
+		}
+	}
 }

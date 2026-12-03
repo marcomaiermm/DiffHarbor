@@ -3,6 +3,7 @@ package report
 import (
 	"cmp"
 	"maps"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -46,6 +47,7 @@ type REdge struct {
 	Verb   string `json:"verb,omitempty"` // db: reads, writes
 	Via    string `json:"via,omitempty"`  // interface: the interface the call goes through
 	At     string `json:"at,omitempty"`   // path:line of the call
+	Code   string `json:"code,omitempty"` // the call on that line, the Sequence's label: set by the page (routeCode)
 }
 
 // RFlow is an entry and the name of its flow: "A", "POST", "/orders/{id}/refunds"; Method "CALL" for a declaration
@@ -70,6 +72,10 @@ type routeCall struct {
 	Requests []OutsideCall
 }
 
+// logCall is a call to the project's own logger, `this.logger.error(…)`: a level on a type named for logging. It
+// moves no data, so the route leaves it out.
+var logCall = regexp.MustCompile(`^(?:\w*Logg(?:er|ing)\w*|Log(?:[A-Z]\w*)?)\.(?:log|trace|debug|verbose|info|warn|warning|error|fatal)$`)
+
 // downOf is the calls of k in line order, every call site: walk keeps a callee's first one on an added line; at
 // holds the changed declarations.
 func downOf(g map[declKey][]cgEdge, k declKey, at map[declKey][]*Symbol) []routeCall {
@@ -77,7 +83,7 @@ func downOf(g map[declKey][]cgEdge, k declKey, at map[declKey][]*Symbol) []route
 	reach := map[declKey]routeCall{} // a callee's tables and systems, once
 	for _, e := range g[k] {
 		t := e.dst()
-		if e.Kind != "calls" || e.TPath == "" || e.Line == 0 || t == k {
+		if e.Kind != "calls" || e.TPath == "" || e.Line == 0 || t == k || logCall.MatchString(e.TOwner+"."+e.TName) {
 			continue
 		}
 		r, ok := reach[t]
@@ -199,11 +205,25 @@ func BuildRoute(d Data) *Route {
 			called[c.To] = true
 		}
 	}
+	// a flow starts at what runs: not at a type that calls nothing, nor at a class whose changed methods hold it
+	runs := func(k declKey) bool {
+		s := b.syms[k].s
+		if s.Kind != "type" { // a function, a method, a constant that holds an arrow function
+			return true
+		}
+		if len(s.down) == 0 {
+			return false
+		}
+		return !slices.ContainsFunc(changed, func(o declKey) bool {
+			c := b.syms[o].s
+			return o != k && c.Path == s.Path && c.From >= s.From && c.To <= s.To && c.From > 0
+		})
+	}
 	slices.SortStableFunc(changed, func(a, c declKey) int { return cmp.Compare(b.stopOf(a.Path), b.stopOf(c.Path)) })
 	for _, rest := range []bool{false, true} {
 		for _, k := range changed {
 			_, on := b.ids[declID(k)]
-			if reached[k] || on || (called[k] && !rest) {
+			if reached[k] || on || (called[k] && !rest) || !runs(k) {
 				continue
 			}
 			if len(b.r.Flows) >= maxFlows || b.full {

@@ -152,3 +152,44 @@ C2 c.go#C -call-> b.go#B|new
 		t.Errorf("%s", b)
 	}
 }
+
+// A TypeScript class whose method the PR changes: the heads' scan sees only the class, the index's lines give the
+// method its state, and the flow starts at the method, not at the class or at an interface that calls nothing.
+// A level on the project's own logger moves no data: the route leaves it out, a service that only shares a word doesn't.
+func TestLogCall(t *testing.T) {
+	for k, want := range map[string]bool{
+		"LoggingRepository.error": true, "Logger.warn": true, "AppLogger.info": true, "Log.debug": true, "LogService.log": true,
+		"CatalogService.info": false, "LoginService.error": false, "LoggingRepository.setContext": false, "PersonRepository.update": false,
+	} {
+		if logCall.MatchString(k) != want {
+			t.Errorf("logCall(%q) = %v", k, !want)
+		}
+	}
+}
+
+func TestBuildRouteMethods(t *testing.T) {
+	src := "export class Svc {\n  a = 1;\n  async run(id: string) {\n    return this.repo.get(id);\n  }\n}\nexport interface Opts {\n  id: string;\n}\n"
+	d := Data{
+		Diff: "diff --git a/svc.ts b/svc.ts\n--- a/svc.ts\n+++ b/svc.ts\n@@ -4,1 +4,1 @@ export class Svc {\n-    return this.repo.find(id);\n+    return this.repo.get(id);\n" +
+			"@@ -8,0 +8,1 @@ export interface Opts {\n+  id: string;\n",
+		Sources: map[string]string{"svc.ts": src},
+		Symbols: map[string][]Symbol{
+			"Svc":     {{Kind: "type", Path: "svc.ts", Line: 1, From: 1, To: 6, Exact: true, down: []routeCall{{To: declKey{Path: "repo.ts", Name: "get"}, At: 4}}}},
+			"Svc.run": {{Kind: "method", Path: "svc.ts", Line: 3, From: 3, To: 5, Exact: true, owner: "Svc", down: []routeCall{{To: declKey{Path: "repo.ts", Name: "get"}, At: 4}}}},
+			"Opts":    {{Kind: "type", Path: "svc.ts", Line: 7, From: 7, To: 9, Exact: true}},
+		},
+	}
+	r := BuildRoute(d)
+	if r == nil {
+		t.Fatal("no route")
+	}
+	if got, want := routeOf(r), "A1 svc.ts#Svc.run -call-> repo.ts#get|new\n"; got != want {
+		t.Errorf("edges:\n%s\nwant:\n%s", got, want)
+	}
+	if len(r.Flows) != 1 || r.Flows[0].Entry != "svc.ts#Svc.run" {
+		t.Errorf("flows %+v", r.Flows)
+	}
+	if st := d.Symbols["Svc.run"][0].State; st != "changed" {
+		t.Errorf("Svc.run state %q, want changed", st)
+	}
+}

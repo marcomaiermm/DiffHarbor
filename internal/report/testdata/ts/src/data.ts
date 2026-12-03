@@ -19,3 +19,4 @@ export async function listItems(team: string) { return db.select().from(orders).
 export async function deepItems(team: string) { return listItems(team); }
 export async function deepList(team: string) { return deepUsers(team); }
 export async function deepUsers(team: string) { return db.select().from(users).where(team); }
+export async function countPosts() { return client.fn.count("post.id"); }

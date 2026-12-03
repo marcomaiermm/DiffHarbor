@@ -28,3 +28,31 @@ func TestGuideView(t *testing.T) {
 		t.Errorf("%+v", s)
 	}
 }
+
+func TestCallText(t *testing.T) {
+	for _, c := range []struct{ line, name, want string }{
+		{"\tif err := s.repo.Create(ctx, refund(req)); err != nil {", "refunds.Repo.Create", "s.repo.Create(ctx, refund(req))"},
+		{"  return await this.personRepository.getById(id);", "PersonRepository.getById", "this.personRepository.getById(id)"},
+		{"x := pricing.LineTotal(", "pricing.LineTotal", "pricing.LineTotal("},
+		{"\tdefer close() {", "orders.Save", "defer close()"},
+		{"\tv := strings.Repeat(\"abcdefghij\", 9) + compute(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)", "x.compute", "compute(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…"},
+	} {
+		if got := callText(c.line, c.name); got != c.want {
+			t.Errorf("callText(%q, %q) = %q, want %q", c.line, c.name, got, c.want)
+		}
+	}
+}
+
+// The bar names a stop by what it does; its files go to the tooltip with the rest of the title.
+func TestPillOf(t *testing.T) {
+	for title, want := range map[string][2]string{
+		"`person.service.ts`: start a person thumbnail job": {"Start a person thumbnail job", "person.service.ts: start a person thumbnail job"},
+		"`a.ts` and `b.ts`: write the thumbnail":            {"Write the thumbnail", "a.ts and b.ts: write the thumbnail"},
+		"Charge the order before it saves":                  {"Charge the order before it saves", "Charge the order before it saves"},
+		"Call `charge()`: the payment service answers":      {"Call `charge()`: the payment service answers", "Call charge(): the payment service answers"},
+	} {
+		if p, f := pillOf(title); p != want[0] || f != want[1] {
+			t.Errorf("pillOf(%q) = %q, %q", title, p, f)
+		}
+	}
+}

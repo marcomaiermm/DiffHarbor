@@ -3,6 +3,10 @@ package report
 import (
 	"cmp"
 	"slices"
+	"strconv"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"diffharbor/internal/review"
 )
@@ -11,6 +15,22 @@ import (
 type guide struct {
 	Story review.Story
 	Stops []gstop
+	Facts []gfact // the tiles under the overview's route: one line each, the list opens below
+}
+
+// gfact is a tile of the overview: a kind of fact, the worst of it in one line (Warn "crit" or "major" colours it),
+// and the list it opens, with a link to where the page says it all.
+type gfact struct {
+	Key, Label, Value, Warn string
+	Items                   []glink
+	Href, HrefText          string
+}
+
+type glink struct{ Text, Href, Note string }
+
+// gcall is a call of the route at a stop: its number in its flow ("A3"), who calls whom, how, and the line.
+type gcall struct {
+	No, From, To, How, Code, At, Status string
 }
 
 // gstop is a step of the reading order as a page: the guide's texts, its files, what outside the PR names its
@@ -18,12 +38,14 @@ type guide struct {
 type gstop struct {
 	N                        int
 	Title, Why, Check        string
+	Pill, Full               string // the bar's name: what it does, the files left to Full, the whole title in plain text
 	IO                       *review.StepIO
 	Background, Detail       string
 	Files                    []gfile
 	Reach                    []greach
 	NReach                   int // places outside the PR in all, tests left out
 	Findings                 []*card
+	Calls                    []gcall
 	Blockers, Majors, Minors int
 	Nits                     int // apart from the minors, as the findings label them
 }
@@ -46,10 +68,12 @@ func (v *view) guideView() *guide {
 	if len(v.Flow) == 0 || v.NSteps == 0 {
 		return nil
 	}
+	v.routeCode()
 	g := &guide{Story: v.Story}
 	for i, vs := range v.Steps[:v.NSteps] { // a step's texts and files from one Flow entry, numbered as the report's
 		fs := v.Flow[vs.Flow-1]
 		st := gstop{N: i + 1, Title: fs.Title, Why: fs.Why, Check: fs.Check, IO: fs.IO, Background: fs.Background, Detail: fs.Detail}
+		st.Pill, st.Full = pillOf(fs.Title)
 		in := map[string]bool{}
 		for _, f := range vs.Files {
 			in[f.Path] = true
@@ -81,7 +105,234 @@ func (v *view) guideView() *guide {
 				st.Minors++
 			}
 		}
+		st.Calls = v.stopCalls(st.N)
 		g.Stops = append(g.Stops, st)
 	}
+	g.Facts = v.facts(g)
 	return g
+}
+
+// stopCalls is the route's calls into and out of stop n's declarations, in flow order.
+func (v *view) stopCalls(n int) []gcall {
+	if v.Route == nil {
+		return nil
+	}
+	node := map[string]RNode{}
+	for _, x := range v.Route.Nodes {
+		node[x.ID] = x
+	}
+	var out []gcall
+	for _, e := range v.Route.Edges {
+		a, b := node[e.From], node[e.To]
+		if a.Stop != n && b.Stop != n {
+			continue
+		}
+		c := gcall{From: a.Label, To: b.Label, Code: e.Code, At: e.At, Status: e.Status}
+		if e.Flow != "" {
+			c.No = e.Flow + strconv.Itoa(e.Order)
+		}
+		c.How = cmp.Or(e.Verb, map[string]string{"http": "request", "interface": "via " + e.Via, "request": "request", "call": "call", "db": "query"}[e.Kind], e.Kind)
+		if e.Status == "affected" {
+			c.How = "outside the PR, still calls it"
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+// routeCode sets each edge's Code from the line it is on: the call's expression, the Sequence's arrow label.
+// The route is copied first: the caller's Data keeps its own.
+func (v *view) routeCode() {
+	if v.Route == nil {
+		return
+	}
+	r := *v.Route
+	r.Edges = slices.Clone(r.Edges)
+	node := map[string]RNode{}
+	for _, x := range r.Nodes {
+		node[x.ID] = x
+	}
+	for i, e := range r.Edges {
+		p, l, ok := strings.Cut(e.At, ":")
+		n, _ := strconv.Atoi(l)
+		src := v.Sources[p]
+		if !ok || n < 1 || src == "" {
+			continue
+		}
+		lines := strings.SplitN(src, "\n", n+1)
+		if len(lines) < n {
+			continue
+		}
+		r.Edges[i].Code = callText(lines[n-1], node[e.To].Label)
+	}
+	v.Route = &r
+}
+
+// maxCallText is the runes of an arrow's label.
+const maxCallText = 44
+
+// callText is the call of name on line: "svc.Create(ctx, req)", from the receiver to the closing parenthesis;
+// the trimmed line when the name isn't called on it.
+func callText(line, name string) string {
+	line = strings.TrimSpace(line)
+	short := name[strings.LastIndexAny(name, "./")+1:]
+	if i := strings.Index(line, short+"("); short != "" && i >= 0 {
+		s := i
+		for s > 0 && (line[s-1] == '.' || line[s-1] == '_' || unicode.IsLetter(rune(line[s-1])) || unicode.IsDigit(rune(line[s-1]))) {
+			s--
+		}
+		d, e := 0, len(line)
+		for j := i + len(short); j < len(line); j++ {
+			if line[j] == '(' {
+				d++
+			} else if line[j] == ')' {
+				if d--; d == 0 {
+					e = j + 1
+					break
+				}
+			}
+		}
+		line = line[s:e]
+	}
+	line = strings.TrimSpace(strings.TrimSuffix(line, "{"))
+	if r := []rune(line); len(r) > maxCallText {
+		line = string(r[:maxCallText-1]) + "…"
+	}
+	return line
+}
+
+// facts is the overview's tiles, each only when it has something to say.
+func (v *view) facts(g *guide) []gfact {
+	p := &v.Page
+	var fs []gfact
+	stopOf := map[string]int{}
+	for _, st := range g.Stops {
+		for _, k := range st.Findings {
+			if stopOf[k.ID] == 0 {
+				stopOf[k.ID] = st.N
+			}
+		}
+	}
+	if len(v.found) > 0 {
+		f := gfact{Key: "findings", Label: "Findings"}
+		n := map[string]int{}
+		for _, k := range v.found {
+			n[k.Sev]++
+			l := glink{Text: k.Title, Href: "#" + k.ID, Note: "not at a stop"}
+			if s := stopOf[k.ID]; s > 0 {
+				l.Note = "stop " + strconv.Itoa(s)
+			}
+			f.Items = append(f.Items, l)
+		}
+		var parts []string
+		for _, s := range [][3]string{{"critical", "blocker", "blockers"}, {"major", "major", "major"}, {"minor", "minor", "minor"}, {"nit", "nit", "nits"}} {
+			if n[s[0]] > 0 {
+				parts = append(parts, plural(n[s[0]], s[1], s[2]))
+			}
+		}
+		f.Value = strings.Join(parts, ", ")
+		f.Warn = map[bool]string{true: "crit"}[n["critical"] > 0]
+		if f.Warn == "" && n["major"] > 0 {
+			f.Warn = "major"
+		}
+		fs = append(fs, f)
+	}
+	if p.Tickets.Shown && len(p.Tickets.Cards) > 0 {
+		f := gfact{Key: "tickets", Label: "Tickets", Value: plural(len(p.Tickets.Cards), "ticket", "tickets"), Href: "#tickets", HrefText: "Open the tickets"}
+		if len(p.Tickets.Cards) == 1 {
+			c := p.Tickets.Cards[0]
+			f.Label, f.Value = "Ticket "+c.Key, cmp.Or(c.State, c.Title)
+		}
+		for _, c := range p.Tickets.Cards {
+			f.Items = append(f.Items, glink{Text: c.Key + " " + c.Title, Href: "#" + c.ID, Note: c.State})
+		}
+		fs = append(fs, f)
+	}
+	f := gfact{Key: "before", Label: "Before you merge", Value: "Nothing open", Href: "#before", HrefText: "Open Before you merge"}
+	if n := len(p.Before); n > 0 {
+		f.Value, f.Warn = plural(n, "thing", "things")+" to know", "major"
+	}
+	for _, k := range p.Before {
+		f.Items = append(f.Items, glink{Text: k.Title, Href: "#" + k.ID})
+	}
+	fs = append(fs, f)
+	if len(v.Schema) > 0 {
+		f := gfact{Key: "database", Label: "Database", Value: plural(len(v.Schema), "table", "tables"), Href: "#changes", HrefText: "Open the database view"}
+		if n := len(v.Migrations); n > 0 {
+			f.Value += ", " + plural(n, "migration", "migrations")
+		}
+		for _, t := range v.Schema {
+			l := glink{Text: "`" + t.Name + "`", Note: t.Kind}
+			if len(t.Risks) > 0 {
+				l.Note, f.Warn = t.Kind+"; "+strings.Join(t.Risks, "; "), "major"
+			}
+			f.Items = append(f.Items, l)
+		}
+		fs = append(fs, f)
+	}
+	if v.Infra != nil && len(v.Infra.Resources) > 0 {
+		f := gfact{Key: "infra", Label: "Infrastructure", Href: "#changes", HrefText: "Open the infrastructure view"}
+		n := 0
+		for _, r := range v.Infra.Resources {
+			if r.State != "" {
+				n++
+				f.Items = append(f.Items, glink{Text: "`" + r.Addr + "`", Note: r.State})
+			}
+		}
+		f.Value = plural(n, "block", "blocks") + " changed"
+		fs = append(fs, f)
+	}
+	f = gfact{Key: "tests", Label: "Tests", Value: "No test deleted or weakened", Href: "#tests", HrefText: "Open Tests"}
+	if n := len(p.Tests.Cards); n > 0 {
+		f.Value, f.Warn = plural(n, "change", "changes")+" to read", "major"
+	}
+	for _, k := range p.Tests.Cards {
+		f.Items = append(f.Items, glink{Text: k.Title, Href: "#" + k.ID})
+	}
+	fs = append(fs, f)
+	if len(v.Mechanical) > 0 {
+		f := gfact{Key: "routine", Label: "Routine changes", Href: "#read", HrefText: "Open the diff"}
+		n := 0
+		for _, mg := range v.Mechanical {
+			k := len(mg.Files) + len(mg.Names)
+			n += k
+			f.Items = append(f.Items, glink{Text: mg.What, Note: plural(k, "file", "files")})
+		}
+		f.Value = plural(n, "file", "files") + " off the route"
+		fs = append(fs, f)
+	}
+	if p.given > 0 {
+		f := gfact{Key: "read", Label: "What the review read", Value: strconv.Itoa(p.given-p.unread) + " of " + plural(p.given, "file", "files"), Href: "#covered", HrefText: "Open What the review covered"}
+		if p.unread > 0 {
+			f.Warn = "major"
+		}
+		paths, _ := v.unread()
+		for _, x := range paths {
+			f.Items = append(f.Items, glink{Text: "`" + x + "`", Note: "not read"})
+		}
+		fs = append(fs, f)
+	}
+	if t := p.Team; len(t.Rows) > 0 {
+		f := gfact{Key: "team", Label: "Who knows this code", Value: plural(len(t.Rows), "part", "parts"), Href: "#team", HrefText: "Open Who changed this code"}
+		if t.NoMember != "" {
+			f.Warn, f.Items = "major", []glink{{Text: t.NoMember}}
+		}
+		for _, r := range t.Rows {
+			f.Items = append(f.Items, glink{Text: r.Label, Href: "#" + r.ID, Note: r.Changed})
+		}
+		fs = append(fs, f)
+	}
+	return fs
+}
+
+// pillOf is a stop's name in the bar and its whole title, plain: "`a.ts`: start a job" is "Start a job" there, the
+// files are the cards' and the tooltip's.
+func pillOf(title string) (pill, full string) {
+	full = strings.ReplaceAll(title, "`", "")
+	pill = title
+	if i := strings.LastIndex(title, "`: "); strings.HasPrefix(title, "`") && i > 0 && i+3 < len(title) {
+		r, n := utf8.DecodeRuneInString(title[i+3:])
+		pill = string(unicode.ToUpper(r)) + title[i+3+n:]
+	}
+	return pill, full
 }

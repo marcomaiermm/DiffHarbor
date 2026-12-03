@@ -1388,7 +1388,7 @@ const (
 )
 
 // upStatements calls f with each statement of d's migrations, what runs on migrate (a goose file's Down part, a
-// .down.sql file and a test's SQL don't), that the PR adds a line to or removes one inside, whole:
+// .down.sql file, a test's SQL and a generated one don't), that the PR adds a line to or removes one inside, whole:
 // a column added inside a CREATE TABLE comes with its table. Its line is the PR's first change to it. before is each
 // file's text before the PR, as far as the diff shows it.
 func upStatements(d Data, f func(p string, st sqlLine)) (before map[string]string) {
@@ -1425,10 +1425,10 @@ func upStatements(d Data, f func(p string, st sqlLine)) (before map[string]strin
 // statement the PR edits. The changed lines come from the whole diff, not the page's capped view of it.
 func migrationLines(d Data, f func(p string, l sqlLine)) {
 	diff.EachFile(d.Diff, func(p, fd string) {
-		if path.Ext(p) != ".sql" || strings.HasSuffix(p, ".down.sql") || isTest(p) {
-			return
-		}
 		src := d.Sources[p]
+		if path.Ext(p) != ".sql" || strings.HasSuffix(p, ".down.sql") || isTest(p) || diff.Generated("", p, fd) || diff.GeneratedText(src) {
+			return // a generated .sql, a query snapshot, runs on no migrate
+		}
 		var lines []sqlLine
 		added, gone := map[int]bool{}, map[int]string{}
 		diff.EachLine(fd, func(at, l string) {

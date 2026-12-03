@@ -182,6 +182,11 @@
   {{else}}<p class="none ln">{{template "chip" (ev "shown" "Diff")}}Nothing found that merging alone doesn't finish.</p>{{end}}
 </section>{{end}}
 
+{{/* every finding in one list: each row opens its card, in the part or the box it sits in */}}
+{{define "findings"}}{{with .Page.Found}}<section class="sec" id="findings" aria-labelledby="h-findings"><h2 class="sh" id="h-findings" tabindex="-1">Findings<span class="chip cnt" data-count>{{len .}}</span></h2><p class="ssub">Each opens where it sits in the change.</p>
+  <div class="selrows">{{range .}}{{template "prow" .}}{{end}}</div>
+</section>{{end}}{{end}}
+
 {{/* 5.8 Test changes */}}
 {{define "tests"}}{{$t := .Page.Tests}}<section class="sec" id="tests" aria-labelledby="h-tests"><h2 class="sh" id="h-tests" tabindex="-1">Tests{{with $t.Cards}}<span class="chip cnt" data-count>{{len .}}</span>{{end}}</h2>{{with index .Page.Subs "tests"}}<p class="ssub">{{.}}</p>{{end}}
   {{with $t.Intro}}<p class="intro">{{.}}</p>{{end}}
