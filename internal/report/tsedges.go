@@ -50,7 +50,7 @@ func (idx *cgIndex) tsEdges(sb *proc.Sandbox, repo string) {
 // tsRoots is the directories of the TS projects to check, as prefixes: an index's own with a tsconfig.json beside
 // it, which lists or references the rest; else, in a monorepo whose root has none, the nearest one above each
 // changed file.
-// ponytail: then a project no changed file sits in isn't checked, and its calls into the change stay codegraph's;
+// Then a project no changed file sits in isn't checked, and its calls into the change stay codegraph's;
 // read the workspaces if that's missed.
 func (idx *cgIndex) tsRoots(repo string) []string {
 	has := func(prefix string) bool {

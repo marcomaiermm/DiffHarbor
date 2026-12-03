@@ -350,7 +350,7 @@ var (
 // visible is what a PR description shows as text: no HTML comments, no code blocks (a template's hint, an example).
 // A fence, also in a list item, closes at one of the same character at least as long; a line indented 4 columns past
 // the list item's text (outside a list: the margin) after a blank line is code. Unclosed, up to the end.
-// ponytail: a line scan, not a Markdown parser; lazy continuations and nested quotes are guesses.
+// A line scan, not a Markdown parser; lazy continuations and nested quotes are guesses.
 func visible(body string) string {
 	var out strings.Builder
 	fence, fenceQ := "", 0 // the open fence's backticks or tildes; fenceQ > 0: in a blockquote, it ends with it

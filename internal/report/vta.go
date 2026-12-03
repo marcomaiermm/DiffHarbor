@@ -364,7 +364,7 @@ func (u argFinder) find(e ast.Expr, depth int) (url, env, where string) {
 }
 
 // stmt is a SQL statement's verb and its table, past leading comments (sqlc writes "-- name: …" first). An update
-// counts with its set only: "update failed" is a message; a function is no table: from unnest($1). ponytail: no WITH, the first table of a join only.
+// counts with its set only: "update failed" is a message; a function is no table: from unnest($1). No WITH, the first table of a join only.
 var stmt = regexp.MustCompile(`(?is)^(?:\s*(?:--[^\n]*|/\*.*?\*/))*\s*(?:(select)\b.*?\bfrom|insert\s+into|delete\s+from|(update))\s+["\x60]?([A-Za-z_][\w.]*)["\x60]?(\s*\()?(\s+set\b)?`)
 
 // sqlCall names the calls that take one: database/sql's, pgx's, sqlx's, an ORM's Raw; not fmt.Errorf("select … from").
@@ -444,7 +444,7 @@ func (u argFinder) calls(fd *ast.FuncDecl) []cgEdge {
 // store is the store a chain of calls reads or writes: Kind, TName and, for a type of the module, TPath and TLine.
 // A SQL statement to a call that takes one; else an ORM's (a package's, not the platform's) verbs in the chain and
 // the store its arguments name, nearest the client first: Table("users"), or a struct of the module, through pointers
-// and slices (Create(&u), Find(&users), Model(&User{})). ponytail: one chain; a query built over statements
+// and slices (Create(&u), Find(&users), Model(&User{})). One chain; a query built over statements
 // (`tx := db.Model(&u)`, then `tx.Update(…)`) names none.
 func (u argFinder) store(chain []*ast.CallExpr, e cgEdge) (cgEdge, bool) {
 	info := u.pkg.TypesInfo

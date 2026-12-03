@@ -305,7 +305,7 @@ type MaxParts int
 const MaxPartsAuto MaxParts = -1
 
 // AutoParts is the parts of "auto": 1.9 MB of diff to review, after generated files and ignore.
-// ponytail: a ceiling so a job fits the server's jobDeadline; files past it are left out as with a number. raise
+// A ceiling so a job fits the server's jobDeadline; files past it are left out as with a number. raise
 // both together if a PR ever needs more.
 const AutoParts = 32
 

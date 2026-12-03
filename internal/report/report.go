@@ -895,7 +895,7 @@ func rank(f *file) int {
 
 // maxSource and maxSources are the bytes of one changed file and of all that a report carries for the lines
 // between hunks: past them a file shows its hunks only.
-const maxSource, maxSources = 256 << 10, 2 << 20 // ponytail: the page carries them whole; per gap if pages grow
+const maxSource, maxSources = 256 << 10, 2 << 20 // the page carries them whole; per gap if pages grow
 
 // Sources is the text in sb's checkout of the files diffText changes and keeps, for the unchanged lines
 // between and around hunks; a file too big, unreadable or not text stays out.

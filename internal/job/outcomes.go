@@ -71,7 +71,7 @@ type finding struct {
 // tally is a repo's outcomes: PRs are the closed PRs counted already, so a reopened one isn't counted twice.
 // Decisions wait for their PR to close: PR -> first comment of the finding's thread -> decision.
 //
-// ponytail: one file per repo, rewritten on every close and every decision. Past some 10k findings in a repo, keep
+// One file per repo, rewritten on every close and every decision. Past some 10k findings in a repo, keep
 // Findings in a file of their own that is only appended to.
 type tally struct {
 	Repo      string

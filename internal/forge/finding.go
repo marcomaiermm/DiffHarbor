@@ -168,7 +168,7 @@ found:
 // c.Start and c.End to them. No match, or two equally near, leaves 0: the fix then shows as a plain code block.
 // Lines match exactly but for trailing space; only when none does, ignoring indentation too, as models drift on it.
 // Then Fix and Existing move to the file's indentation, line by line through the pairs the quote shows.
-// ponytail: a Fix at a depth the quote does not show, or a quote that indents differently than the file, stays a
+// A Fix at a depth the quote does not show, or a quote that indents differently than the file, stays a
 // diff block; extend the map from the file's neighbouring lines if that bites. A quote that drifts alike over two
 // depths, with a Fix in the file's real indentation, moves the Fix one level too deep; no cheap guard keeps both.
 func Place(c *Finding, lines map[string]string) {
@@ -249,7 +249,7 @@ func Place(c *Finding, lines map[string]string) {
 // diff, and the folded ones (Comment.Fold), anywhere. A thread's line gets nothing new, and an inline finding
 // none within 5 lines of one either: a repeat lands a line or two off the first.
 // Of the inline ones, review.CapInline folds the least severe past its cap.
-// ponytail: by position only, a different finding next to a thread goes too; compare titles if that bites.
+// By position only, a different finding next to a thread goes too; compare titles if that bites.
 func Split(r review.Result, threads []Thread, lines map[string]string) (inline, outside, folded []Finding) {
 	for _, rc := range r.Comments { // review.Analyze caps them: 10 and 5 nits per pass
 		c := Finding{Comment: rc, Run: r.Run}

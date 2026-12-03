@@ -228,7 +228,7 @@ const maxNamedCols = 12
 // stillNamed notes, on each column the PR drops or renames, the head's code lines that still name it by its old name
 // (Column.Named): a word search in the files that name its table too. Docs, tests and the .sql files beside the PR's
 // migrations (the schema's history) don't count.
-// ponytail: a text search. A same-named field of something else in such a file counts, and code that never spells
+// A text search. A same-named field of something else in such a file counts, and code that never spells
 // the table's name (a model class, a path) is missed; a parser per language when that misleads.
 func stillNamed(g search, ts []Table) {
 	history := map[string]bool{}

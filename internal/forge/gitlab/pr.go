@@ -583,7 +583,7 @@ func (p *pr) CanWrite(login string) (bool, error) {
 }
 
 // Others reads each MR's diff for its files, GitLab's list has none; Patches reuses them.
-// ponytail: one call per open MR, up to 50 a report; a smaller page if big projects show it.
+// One call per open MR, up to 50 a report; a smaller page if big projects show it.
 func (p *pr) Others() ([]report.Other, error) {
 	var ms []struct {
 		IID    int    `json:"iid"`

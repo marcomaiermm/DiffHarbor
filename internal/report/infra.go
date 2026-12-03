@@ -88,7 +88,7 @@ func (b hblock) attr(name string) string {
 }
 
 // hcl scans HCL by hand: blocks, attributes and where expressions end. It evaluates nothing.
-// ponytail: no HCL library. It knows strings with ${…}, heredocs, comments and brackets; .tf.json, and what only
+// No HCL library. It knows strings with ${…}, heredocs, comments and brackets; .tf.json, and what only
 // evaluation tells (count, for_each, a dynamic block's instances), it doesn't read. hashicorp/hcl if that falls short.
 type hcl struct {
 	s       string
@@ -375,7 +375,7 @@ func (h *hcl) body(prefix string, depth int, out *[]hattr, top func(typ string, 
 		if seen == nil {
 			seen = map[string]int{}
 		}
-		if seen[key]++; seen[key] > 1 { // ponytail: repeated blocks pair by position; one added in front reads as each one changed
+		if seen[key]++; seen[key] > 1 { // repeated blocks pair by position; one added in front reads as each one changed
 			key += "[" + strconv.Itoa(seen[key]-1) + "]"
 		}
 		n := len(*out)
@@ -563,7 +563,7 @@ func compareMod(dir string, b, h tfmod) []Resource {
 			case old.val != x.val:
 				at.State, at.Was = "changed", old.val
 			case old.lit != x.lit: // the folded value reads the same; clip shows it once
-				// ponytail: as written. A <<- heredoc indented anew as a whole counts too, though Terraform reads the
+				// Compared as written. A <<- heredoc indented anew as a whole counts too, though Terraform reads the
 				// same text; cut the indentation its lines share if that shows up.
 				at.State, at.Was = "changed", old.val
 				r.Notes = append(r.Notes, "`"+x.name+"` changes only in its heredoc's line breaks or indentation.")
@@ -796,7 +796,7 @@ func tfList(ctx context.Context, sb *proc.Sandbox, ref string, dirs []string) (f
 // infra reads the modules whose Terraform files the diff touches, whole, at refs/base and at the head, and compares
 // them block by block: a block that moves between a module's files is the same block. nil when the diff touches none;
 // Cut alone when git can't list them.
-// ponytail: a module is its directory; one the PR renames reads as removed and new. Pair the directories by the
+// A module is its directory; one the PR renames reads as removed and new. Pair the directories by the
 // diff's renames if that shows up.
 func infra(ctx context.Context, sb *proc.Sandbox, g search, raw string) *Infra {
 	var dirs []string
@@ -967,7 +967,7 @@ func infOpen(list []infList) string {
 
 // infBlocks is that list; nil while the canvas shows its cards in one view.
 func infBlocks(cards []infCard, dirs []string) []infList {
-	if len(cards) <= 8 { // ponytail: a count, not what the laid canvas fits; measure the canvas if the guess is off
+	if len(cards) <= 8 { // a count, not what the laid canvas fits; measure the canvas if the guess is off
 		return nil
 	}
 	var out []infList

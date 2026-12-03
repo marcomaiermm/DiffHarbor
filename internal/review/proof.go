@@ -126,7 +126,7 @@ func runTest(ctx context.Context, sb *proc.Sandbox, dir string, cmd []string) st
 }
 
 // linkModules links the checkout's node_modules, in dir and each parent, into the worktree wt: the checks installed
-// them there. ponytail: a workspace package they link resolves to the checkout's (head) code, not wt's.
+// them there. A workspace package they link resolves to the checkout's (head) code, not wt's.
 func linkModules(ctx context.Context, sb *proc.Sandbox, repo, wt, dir string) {
 	for d := dir; ; d = filepath.Dir(d) {
 		if m := filepath.Join(repo, d, "node_modules"); proc.Exists(m) {
