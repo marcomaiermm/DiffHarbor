@@ -31,7 +31,7 @@ shows, one after the other. */}}
 </section>
 {{range .Stops}}{{$st := .}}<section class="gpage" id="stop-{{.N}}" data-gpage data-stop="{{.N}}" aria-labelledby="g-h{{.N}}">
   <div class="gcol gtext">
-    <div><p class="gmeta"><span>Stop {{.N}} of {{$n}}</span>{{with .NReach}}<a class="greachc" href="#stop-{{$st.N}}" data-open-reach>{{plural . "place" "places"}} outside the PR</a>{{end}}</p><h2 class="gh" id="g-h{{.N}}" tabindex="-1">{{md .Title}}</h2></div>
+    <div><p class="gmeta"><span>Stop {{.N}} of {{$n}}</span>{{with .NReach}}<a class="gf greachc" href="#stop-{{$st.N}}" data-open-reach>{{plural . "place" "places"}} outside the PR</a>{{end}}</p><h2 class="gh" id="g-h{{.N}}" tabindex="-1">{{md .Title}}</h2></div>
     <p class="gsay">{{md .Why}}</p>
     {{with .IO}}<dl class="gio" aria-label="The case at this stop"><dt>before</dt><dd>{{md .Before}}</dd><dt>after</dt><dd>{{md .After}}</dd></dl>{{end}}
     {{range .Findings}}<div class="gnote gn-{{.Sev}}"><b>{{.Sev}}: {{md .Title}}</b>{{with .Place}}<span class="where">{{template "fic" .}}{{wb .}}</span>{{end}}{{with .Line}}<span class="gnb">{{md .}}</span>{{end}}<a class="lnk" href="#{{.ID}}">Open the finding</a></div>{{end}}
@@ -124,7 +124,7 @@ html[data-view="changes"] .lay { grid-template-columns: minmax(0, 1fr) } /* the 
 .gmore details > div { padding-top: 8px } .gmore p { margin: 0 }
 .greach { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px }
 .greach .gfrom { display: block; font-size: 12.5px; color: var(--ink2); overflow-wrap: anywhere }
-.greachc { font: 12px/20px var(--sans); padding: 0 8px; border-radius: 6px; background: var(--hover); color: var(--ink2); text-decoration: none } .greachc:hover { color: var(--inkhi) }
+.greachc { text-decoration: none } .greachc:hover { color: var(--inkhi) } /* a .gf chip that links */
 .gside { display: flex; flex-direction: column; gap: 12px; min-width: 0 }
 .gtabs { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); padding-bottom: 8px }
 .gtab { border: 1px solid transparent; background: transparent; border-radius: 6px; height: 30px; padding: 0 10px; font: 13px var(--sans); color: var(--ink3); cursor: pointer }
