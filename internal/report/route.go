@@ -2,13 +2,12 @@ package report
 
 import (
 	"cmp"
+	"diffharbor/internal/diff"
 	"maps"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
-
-	"diffharbor/internal/diff"
 )
 
 // Route is the change at declaration level (Guide spec 2.1): from each entry down the calls of the changed
@@ -124,6 +123,8 @@ type routeKid struct {
 
 // BuildRoute is d's route; nil when the index found no changed declaration. Symbol.State is set as Render's page
 // does, by prepare.
+//
+//nolint:gocognit // the route step by step: declarations, entries, flows, affected callers
 func BuildRoute(d Data) *Route {
 	v := prepare(d)
 	b := &router{ // Edges [] not null: a lone declaration's flow has none, and the page filters them
@@ -182,8 +183,10 @@ func BuildRoute(d Data) *Route {
 	reached := map[declKey]bool{}
 	b.r.Cut += max(0, len(es)-maxFlows) // the entries past the budget
 	for _, e := range es[:min(len(es), maxFlows)] {
-		id := b.node(e.id, RNode{Label: e.route, Path: e.path, Line: e.line, Kind: "entry",
-			Type: map[bool]string{true: "call", false: "route"}[e.method == "CALL"], Col: "entry", Status: "unchanged"})
+		id := b.node(e.id, RNode{
+			Label: e.route, Path: e.path, Line: e.line, Kind: "entry",
+			Type: map[bool]string{true: "call", false: "route"}[e.method == "CALL"], Col: "entry", Status: "unchanged",
+		})
 		if id == "" {
 			break
 		}
@@ -293,7 +296,7 @@ func (b *router) decl(k declKey) string {
 // the ways' calls; a changed declaration adds its own (Symbol.down) that the PR adds or that lead to another changed
 // one, an unchanged one only what it reaches.
 func (b *router) walk(f RFlow, start string, kids map[string][]routeKid, ways []Way) {
-	f.ID = string(rune('A' + len(b.r.Flows)))
+	f.ID = string(rune('A' + len(b.r.Flows))) //nolint:gosec // at most maxFlows
 	b.r.Flows = append(b.r.Flows, f)
 	b.flow, b.order = f.ID, 0
 	handlers := map[string]bool{}
@@ -317,11 +320,13 @@ func (b *router) walk(f RFlow, start string, kids map[string][]routeKid, ways []
 			for _, c := range rs.s.down {
 				// a long declaration the PR changes in one line calls much the PR doesn't touch: only the calls on
 				// added lines, and those into other changed declarations
-				if to, ok := b.syms[c.To]; !b.added[k.Path+":"+strconv.Itoa(c.At)] && !(ok && to.s.State != "") {
+				if to, ok := b.syms[c.To]; !b.added[k.Path+":"+strconv.Itoa(c.At)] && (!ok || to.s.State == "") {
 					continue
 				}
-				ks = append(ks, routeKid{to: declID(c.To), kind: map[bool]string{true: "interface", false: "call"}[c.Via != ""],
-					via: c.Via, at: k.Path + ":" + strconv.Itoa(c.At), line: c.At})
+				ks = append(ks, routeKid{
+					to: declID(c.To), kind: map[bool]string{true: "interface", false: "call"}[c.Via != ""],
+					via: c.Via, at: k.Path + ":" + strconv.Itoa(c.At), line: c.At,
+				})
 				if len(c.Stores)+len(c.Requests) > 0 {
 					if down == nil {
 						down = map[string][]routeKid{}
@@ -430,8 +435,10 @@ func (b *router) affected(changed []declKey) {
 			if r.Test || r.In == "" || n >= maxRouteAffected {
 				continue
 			}
-			from := b.node(declID(declKey{r.Path, r.owner, ownName(r.In)}), RNode{Label: r.In, Path: r.Path, Line: r.Line, Kind: "affected",
-				Type: "function", Col: "domain", Status: "unchanged"})
+			from := b.node(declID(declKey{r.Path, r.owner, ownName(r.In)}), RNode{
+				Label: r.In, Path: r.Path, Line: r.Line, Kind: "affected",
+				Type: "function", Col: "domain", Status: "unchanged",
+			})
 			if from == "" {
 				return
 			}

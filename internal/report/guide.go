@@ -92,6 +92,8 @@ type greach struct {
 const maxGuideReach, maxReachPlaces, maxOpenNamed = 5, 3, 4
 
 // guideView is the Guide of v's reading order; nil without one (a PR the guide pass gave no steps).
+//
+//nolint:gocognit // each stop from its step: files, names elsewhere, reach, flows, findings
 func (v *view) guideView() *guide {
 	if len(v.Flow) == 0 || v.NSteps == 0 {
 		return nil
@@ -244,14 +246,15 @@ func (v *view) openNamed(g *guide) []glink {
 	stopOf := g.stopOf()
 	var out []glink
 	for _, c := range v.allCards() {
-		if !slices.Contains([]string{"Difference", "Before merging", "Major finding", "Test change"}, c.Kind) {
+		i := slices.IndexFunc(itemKinds, func(k itemKind) bool { return k.kind == c.Kind })
+		if i < 0 {
 			continue
 		}
 		ps := slices.Concat(c.Paths, v.testPaths(c.ID))
 		if len(ps) == 0 && c.GHPlace != "" {
 			ps = []string{strings.SplitN(c.GHPlace, ":", 2)[0]}
 		}
-		l := glink{Text: strings.ToLower(c.Kind[:1]) + c.Kind[1:], Href: "#" + c.ID}
+		l := glink{Text: itemKinds[i].one, Href: "#" + c.ID}
 		if c.Kind == "Before merging" {
 			l.Text = c.Title
 		} else if len(ps) > 0 {
@@ -668,6 +671,8 @@ func openFlows(r *Route) map[string]map[int]bool {
 }
 
 // facts is the overview's tiles, each only when it has something to say.
+//
+//nolint:gocognit // a tile per source, each a few lines
 func (v *view) facts(g *guide) []gfact {
 	p := &v.Page
 	var fs []gfact

@@ -520,17 +520,23 @@ func (v *view) allCards() []*card {
 	return append(all, p.Tests.Cards...)
 }
 
+// itemKind is a kind of open item, as a card's Kind and in a sentence.
+type itemKind struct{ kind, one, many string }
+
+// itemKinds is the open items' kinds, in the status's order.
+var itemKinds = []itemKind{
+	{"Difference", "difference", "differences"},
+	{"Before merging", "before merging", "before merging"},
+	{"Major finding", "major finding", "major findings"},
+	{"Test change", "test change", "test changes"},
+}
+
 // openKinds is the open items by kind, each with a link to its first item: differences, before merging, major
 // findings, test changes, the gap.
 func (v *view) openKinds() []cline {
 	p, all := &v.Page, v.allCards()
 	var out []cline
-	for _, k := range []struct{ kind, one, many string }{
-		{"Difference", "difference", "differences"},
-		{"Before merging", "before merging", "before merging"},
-		{"Major finding", "major finding", "major findings"},
-		{"Test change", "test change", "test changes"},
-	} {
+	for _, k := range itemKinds {
 		var first *card
 		n := 0
 		for _, c := range all {
