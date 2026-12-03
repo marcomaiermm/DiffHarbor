@@ -9,10 +9,16 @@ A repo's own settings, its [`review.json`](../per-repo/), come from the PR's bas
 
 ## Forges
 
+| Variable | |
+|---|---|
+| `REVIEW_AUTHORS` | Optional. The logins whose PRs get reviewed without asking, on every repo, by commas: `alice,bob`, in any case. Anyone else's PR, a fork's too, is skipped with a green status and none of its code runs, until a maintainer comments `@<bot> review`. A repo's [`authors`](../per-repo/#reviewjson-reference) can narrow the list, not widen it. Unlike `authors`, it holds even when a repo's `review.json` is broken or can't be read. A value without a login stops the server. Set it on a server that reviews public repos. |
+
 ### GitHub
 
 Create a GitHub App:
 
+- **Where can this GitHub App be installed?** Only on this account. With "Any account" anyone can install it and
+  have your server review their repos on your keys. Which of your repos get reviews you pick when you install it.
 - **Webhook URL:** `https://<host>/webhook/github`, with a random secret of 20+ characters.
 - **Permissions:**
   - Contents: read/write. GitHub needs write to resolve threads. Reviews get a read-only token.

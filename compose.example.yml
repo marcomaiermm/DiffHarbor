@@ -56,6 +56,8 @@ services:
       ITSAPLAN_API_KEY: ${ITSAPLAN_API_KEY:-}
       LINEAR_API_KEY: ${LINEAR_API_KEY:-}
       TICKET_PROVIDER: ${TICKET_PROVIDER:-}
+      # Optional: the logins whose PRs get reviewed without asking, on every repo, by commas. Anyone else's runs nothing until a maintainer comments @<bot> review.
+      REVIEW_AUTHORS: ${REVIEW_AUTHORS:-}
       # Optional: PR reports under /r/, at links only the PR's comment has. They hold the PR's code: an SSO in front is still best. Empty = no reports.
       REPORT_URL: ${REPORT_URL:-}
       # Optional: the reports in an S3 bucket instead of /data, https://host[:port]/bucket[/prefix] (https://marcomaiermm.github.io/DiffHarbor/configuration/#report).

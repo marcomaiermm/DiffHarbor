@@ -66,6 +66,8 @@ type Settings struct {
 	// Draft PRs: "manual" (default) reviewed when asked; "opt_in" once asked, every push too, like any PR;
 	// "off" never.
 	Drafts string `json:"drafts"`
+	// Logins whose PRs get reviewed without asking; anyone else's is skipped, green. Unset (nil): everyone's; []: nobody's.
+	ReviewAuthors []string `json:"authors"`
 	// How GitLab gets the findings: "review" as one review, one email; "discussions" an email each. Unset: the
 	// server's GITLAB_FINDINGS.
 	GitLabFindings string `json:"gitlab_findings"`
