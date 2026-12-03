@@ -27,7 +27,7 @@ Open that link on your server's public address, `https://<host>/install/github?t
 
 ## On a fresh server
 
-[`deploy/cloud-init.yml`](https://github.com/marcomaiermm/DiffHarbor/blob/main/deploy/cloud-init.yml) sets up a new Ubuntu 24.04 server: Docker, sysbox for the checks' Docker, Caddy with HTTPS in front, and the compose above.
+[`deploy/cloud-init.yml`](https://github.com/marcomaiermm/DiffHarbor/blob/main/deploy/cloud-init.yml) sets up a new Ubuntu 24.04 server: Docker, sysbox for the checks' Docker, Caddy with HTTPS in front, and the compose above. It needs DiffHarbor 0.16.0 or later: earlier releases have no `/install/github`.
 
 1. Fill `DOMAIN` and one model key in the file.
 2. Create the server and paste the file into **Cloud config** in the creation form (on other clouds: user data). On Hetzner Cloud: x86, not Arm (the image is amd64), 8 GB RAM, image Ubuntu 24.04 or the Docker CE app, and a firewall with only 22, 80 and 443 open.
