@@ -35,6 +35,7 @@ func TestCallText(t *testing.T) {
 		{"  return await this.personRepository.getById(id);", "PersonRepository.getById", "this.personRepository.getById(id)"},
 		{"x := pricing.LineTotal(", "pricing.LineTotal", "pricing.LineTotal("},
 		{"\tdefer close() {", "orders.Save", "defer close()"},
+		{"    return this.db // the kysely handle", "PersonRepository.db", "return this.db"},
 		{"\tv := strings.Repeat(\"abcdefghij\", 9) + compute(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)", "x.compute", "compute(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…"},
 	} {
 		if got := callText(c.line, c.name); got != c.want {
@@ -53,6 +54,21 @@ func TestPillOf(t *testing.T) {
 	} {
 		if p, f := pillOf(title); p != want[0] || f != want[1] {
 			t.Errorf("pillOf(%q) = %q, %q", title, p, f)
+		}
+	}
+}
+
+func TestPeople(t *testing.T) {
+	for _, c := range []struct {
+		in   []string
+		want string
+	}{
+		{nil, "Nobody in 12 months"},
+		{[]string{"Ann", "Bo"}, "Ann, Bo"},
+		{[]string{"Ann", "Bo", "Cy", "Di"}, "Ann, Bo and 2 others"},
+	} {
+		if got := people(c.in); got != c.want {
+			t.Errorf("people(%q) = %q, want %q", c.in, got, c.want)
 		}
 	}
 }

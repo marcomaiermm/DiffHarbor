@@ -178,7 +178,8 @@ type kindRow struct {
 
 // team is Who changed this code (5.11).
 type team struct {
-	People    string // the git log line; "" without history
+	People    string   // the git log line; "" without history
+	Names     []string // who committed to the files in those 12 months
 	NoHistory bool
 	Rows      []teamRow
 	New       string
@@ -1196,6 +1197,7 @@ func (v *view) team() team {
 		all = append(all, p)
 	}
 	g := Aggregate(v.Knowledge, all)
+	t.Names = g.People
 	when := "the PR opened"
 	if !v.PR.Created.IsZero() {
 		when = v.PR.Created.Format(time.DateOnly)

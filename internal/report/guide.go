@@ -42,6 +42,7 @@ type gstop struct {
 	IO                       *review.StepIO
 	Background, Detail       string
 	Files                    []gfile
+	Elsewhere                []gelse // files the title names that another stop shows
 	Reach                    []greach
 	NReach                   int // places outside the PR in all, tests left out
 	Findings                 []*card
@@ -53,6 +54,12 @@ type gstop struct {
 type gfile struct {
 	Path     string
 	Add, Del int
+}
+
+// gelse is a file a stop's title names that another stop shows.
+type gelse struct {
+	Path string
+	Stop int
 }
 
 // greach is a changed declaration of the stop and how many places outside the PR name it.
@@ -78,6 +85,19 @@ func (v *view) guideView() *guide {
 		for _, f := range vs.Files {
 			in[f.Path] = true
 			st.Files = append(st.Files, gfile{f.Path, f.Add, f.Del})
+		}
+		for _, m := range mdSpan.FindAllStringSubmatch(fs.Title, -1) {
+			if m[1] == "" { // a label, no `code`
+				continue
+			}
+			for j, o := range v.Steps[:v.NSteps] {
+				for _, f := range o.Files {
+					if !in[f.Path] && (f.Path == m[1] || strings.HasSuffix(f.Path, "/"+m[1])) {
+						st.Elsewhere = append(st.Elsewhere, gelse{f.Path, j + 1})
+						in[f.Path] = true
+					}
+				}
+			}
 		}
 		for name, ss := range v.Symbols {
 			for _, s := range ss {
@@ -193,6 +213,9 @@ func callText(line, name string) string {
 			}
 		}
 		line = line[s:e]
+	}
+	if i := strings.Index(line, " //"); i >= 0 {
+		line = line[:i]
 	}
 	line = strings.TrimSpace(strings.TrimSuffix(line, "{"))
 	if r := []rune(line); len(r) > maxCallText {
@@ -313,7 +336,7 @@ func (v *view) facts(g *guide) []gfact {
 		fs = append(fs, f)
 	}
 	if t := p.Team; len(t.Rows) > 0 {
-		f := gfact{Key: "team", Label: "Who knows this code", Value: plural(len(t.Rows), "part", "parts"), Href: "#team", HrefText: "Open Who changed this code"}
+		f := gfact{Key: "team", Label: "Who knows this code", Value: people(t.Names), Href: "#team", HrefText: "Open Who changed this code"}
 		if t.NoMember != "" {
 			f.Warn, f.Items = "major", []glink{{Text: t.NoMember}}
 		}
@@ -335,4 +358,15 @@ func pillOf(title string) (pill, full string) {
 		pill = string(unicode.ToUpper(r)) + title[i+3+n:]
 	}
 	return pill, full
+}
+
+// people is the team tile's value: who committed to the files in 12 months, at most two by name.
+func people(names []string) string {
+	switch len(names) {
+	case 0:
+		return "Nobody in 12 months"
+	case 1, 2:
+		return strings.Join(names, ", ")
+	}
+	return names[0] + ", " + names[1] + " and " + plural(len(names)-2, "other", "others")
 }

@@ -389,7 +389,7 @@ func (v *view) connects(b *pblock) {
 		case n > 0:
 			r.Count = " · " + plural(n, "call", "calls") + ":"
 		case len(calls) == 0:
-			r.Count = " · no call:"
+			r.Count = " · imports or types only:"
 			calls, nocall = nocall, nil
 		}
 		r.Names, r.NoCall = calls, nocall

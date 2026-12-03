@@ -5,6 +5,7 @@ import (
 	"diffharbor/internal/diff"
 	"diffharbor/internal/review"
 	"diffharbor/internal/ticket"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -291,7 +292,7 @@ func (v *view) orderBlock(path string) *cblock {
 		}
 		switch {
 		case m.Cut:
-			b.Lines = append(b.Lines, cline{Text: "The search stopped early, so this list may be short."})
+			b.Lines = append(b.Lines, cline{Text: cutNote(strings.TrimSuffix(filepath.Base(m.Path), filepath.Ext(m.Path)))})
 		case len(b.Lines) == 0:
 			b.Lines = []cline{{Text: "No doc or test at " + short(v.SHA) + " names it."}}
 		}
@@ -358,13 +359,15 @@ func (v *view) envBlock(items []riskItem) *cblock {
 		return nil
 	}
 	b := cblock{Label: "Where they're read", Chip: evSearch}
-	cut := false
+	var cut []string
 	for _, it := range items {
 		e, ok := v.Env[it.What]
 		if !ok {
 			continue
 		}
-		cut = cut || e.Cut
+		if e.Cut {
+			cut = append(cut, it.What)
+		}
 		for _, r := range e.Reads {
 			p, _, _ := span(r)
 			note := "`" + it.What + "`"
@@ -374,8 +377,8 @@ func (v *view) envBlock(items []riskItem) *cblock {
 			b.Lines = append(b.Lines, cline{Code: r, Href: v.placeHref(r), Text: note})
 		}
 	}
-	if cut {
-		b.Lines = append(b.Lines, cline{Text: "The search stopped early, so this list may be short."})
+	if len(cut) > 0 {
+		b.Lines = append(b.Lines, cline{Text: cutNote(cut...)})
 	}
 	if len(b.Lines) == 0 {
 		return nil
@@ -646,6 +649,9 @@ func (v *view) kindBar() *kindsBar {
 	kb := &kindsBar{}
 	for _, k := range v.Kinds {
 		n := len(k.Files)
+		if n == 0 {
+			continue
+		}
 		kb.Total += n
 		r := kindRow{Kind: k.Kind, N: n, Add: k.Add, Del: k.Del}
 		r.Name = map[string]string{"code": "Code and config", "tests": "Tests", "tooling": "Docs, CI and tool config", "gone": "Deleted or generated"}[k.Kind]
@@ -695,4 +701,9 @@ func (v *view) kindBar() *kindsBar {
 		kb.Total = 0 // no bar: the rows stay
 	}
 	return kb
+}
+
+// cutNote says a search stopped early and how to finish it: a git grep at the head for the names.
+func cutNote(names ...string) string {
+	return "The search stopped early, so this list may be short: `git grep -nw -e " + strings.Join(names, " -e ") + "` at the head lists every place."
 }

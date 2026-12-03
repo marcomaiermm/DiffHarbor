@@ -69,3 +69,11 @@ func TestDiffCardBaseExcerptChip(t *testing.T) {
 		t.Errorf("code block: chip %+v, excerpt %+v; want the base's", b.Chip, b.Excerpt)
 	}
 }
+
+func TestKindBarSkipsEmptyKinds(t *testing.T) {
+	v := &view{}
+	v.Kinds = []FileKind{{Kind: "code", Files: []string{"a.go"}, Read: 1}, {Kind: "tooling"}}
+	if kb := v.kindBar(); len(kb.Rows) != 1 || kb.Rows[0].Kind != "code" {
+		t.Errorf("rows = %+v, want only code", kb.Rows)
+	}
+}
