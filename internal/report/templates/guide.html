@@ -7,7 +7,9 @@ shows, one after the other. */}}
 
 {{define "groute"}}<figure class="groute" data-here="{{.}}" hidden>{{if .}}<h3 class="gwh">Where this stop sits on the route</h3>{{end}}<div class="grh"><span class="gdrag" hidden><b>Drag</b> to move · <b>Ctrl+scroll</b> zoom</span>{{if .}}<button type="button" class="gtab" data-whole aria-pressed="false">Whole route</button>{{end}}<span class="seg" role="group" aria-label="Route view"><button type="button" data-rv="seq" aria-pressed="true">Sequence</button><button type="button" data-rv="map" aria-pressed="false">Map</button></span><span class="gtools btn-group" role="group" aria-label="Route" hidden><button type="button" class="btn" data-variant="outline" data-size="icon-sm" data-gact="fit" title="Fit to view" aria-label="Fit to view">{{icon "maximize" ""}}</button><button type="button" class="btn" data-variant="outline" data-size="icon-sm" data-gact="full" title="Full screen" aria-label="Full screen">{{icon "expand" ""}}</button></span></div><p class="grk"><span><i class="gk-new"></i>+ new</span><span><i class="gk-chg"></i>~ changed</span><span><i class="gk-sig"></i>signature changed</span><span><i class="gk-aff"></i>▲ outside the PR, still calls it</span><span>dotted: through an interface</span>{{if .}}<span><i class="gk-here"></i>this stop · paler: the calls into and out of it</span>{{else}}<span class="gk-seq">A1, A2 …: the calls of flow A, in order</span>{{end}}</p><div class="grb"></div><p class="gcut" hidden></p></figure>{{end}}
 
-{{define "guide"}}{{with .Page.Guide}}{{$n := len .Stops}}<div class="gv blockw" data-view="guide" id="guide">
+{{define "gleft"}}{{range $i, $l := .}}{{sep $i (len $)}}<a class="lnk" href="{{.Href}}">{{.Text}}</a>{{end}}{{end}}
+
+{{define "guide"}}{{with .Page.Guide}}{{$n := len .Stops}}{{$g := .}}<div class="gv blockw" data-view="guide" id="guide">
 <svg width="0" height="0" style="position: absolute;" aria-hidden="true"><defs><marker id="g-ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 8 4 0 8z" fill="context-stroke"/></marker></defs></svg>
 <nav class="gbar" aria-label="Stops"><a class="gpill" href="#guide" data-gp="g-overview">Overview</a>{{range .Stops}}<a class="gpill" href="#stop-{{.N}}" data-gp="stop-{{.N}}" title="{{.Full}}"><b>{{.N}}</b> <span>{{md .Pill}}</span></a>{{end}}</nav>
 <section class="gpage" id="g-overview" data-gpage aria-labelledby="g-h0">
@@ -15,11 +17,13 @@ shows, one after the other. */}}
     <div><p class="gmeta"><span>{{$.Repo}} {{$.Forge.Ref}}{{$.Number}}</span><span>{{$.Page.Meta}}</span></p>
     <h1 class="gh1" id="g-h0" tabindex="-1">{{$.Title}}</h1>{{with .Story.Problem}}<p class="glead">{{md .}}</p>{{else}}{{with $.Page.Brief}}<p class="glead">{{range .}}{{md .Text}}. {{end}}</p>{{else}}{{with $.Summary}}<p class="glead">{{md .}}</p>{{end}}{{end}}{{end}}</div>
     {{with .Story}}{{if or .Before .After}}<dl class="gstory">{{with .Before}}<dt>Before</dt><dd>{{md .}}</dd>{{end}}{{with .After}}<dt>After</dt><dd>{{md .}}</dd>{{end}}</dl>{{end}}{{end}}
-    {{$s := $.Page.Status}}<div class="gstate gs-{{$s.Kind}}"><span class="gsi">{{if eq $s.Kind "blocked"}}{{ico "octagon" 16}}{{else if eq $s.Kind "waits"}}{{ico "pause" 16}}{{else if eq $s.Kind "open"}}{{ico "circle-dashed" 16}}{{else}}{{ico "circle-check" 16}}{{end}}</span><div class="gsb"><h2>Where the PR stands</h2><p class="gsh">{{$s.Head}}</p>{{range $s.Lines}}{{template "mline" .}}{{end}}
+    {{$s := $.Page.Status}}<div class="gstate gs-{{$s.Kind}}"><span class="gsi">{{if eq $s.Kind "blocked"}}{{ico "octagon" 16}}{{else if eq $s.Kind "waits"}}{{ico "pause" 16}}{{else if eq $s.Kind "open"}}{{ico "circle-dashed" 16}}{{else}}{{ico "circle-check" 16}}{{end}}</span><div class="gsb"><h2>Where the PR stands</h2><p class="gsh">{{$s.Head}}</p>{{with .Open}}<p>{{plural $.Page.Open "open item" "open items"}}: {{range $i, $l := .}}{{sep $i (len $g.Open)}}<a class="lnk" href="{{.Href}}">{{md .Text}}</a>{{with .Note}} <span class="i3">· {{.}}</span>{{end}}{{end}}</p>{{end}}{{range $s.Lines}}{{template "mline" .}}{{end}}
+    {{range $s.Note}}<p class="gsn">{{.}}</p>{{end}}{{with $s.Clears}}<p class="gsn">{{.}}</p>{{end}}{{with .Ran}}<p class="gsn">{{.}}</p>{{end}}{{with $s.Gate}}<p><a class="lnk" href="{{.}}">{{$s.GateText}}</a></p>{{end}}
     {{with $.Page.Before}}<p><a class="lnk" href="#before">Before you merge: {{plural (len .) "thing" "things"}} to know</a></p>{{end}}</div></div>
   </div>
   <div class="grhead"><h2>The change in {{plural $n "stop" "stops"}}</h2><span class="ghint">Read them in order<span class="gkeys">; <kbd>←</kbd> <kbd>→</kbd> move between them</span>.</span><a class="gbtn gprim" href="#stop-1">Walk through the change</a></div>
-  <div class="gcards">{{range .Stops}}<a class="gcard" href="#stop-{{.N}}" data-hl="{{.N}}"><span class="gch"><span class="gcn">{{.N}}</span><b>{{md .Title}}</b></span><span class="gct">{{md .Why}}</span><span class="gfs">{{template "gfind" .}}</span></a>{{end}}</div>
+  <p class="gcov">The review picked {{plural $n "stop" "stops"}}; they walk {{if .Left}}{{.NWalk}} of {{plural .NFiles "file" "files"}}. {{.NLeft}} more {{if eq .NLeft 1}}is{{else}}are{{end}} in Changes: {{template "gleft" .Left}}.{{else}}all {{plural .NFiles "file" "files"}}.{{end}}</p>
+  <div class="gcards">{{range .Stops}}<a class="gcard" href="#stop-{{.N}}" data-hl="{{.N}}"><span class="gch"><span class="gcn">{{.N}}</span><b>{{md .Title}}</b></span><span class="gct">{{md .Why}}</span><span class="gfs">{{if or .Blockers .Majors .Minors .Nits}}{{template "gfind" .}}{{else}}<span class="gsz">No findings</span>{{end}}<span class="gsz"><span class="gadd">+{{.Add}}</span> <span class="gdel">−{{.Del}}</span></span>{{with .NReach}}<span class="gsz">{{plural . "place" "places"}} outside</span>{{end}}{{with .Flows}}{{$fl := .}}<span class="gsz">{{if eq (len .) 1}}flow{{else}}flows{{end}} {{range $i, $f := .}}{{sep $i (len $fl)}}{{.}}{{end}}</span>{{end}}</span></a>{{end}}</div>
   {{with .Facts}}<div class="gfacts"><div class="gtiles">{{range .}}<button type="button" class="gtile {{.Warn}}" data-fact="{{.Key}}" aria-expanded="false" aria-controls="gf-{{.Key}}"><span class="l">{{.Label}}{{ico "chevron-down" 12}}</span><span class="v">{{md .Value}}</span></button>{{end}}</div>
   {{range .}}<div class="gpanel gfp" id="gf-{{.Key}}" hidden><h3>{{.Label}}</h3>{{with .Items}}<ul>{{range .}}<li>{{if .Href}}<a class="lnk" href="{{.Href}}">{{md .Text}}</a>{{else}}{{md .Text}}{{end}}{{with .Note}} <span class="i3">· {{.}}</span>{{end}}</li>{{end}}</ul>{{end}}{{if .Href}}<p><a class="lnk" href="{{.Href}}">{{.HrefText}}</a></p>{{end}}</div>{{end}}</div>{{end}}
   {{if $.Route}}<div class="grhead"><h2>Route of the change</h2><span class="ghint">How the stops call each other; each box opens its stop.</span></div>{{end}}
@@ -27,14 +31,14 @@ shows, one after the other. */}}
 </section>
 {{range .Stops}}{{$st := .}}<section class="gpage" id="stop-{{.N}}" data-gpage data-stop="{{.N}}" aria-labelledby="g-h{{.N}}">
   <div class="gcol gtext">
-    <div><p class="gmeta"><span>Stop {{.N}} of {{$n}}</span></p><h2 class="gh" id="g-h{{.N}}" tabindex="-1">{{md .Title}}</h2></div>
+    <div><p class="gmeta"><span>Stop {{.N}} of {{$n}}</span>{{with .NReach}}<a class="greachc" href="#stop-{{$st.N}}" data-open-reach>{{plural . "place" "places"}} outside the PR</a>{{end}}</p><h2 class="gh" id="g-h{{.N}}" tabindex="-1">{{md .Title}}</h2></div>
     <p class="gsay">{{md .Why}}</p>
     {{with .IO}}<dl class="gio" aria-label="The case at this stop"><dt>before</dt><dd>{{md .Before}}</dd><dt>after</dt><dd>{{md .After}}</dd></dl>{{end}}
     {{range .Findings}}<div class="gnote gn-{{.Sev}}"><b>{{.Sev}}: {{md .Title}}</b>{{with .Place}}<span class="where">{{template "fic" .}}{{wb .}}</span>{{end}}{{with .Line}}<span class="gnb">{{md .}}</span>{{end}}<a class="lnk" href="#{{.ID}}">Open the finding</a></div>{{end}}
     {{with .Check}}<p class="gcheck"><span class="lbl">Check</span>{{md .}}</p>{{end}}
-    {{if or .Background .Reach .Detail}}<div class="gmore">{{with .Background}}<details><summary>Background<span>new to this code</span></summary><div><p>{{md .}}</p></div></details>{{end}}
-      {{with .Reach}}<details><summary>Reach<span>{{plural $st.NReach "place" "places"}} outside the PR</span></summary><div><ul class="greach">{{range .}}<li>{{template "cname" .Name}} <span class="m12">{{wb .Path}}</span> <span class="i3">{{plural .N "place" "places"}}</span></li>{{end}}</ul></div></details>{{end}}
-      {{with .Detail}}<details><summary>Detail<span>the rule here</span></summary><div><p>{{md .}}</p></div></details>{{end}}</div>{{end}}
+    {{if or .Background .Reach .Detail}}<div class="gmore">{{with .Background}}<details><summary>Background<span>new to this code{{ico "chevron-down" 12}}</span></summary><div><p>{{md .}}</p></div></details>{{end}}
+      {{with .Reach}}<details class="greach-d"><summary>Reach<span>{{plural $st.NReach "place" "places"}} outside the PR{{ico "chevron-down" 12}}</span></summary><div><ul class="greach">{{range .}}{{$r := .}}<li>{{template "cname" .Name}} <span class="i3">{{plural .N "place" "places"}}</span>{{with .Places}}<span class="gfrom">still called from {{range $i, $l := .}}{{sep $i (len $r.Places)}}{{if .Href}}<a class="lnk m12" href="{{.Href}}">{{.Text}}</a>{{else}}<span class="m12">{{.Text}}</span>{{end}}{{with .Note}} in <code translate="no">{{.}}</code>{{end}}{{end}}{{with $r.More}}, {{.}} more{{end}}</span>{{end}}</li>{{end}}</ul></div></details>{{end}}
+      {{with .Detail}}<details><summary>Rule<span>what this code enforces{{ico "chevron-down" 12}}</span></summary><div><p>{{md .}}</p></div></details>{{end}}</div>{{end}}
   </div>
   <div class="gside"><div class="gtabs">{{with .Calls}}<span role="group" aria-label="What to show for this stop"><button type="button" class="gtab" data-gtab="code" aria-pressed="true">Code</button><button type="button" class="gtab" data-gtab="calls" aria-pressed="false">Calls <span class="i3">{{len .}}</span></button></span>{{else}}<span class="gcl">Code</span>{{end}}
 </div>
@@ -42,7 +46,8 @@ shows, one after the other. */}}
     {{with .Calls}}<div class="gpanel gcalls-t" data-gpanel="calls" hidden><table><thead><tr><th>#</th><th>From → to</th><th>Call</th><th>How</th></tr></thead><tbody>{{range .}}<tr{{with .Status}} class="gc-{{.}}"{{end}}><td class="m12">{{or .No "−"}}</td><td>{{.From}} → {{.To}}</td><td>{{with .Code}}<code class="cd" translate="no">{{.}}</code>{{end}}{{with .At}} <span class="m12">{{wb .}}</span>{{end}}</td><td>{{.How}}</td></tr>{{end}}</tbody></table></div>{{end}}
   </div>
   {{template "groute" .N}}
-  <p class="gnav">{{if gt .N 1}}<a class="gbtn" href="#stop-{{add .N -1}}">← Stop {{add .N -1}}</a>{{else}}<a class="gbtn" href="#guide">← Overview</a>{{end}}{{if lt .N $n}}<a class="gbtn gprim" href="#stop-{{add .N 1}}">Stop {{add .N 1}} →</a>{{else}}<a class="gbtn gprim" href="#guide">Back to the overview</a>{{end}}</p>
+  {{if and (eq .N $n) $g.Left}}<div class="gpanel gleft"><h3>What the stops leave out</h3><p>{{$g.NLeft}} of the {{plural $g.NFiles "file" "files"}} {{if eq $g.NLeft 1}}is{{else}}are{{end}} at no stop: {{template "gleft" $g.Left}}.</p><p><a class="gbtn gprim" href="#changes">Open Changes</a></p></div>{{end}}
+  <p class="gnav">{{if gt .N 1}}<a class="gbtn" href="#stop-{{add .N -1}}">← Stop {{add .N -1}}</a>{{else}}<a class="gbtn" href="#guide">← Overview</a>{{end}}{{if lt .N $n}}<a class="gbtn gprim" href="#stop-{{add .N 1}}">Stop {{add .N 1}} →</a>{{else}}<a class="gbtn{{if not $g.Left}} gprim{{end}}" href="#guide">Back to the overview</a>{{end}}</p>
 </section>{{end}}
 </div>
 <script type="application/json" id="route">{{$.Route}}</script>{{end}}{{end}}
@@ -71,7 +76,7 @@ html[data-view="changes"] .lay { grid-template-columns: minmax(0, 1fr) } /* the 
 .gmeta { margin: 0; color: var(--ink3); font-size: 13px; display: flex; flex-wrap: wrap; gap: 4px 14px }
 .gh1 { font: 600 28px/1.2 var(--sans); letter-spacing: -.02em; color: var(--inkhi); margin: 4px 0 0; text-wrap: balance }
 .gh { font: 600 20px/1.3 var(--sans); color: var(--inkhi); text-wrap: balance; margin: 4px 0 0 }
-.glead { color: var(--ink2); margin: 6px 0 0; max-width: 75ch }
+.glead { color: var(--ink2); margin: 6px 0 0; max-width: 65ch }
 .gstory { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 14px; margin: 0 }
 .gstory dt { color: var(--ink3); font-size: 12px; font-weight: 500; padding-top: 2px } .gstory dd { margin: 0; overflow-wrap: anywhere }
 .gstate { display: flex; gap: 10px; align-items: flex-start; width: fit-content; max-width: 75ch; border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; font-size: 13.5px }
@@ -79,18 +84,21 @@ html[data-view="changes"] .lay { grid-template-columns: minmax(0, 1fr) } /* the 
 .gpanel { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 13.5px }
 .gpanel h3, .gstate h2 { margin: 0; font: 500 13px var(--sans); color: var(--ink3) } .gpanel p { margin: 0; overflow-wrap: anywhere }
 .gpanel ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px } .gpanel li { overflow-wrap: anywhere }
+.gsb p.gsn { color: var(--ink2) }
 .gcalls-t :is(td, th):first-child { white-space: nowrap } .gstate .ln { margin: 0 } .gsh { color: var(--inkhi); font-weight: 500 }
 .grhead { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; margin-top: 4px }
 .grhead h2 { margin: 0; font: 600 20px/1.3 var(--sans); color: var(--inkhi) } .ghint { font-size: 12.5px; color: var(--ink3) } .ghint kbd { font: 11px var(--mono); padding: 0 4px; border: 1px solid var(--line3); border-radius: 4px } @media (hover: none) { .gkeys { display: none } }
 .gbtn { display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border: 1px solid var(--line3); border-radius: 8px; font: 500 13px var(--sans); color: var(--ink); text-decoration: none; white-space: nowrap }
 .gbtn:hover { background: var(--hover); color: var(--inkhi) } .gbtn.gprim { background: var(--acc); border-color: var(--acc); color: var(--ground) } .gbtn.gprim:hover { filter: brightness(1.08) }
 .grhead .gbtn { margin-left: auto; align-self: center }
+.gcov { margin: -4px 0 0; font-size: 13px; color: var(--ink2); max-width: 75ch }
 .gcards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px }
 .gcard { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 5px; min-width: 0; color: inherit; text-decoration: none }
 .gcard:hover, .gcard:focus-visible { border-color: var(--line3); background: var(--hover) }
 .gch { display: flex; gap: 8px; align-items: baseline } .gch b { font-weight: 500; color: var(--inkhi); overflow-wrap: anywhere } .gcn { color: var(--ink3); font: 500 12px var(--mono) }
 .gct { font-size: 13px; line-height: 1.4; color: var(--ink2); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden }
-.gfs { display: flex; gap: 6px; flex-wrap: wrap; margin-top: auto; padding-top: 3px }
+.gfs { display: flex; gap: 6px 10px; flex-wrap: wrap; align-items: baseline; margin-top: auto; padding-top: 3px }
+.gsz { font-size: 12px; color: var(--ink3); white-space: nowrap }
 .gf { font: 12px/20px var(--sans); padding: 0 8px; border-radius: 6px; background: var(--hover); color: var(--ink2); white-space: nowrap }
 .gf-c { color: var(--critical); background: color-mix(in oklab, var(--critical) 14%, transparent) } .gf-m { color: var(--major); background: color-mix(in oklab, var(--major) 14%, transparent) }
 .gfacts { display: flex; flex-direction: column; gap: 10px }
@@ -111,9 +119,12 @@ html[data-view="changes"] .lay { grid-template-columns: minmax(0, 1fr) } /* the 
 .gcheck { margin: 0; display: flex; gap: 8px; align-items: baseline; border-left: 2px solid var(--acc); padding-left: 10px }
 .gmore details { border-top: 1px solid var(--line); padding: 9px 0 } .gmore details:last-child { border-bottom: 1px solid var(--line) }
 .gmore summary { cursor: pointer; font-weight: 500; color: var(--inkhi); display: flex; justify-content: space-between; gap: 12px; list-style: none }
-.gmore summary::-webkit-details-marker { display: none } .gmore summary span { color: var(--ink3); font-weight: 400; font-size: 12.5px }
+.gmore summary::-webkit-details-marker { display: none } .gmore summary span { color: var(--ink3); font-weight: 400; font-size: 12.5px; display: inline-flex; align-items: center; gap: 6px }
+.gmore summary svg { flex: none; transition: transform .15s } .gmore details[open] > summary svg { transform: rotate(180deg) }
 .gmore details > div { padding-top: 8px } .gmore p { margin: 0 }
 .greach { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px }
+.greach .gfrom { display: block; font-size: 12.5px; color: var(--ink2); overflow-wrap: anywhere }
+.greachc { font: 12px/20px var(--sans); padding: 0 8px; border-radius: 6px; background: var(--hover); color: var(--ink2); text-decoration: none } .greachc:hover { color: var(--inkhi) }
 .gside { display: flex; flex-direction: column; gap: 12px; min-width: 0 }
 .gtabs { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); padding-bottom: 8px }
 .gtab { border: 1px solid transparent; background: transparent; border-radius: 6px; height: 30px; padding: 0 10px; font: 13px var(--sans); color: var(--ink3); cursor: pointer }
@@ -131,6 +142,7 @@ html[data-view="changes"] .lay { grid-template-columns: minmax(0, 1fr) } /* the 
 .gcalls-t th { text-align: left; font: 500 12px var(--sans); color: var(--ink3); padding: 8px 12px; border-bottom: 1px solid var(--line) }
 .gcalls-t td { padding: 6px 12px; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere } .gcalls-t tr:last-child td { border-bottom: 0 }
 .gcalls-t .gc-new td:first-child { color: var(--add) } .gcalls-t .gc-affected td { color: var(--critical) }
+.gleft { width: fit-content; max-width: 75ch; grid-column: 1 / -1 } .gleft .gbtn { margin-top: 4px }
 .gnav { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 }
 /* the route */
 .groute { margin: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; container: route / inline-size }
@@ -485,6 +497,15 @@ html[data-view="changes"] .lay { grid-template-columns: minmax(0, 1fr) } /* the 
       const side = tb.closest(".gside");
       for (const x of $$("[data-gtab]", side)) x.setAttribute("aria-pressed", x === tb);
       for (const x of $$("[data-gpanel]", side)) x.hidden = x.dataset.gpanel !== tb.dataset.gtab;
+      return;
+    }
+    const rc = e.target.closest("[data-open-reach]"); // a stop's reach chip opens its Reach
+    if (rc) {
+      e.preventDefault();
+      const d = $(".greach-d", rc.closest("[data-gpage]"));
+      d.open = true;
+      d.scrollIntoView({ block: "nearest" });
+      $("summary", d).focus({ preventScroll: true });
       return;
     }
     const ft = e.target.closest("[data-fact]");

@@ -1,9 +1,10 @@
 package report
 
 import (
-	"testing"
-
+	"diffharbor/internal/diff"
 	"diffharbor/internal/review"
+	"slices"
+	"testing"
 )
 
 // A step whose files the diff doesn't hold has no stop: the next stop keeps its own texts and files. A finding counts
@@ -26,6 +27,90 @@ func TestGuideView(t *testing.T) {
 	s := g.Stops[1]
 	if s.N != 2 || s.Title != "Service" || len(s.Files) != 1 || s.Files[0].Path != "svc/issue.go" || s.Majors != 1 || s.Nits != 1 || s.Minors != 0 || len(s.Findings) != 2 {
 		t.Errorf("%+v", s)
+	}
+}
+
+// The walk says what it leaves out: the files no stop shows, by kind, each group linked to its first file; Kinds
+// first, the files it doesn't know by what the diff says of them.
+func TestGuideCoverage(t *testing.T) {
+	d := Data{
+		Diff: newFile("api/a.go", "package api\n") + newFile("api/b.go", "package api\n") + newFile("api/a_test.go", "package api\n") +
+			newFile("docs/x.md", "x\n") + goneFile("old/y.go") + goneFile("old/z.go"),
+		Flow:  []review.Step{{Title: "API", Files: []string{"api/a.go"}}},
+		Kinds: []FileKind{{Kind: "code", Files: []string{"api/a.go", "api/b.go"}}, {Kind: "tooling", Files: []string{"docs/x.md"}}, {Kind: "gone", Files: []string{"old/z.go"}}},
+	}
+	v := prepare(d)
+	g := v.guideView()
+	if g.NFiles != 6 || g.NWalk != 1 || g.NLeft != 5 {
+		t.Fatalf("files %d, walk %d, left %d", g.NFiles, g.NWalk, g.NLeft)
+	}
+	want := []glink{{Text: "2 deleted", Href: "#old/z.go"}, {Text: "1 test", Href: "#api/a_test.go"}, {Text: "1 code file", Href: "#api/b.go"}, {Text: "1 doc or config file", Href: "#docs/x.md"}}
+	if !slices.Equal(g.Left, want) {
+		t.Errorf("Left = %+v", g.Left)
+	}
+	d.Flow[0].Files = []string{"api/a.go", "api/b.go", "api/a_test.go", "docs/x.md", "old/y.go", "old/z.go"}
+	v = prepare(d)
+	if g := v.guideView(); g.NWalk != g.NFiles || g.Left != nil {
+		t.Errorf("all walked: %d of %d, %+v", g.NWalk, g.NFiles, g.Left)
+	}
+}
+
+// A stop's reach names where code outside the PR still calls each declaration, tests left out, and the overview's
+// Reach tile sums it.
+func TestGuideReach(t *testing.T) {
+	d := Data{
+		Diff: newFile("svc/a.go", "package svc\n"),
+		Flow: []review.Step{{Title: "Service", Files: []string{"svc/a.go"}}},
+		Symbols: map[string][]Symbol{"svc.Save": {{Path: "svc/a.go", State: "changed", NOutside: 4, NOutsideTests: 1, Outside: []Ref{
+			{Path: "api/h.go", Line: 8, In: "Handle"}, {Path: "api/h_test.go", Line: 3, Test: true}, {Path: "job/run.go", Line: 12},
+		}}}},
+	}
+	v := prepare(d)
+	g := v.guideView()
+	r := g.Stops[0].Reach
+	if len(r) != 1 || r[0].N != 3 || r[0].More != 1 || len(r[0].Places) != 2 || r[0].Places[0].Text != "h.go:8" || r[0].Places[0].Note != "Handle" || r[0].Places[1].Text != "run.go:12" {
+		t.Fatalf("%+v", r)
+	}
+	for _, f := range g.Facts {
+		if f.Key == "reach" {
+			if f.Value != "3 places outside the PR · 1 declaration" || len(f.Items) != 1 || f.Items[0].Href != "#stop-1" {
+				t.Errorf("%+v", f)
+			}
+			return
+		}
+	}
+	t.Error("no Reach tile")
+}
+
+// The status names its open items, each with the stop that shows its file; the Before tile then never says nothing
+// is open, and an ordinary test change stays neutral.
+func TestGuideOpenNamed(t *testing.T) {
+	d := Data{
+		Diff:        newFile("svc/a.go", "package svc\n") + newFile("svc/a.spec.ts", "x\n"),
+		Flow:        []review.Step{{Title: "Service", Files: []string{"svc/a.go"}}},
+		TestChanges: TestChanges{Stay: []TestStay{{Path: "svc/a.spec.ts", Flags: []diff.Flag{{What: "expectation changed: `1` → `2`"}}}}},
+	}
+	v := prepare(d)
+	v.Page.Tests.Cards = []*card{{ID: "tests-stay", Kind: "Test change"}}
+	v.Page.Before = nil
+	v.Page.Others = &pblock{Cards: []*card{{ID: "f1", Kind: "Major finding", Paths: []string{"svc/a.go"}}}}
+	v.Page.Open = 2
+	g := v.guideView()
+	want := []glink{{Text: "major finding in `a.go`", Href: "#f1", Note: "stop 1"}, {Text: "test change in `a.spec.ts`", Href: "#tests-stay"}}
+	if !slices.Equal(g.Open, want) {
+		t.Errorf("Open = %+v", g.Open)
+	}
+	for _, f := range g.Facts {
+		switch f.Key {
+		case "before":
+			if f.Value != "Nothing to finish · 2 open items" {
+				t.Errorf("before: %q", f.Value)
+			}
+		case "tests":
+			if f.Warn != "" || f.Value != "1 change to read: `a.spec.ts`" || f.Items[0].Text != "`a.spec.ts`: 1 expectation changed" {
+				t.Errorf("tests: %+v", f)
+			}
+		}
 	}
 }
 

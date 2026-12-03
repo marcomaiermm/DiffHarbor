@@ -2,6 +2,8 @@ package report
 
 import (
 	"cmp"
+	"maps"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,6 +18,14 @@ type guide struct {
 	Story review.Story
 	Stops []gstop
 	Facts []gfact // the tiles under the overview's route: one line each, the list opens below
+	// the walk's coverage: the diff's files, those the stops show, and the rest by kind, each group a link to its
+	// first file
+	NFiles, NWalk int
+	Left          []glink
+	NLeft         int
+	Open          []glink // the status's open items, named, each with its stop
+	Ran           string  // the status's line on the tests run here, which the Report shows as a stat
+	reach         []greach
 }
 
 // gfact is a tile of the overview: a kind of fact, the worst of it in one line (Warn "crit" or "major" colours it),
@@ -45,6 +55,8 @@ type gstop struct {
 	Elsewhere                []gelse // files the title names that another stop shows
 	Reach                    []greach
 	NReach                   int // places outside the PR in all, tests left out
+	Add, Del                 int
+	Flows                    []string // the route's flows its boxes sit in
 	Findings                 []*card
 	Calls                    []gcall
 	Blockers, Majors, Minors int
@@ -65,10 +77,12 @@ type gelse struct {
 // greach is a changed declaration of the stop and how many places outside the PR name it.
 type greach struct {
 	Name, Path string
-	N          int
+	N, Stop    int
+	Places     []glink // the first places outside the PR that name it, tests left out
+	More       int     // the places past them
 }
 
-const maxGuideReach = 5
+const maxGuideReach, maxReachPlaces, maxOpenNamed = 5, 3, 4
 
 // guideView is the Guide of v's reading order; nil without one (a PR the guide pass gave no steps).
 func (v *view) guideView() *guide {
@@ -85,6 +99,7 @@ func (v *view) guideView() *guide {
 		for _, f := range vs.Files {
 			in[f.Path] = true
 			st.Files = append(st.Files, gfile{f.Path, f.Add, f.Del})
+			st.Add, st.Del = st.Add+f.Add, st.Del+f.Del
 		}
 		for _, m := range mdSpan.FindAllStringSubmatch(fs.Title, -1) {
 			if m[1] == "" { // a label, no `code`
@@ -102,12 +117,23 @@ func (v *view) guideView() *guide {
 		for name, ss := range v.Symbols {
 			for _, s := range ss {
 				if in[s.Path] && s.State != "" && s.NOutside > s.NOutsideTests {
-					n := s.NOutside - s.NOutsideTests
-					st.Reach, st.NReach = append(st.Reach, greach{name, s.Path, n}), st.NReach+n
+					r := greach{Name: name, Path: s.Path, N: s.NOutside - s.NOutsideTests, Stop: st.N}
+					for _, o := range s.Outside {
+						if o.Test || isTest(o.Path) {
+							continue
+						}
+						if len(r.Places) == maxReachPlaces {
+							break
+						}
+						r.Places = append(r.Places, glink{Text: path.Base(o.Path) + ":" + strconv.Itoa(o.Line), Href: v.Forge.Line(o.Path, o.Line, v.newLines()), Note: o.In})
+					}
+					r.More = r.N - len(r.Places)
+					st.Reach, st.NReach = append(st.Reach, r), st.NReach+r.N
 				}
 			}
 		}
 		slices.SortFunc(st.Reach, func(a, b greach) int { return cmp.Or(cmp.Compare(b.N, a.N), cmp.Compare(a.Name, b.Name)) })
+		g.reach = append(g.reach, st.Reach...)
 		st.Reach = st.Reach[:min(len(st.Reach), maxGuideReach)]
 		for _, k := range v.found {
 			if !slices.ContainsFunc(k.Paths, func(p string) bool { return in[p] }) { // Place is the part's label, not the path
@@ -126,10 +152,174 @@ func (v *view) guideView() *guide {
 			}
 		}
 		st.Calls = v.stopCalls(st.N)
+		st.Flows = v.stopFlows(st.N)
 		g.Stops = append(g.Stops, st)
 	}
+	v.coverage(g)
+	g.Open = v.openNamed(g)
+	g.Ran = v.ranLine()
 	g.Facts = v.facts(g)
 	return g
+}
+
+// stopFlows is the route's flows that stop n's boxes sit in: its node is the entry, or a call of the flow touches it.
+func (v *view) stopFlows(n int) []string {
+	if v.Route == nil {
+		return nil
+	}
+	at := map[string]bool{}
+	for _, x := range v.Route.Nodes {
+		at[x.ID] = x.Stop == n
+	}
+	var out []string
+	for _, f := range v.Route.Flows {
+		if at[f.Entry] || slices.ContainsFunc(v.Route.Edges, func(e REdge) bool { return e.Flow == f.ID && (at[e.From] || at[e.To]) }) {
+			out = append(out, f.ID)
+		}
+	}
+	return out
+}
+
+// coverage is what the stops walk of the diff's files, and the rest by the kinds What the review covered knows: a
+// group per kind, linked to its first file in the diff's order.
+func (v *view) coverage(g *guide) {
+	shown := map[string]bool{}
+	for _, st := range g.Stops {
+		for _, f := range st.Files {
+			shown[f.Path] = true
+		}
+	}
+	kind := map[string]string{}
+	var order []string
+	for _, k := range v.Kinds {
+		for _, p := range k.Files {
+			kind[p], order = k.Kind, append(order, p)
+		}
+	}
+	for _, p := range slices.Sorted(maps.Keys(v.files)) {
+		if _, ok := kind[p]; !ok {
+			order = append(order, p)
+		}
+	}
+	first, n := map[string]string{}, map[string]int{}
+	for _, p := range order {
+		f := v.files[p]
+		if f == nil {
+			continue
+		}
+		g.NFiles++
+		if shown[p] {
+			g.NWalk++
+			continue
+		}
+		k := kind[p]
+		switch {
+		case k == "gone" && !f.Gone:
+			k = "generated"
+		case k == "gone" || k == "" && f.Gone:
+			k = "deleted"
+		case k == "" && isTest(p):
+			k = "tests"
+		case k == "":
+			k = "code"
+		}
+		if n[k] == 0 {
+			first[k] = p
+		}
+		n[k]++
+		g.NLeft++
+	}
+	for _, k := range [][3]string{{"deleted", "deleted", "deleted"}, {"tests", "test", "tests"}, {"code", "code file", "code files"}, {"tooling", "doc or config file", "docs and config files"}, {"generated", "generated", "generated"}} {
+		if n[k[0]] > 0 {
+			g.Left = append(g.Left, glink{Text: plural(n[k[0]], k[1], k[2]), Href: "#" + first[k[0]]})
+		}
+	}
+}
+
+// openNamed is the status's open items by name, as openKinds counts them, each with the stop that shows its file; the
+// first maxOpenNamed, then a link to the rest.
+func (v *view) openNamed(g *guide) []glink {
+	p := &v.Page
+	all := slices.Clone(p.Before)
+	for _, b := range p.Parts {
+		all = append(all, b.Cards...)
+	}
+	if p.Others != nil {
+		all = append(all, p.Others.Cards...)
+	}
+	all = append(all, p.Tests.Cards...)
+	stopOf := map[string]int{}
+	for _, st := range g.Stops {
+		for _, f := range st.Files {
+			stopOf[f.Path] = st.N
+		}
+	}
+	var out []glink
+	seen := map[string]bool{}
+	for _, c := range all {
+		if seen[c.ID] || !slices.Contains([]string{"Difference", "Before merging", "Major finding", "Test change"}, c.Kind) {
+			continue
+		}
+		seen[c.ID] = true
+		ps := slices.Concat(c.Paths, v.testPaths(c.ID))
+		if len(ps) == 0 && c.GHPlace != "" {
+			ps = []string{strings.SplitN(c.GHPlace, ":", 2)[0]}
+		}
+		l := glink{Text: strings.ToLower(c.Kind[:1]) + c.Kind[1:], Href: "#" + c.ID}
+		if c.Kind == "Before merging" {
+			l.Text = c.Title
+		} else if len(ps) > 0 {
+			l.Text += " in `" + path.Base(ps[0]) + "`"
+		}
+		for _, x := range ps {
+			if s := stopOf[x]; s > 0 {
+				l.Note = "stop " + strconv.Itoa(s)
+				break
+			}
+		}
+		out = append(out, l)
+	}
+	if p.Gap != nil {
+		out = append(out, glink{Text: "the gap in the review", Href: "#gap"})
+	}
+	if len(out) > maxOpenNamed {
+		out = append(out[:maxOpenNamed], glink{Text: plural(len(out)-maxOpenNamed, "more", "more"), Href: "#stand"})
+	}
+	return out
+}
+
+// testPaths is the test files of a Test changes card, by its group.
+func (v *view) testPaths(id string) []string {
+	var ps []string
+	switch id {
+	case "tests-with":
+		for _, f := range v.TestChanges.With {
+			ps = append(ps, f.Path)
+		}
+	case "tests-kept":
+		for _, f := range v.TestChanges.Kept {
+			ps = append(ps, f.Path)
+		}
+	case "tests-stay":
+		for _, f := range v.TestChanges.Stay {
+			ps = append(ps, f.Path)
+		}
+	}
+	return ps
+}
+
+// ranLine is the status's stat of the tests run here as a sentence: "No tests ran here: left to CI (test.yml)."
+func (v *view) ranLine() string {
+	for _, s := range v.Page.Status.Stats {
+		if !strings.HasSuffix(s.Label, "run here") {
+			continue
+		}
+		if s.N == "0" {
+			return "No tests ran here: " + strings.ToLower(s.Second[:1]) + s.Second[1:] + "."
+		}
+		return s.N + " " + strings.Replace(s.Label, "run", "ran", 1) + ": " + s.Second + "."
+	}
+	return ""
 }
 
 // stopCalls is the route's calls into and out of stop n's declarations, in flow order.
@@ -271,14 +461,35 @@ func (v *view) facts(g *guide) []gfact {
 		}
 		fs = append(fs, f)
 	}
-	f := gfact{Key: "before", Label: "Before you merge", Value: "Nothing open", Href: "#before", HrefText: "Open Before you merge"}
-	if n := len(p.Before); n > 0 {
+	// in the status's words: no "Nothing open" while it counts an open item
+	f := gfact{Key: "before", Label: "Before you merge", Value: "No open items", Href: "#before", HrefText: "Open Before you merge"}
+	switch n := len(p.Before); {
+	case n > 0:
 		f.Value, f.Warn = plural(n, "thing", "things")+" to know", "major"
+	case p.Open > 0:
+		f.Value, f.Items, f.Href, f.HrefText = "Nothing to finish · "+plural(p.Open, "open item", "open items"), g.Open, "#stand", "Open Where the PR stands"
 	}
 	for _, k := range p.Before {
 		f.Items = append(f.Items, glink{Text: k.Title, Href: "#" + k.ID})
 	}
 	fs = append(fs, f)
+	if len(g.reach) > 0 {
+		f := gfact{Key: "reach", Label: "Reach"}
+		n := 0
+		for _, r := range g.reach {
+			n += r.N
+		}
+		f.Value = plural(n, "place", "places") + " outside the PR · " + plural(len(g.reach), "declaration", "declarations")
+		top := slices.Clone(g.reach)
+		slices.SortStableFunc(top, func(a, b greach) int { return cmp.Compare(b.N, a.N) })
+		for _, r := range top[:min(len(top), maxGuideReach)] {
+			f.Items = append(f.Items, glink{Text: "`" + r.Name + "` · " + plural(r.N, "place", "places"), Href: "#stop-" + strconv.Itoa(r.Stop), Note: "stop " + strconv.Itoa(r.Stop)})
+		}
+		if v.Page.Map != nil {
+			f.Href, f.HrefText = "#map", "Open the map"
+		}
+		fs = append(fs, f)
+	}
 	if len(v.Schema) > 0 {
 		f := gfact{Key: "database", Label: "Database", Value: plural(len(v.Schema), "table", "tables"), Href: "#changes", HrefText: "Open the database view"}
 		if n := len(v.Migrations); n > 0 {
@@ -305,14 +516,7 @@ func (v *view) facts(g *guide) []gfact {
 		f.Value = plural(n, "block", "blocks") + " changed"
 		fs = append(fs, f)
 	}
-	f = gfact{Key: "tests", Label: "Tests", Value: "No test deleted or weakened", Href: "#tests", HrefText: "Open Tests"}
-	if n := len(p.Tests.Cards); n > 0 {
-		f.Value, f.Warn = plural(n, "change", "changes")+" to read", "major"
-	}
-	for _, k := range p.Tests.Cards {
-		f.Items = append(f.Items, glink{Text: k.Title, Href: "#" + k.ID})
-	}
-	fs = append(fs, f)
+	fs = append(fs, v.testsFact())
 	if len(v.Mechanical) > 0 {
 		f := gfact{Key: "routine", Label: "Routine changes", Href: "#read", HrefText: "Open the diff"}
 		n := 0
@@ -346,6 +550,40 @@ func (v *view) facts(g *guide) []gfact {
 		fs = append(fs, f)
 	}
 	return fs
+}
+
+// testsFact is the Tests tile: neutral for a changed test, a warning only when one is deleted or weakened; it names a
+// single file, and its list says what changed in each file that stays.
+func (v *view) testsFact() gfact {
+	p, tc := &v.Page, v.TestChanges
+	f := gfact{Key: "tests", Label: "Tests", Value: "No test deleted or weakened", Href: "#tests", HrefText: "Open Tests"}
+	weak := len(tc.With)+len(tc.Kept)+len(tc.Unsorted) > 0
+	var files []string
+	for _, k := range p.Tests.Cards {
+		files = append(files, v.testPaths(k.ID)...)
+		if k.ID != "tests-stay" {
+			f.Items = append(f.Items, glink{Text: k.Title, Href: "#" + k.ID})
+			continue
+		}
+		for _, s := range tc.Stay {
+			by := map[string]int{}
+			for _, fl := range s.Flags {
+				by[flagKind(fl.What)]++
+			}
+			weak = weak || by["deleted"]+by["assertions"]+by["skip"] > 0
+			f.Items = append(f.Items, glink{Text: "`" + path.Base(s.Path) + "`: " + cmp.Or(join(flagWhat(by)), "changed"), Href: "#" + k.ID})
+		}
+	}
+	if n := len(p.Tests.Cards); n > 0 {
+		f.Value = plural(n, "change", "changes") + " to read"
+		if len(files) == 1 {
+			f.Value += ": `" + path.Base(files[0]) + "`"
+		}
+		if weak {
+			f.Warn = "major"
+		}
+	}
+	return f
 }
 
 // pillOf is a stop's name in the bar and its whole title, plain: "`a.ts`: start a job" is "Start a job" there, the
