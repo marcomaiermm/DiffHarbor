@@ -37,7 +37,7 @@ import (
 // pushed is the files a push changed since the last review, by their patch ids; nil when the PR lost a quarter of
 // its files or more (its base took them, or the push dropped them): summary, diagram and effort describe a PR that
 // is gone, so the review is a full one.
-// ponytail: a quarter by file count; by changed lines if a few large files leaving goes unseen.
+// A quarter by file count; by changed lines if a few large files leaving goes unseen.
 func pushed(last, now map[string]string) map[string]bool {
 	gone := 0
 	for f := range last {
@@ -353,7 +353,7 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	}
 	post := r
 	rm, vm := cfg.Models()
-	// ponytail: a run is stamped with the configured models: after a fallback, or for a finding of a later review.json
+	// A run is stamped with the configured models: after a fallback, or for a finding of a later review.json
 	// pass, they are not its own; per-pass models would need the agent to report them.
 	post.Run = forge.Stamp(forge.Run{Version: cmp.Or(Version, "dev"), Review: rm, Verify: vm, SHA: sha[:min(len(sha), 12)]})
 	var reopened int
@@ -518,7 +518,7 @@ func configNote(raw, used, word string, head func() string, wider func(review.Se
 		return note
 	}
 	// a file in the diff with a +++ line has content: "" is a failed read
-	// ponytail: a review.json the PR empties reads as unreadable too; rare, the File API would need an error to tell
+	// A review.json the PR empties reads as unreadable too; rare, the File API would need an error to tell
 	h := head()
 	if h == "" {
 		return note + "; the new one couldn't be read to check it"
@@ -670,7 +670,7 @@ func Reports() store.Store {
 func disk() store.Disk { return store.Disk(filepath.Join(proc.DataDir, "reports")) }
 
 // MoveReports moves the reports DATA_DIR still holds into ReportS3, after a switch to it.
-// ponytail: one object at a time before the server listens; a worker pool if a big folder makes starts slow.
+// One object at a time before the server listens; a worker pool if a big folder makes starts slow.
 func MoveReports() error {
 	if ReportS3 == nil {
 		return nil
@@ -680,7 +680,7 @@ func MoveReports() error {
 
 // DeleteReports deletes a PR's reports: its code shouldn't outlive the PR. With S3, those a failed MoveReports
 // left on disk too.
-// ponytail: namePath's too, by name: a recreated repo's PR of the old number loses those it had before the ID, a PR
+// namePath's too, by name: a recreated repo's PR of the old number loses those it had before the ID, a PR
 // closed without a report since (adopt) and renamed keeps them under the old name; drop namePath once those closed.
 func DeleteReports(e *forge.Event) error {
 	err := errors.Join(Reports().DeleteAll(reportPath(e)), Reports().DeleteAll(namePath(e)))
@@ -804,7 +804,7 @@ func Moved(dir string) string {
 // incremental one has none, and the last full one's line numbers may be stale.
 // link is the walkthrough's last one: reports it names from before the repo's ID move here first (adopt). Until they
 // did, it stays the link.
-// ponytail: two reviews of a PR finishing at once can drop one's entry from versions.json; a lock per PR if it shows.
+// Two reviews of a PR finishing at once can drop one's entry from versions.json; a lock per PR if it shows.
 func writeReport(e *forge.Event, secret, link string, d report.Data) (string, report.Version) {
 	dir, s := reportPath(e)+"/"+secret, Reports()
 	if err := adopt(namedDir(e, secret, link), dir); err != nil { // the next report retries; till then link serves
@@ -850,7 +850,7 @@ const maxClash = 8
 
 // others is the open PRs that change files this one does, the most shared first; for the first maxClash also where
 // both change the same lines. nil when the forge fails: the report goes without.
-// ponytail: a PR's first 100 files only; past that a shared file can go unseen.
+// A PR's first 100 files only; past that a shared file can go unseen.
 func others(p forge.PR, key, raw string) []report.Other {
 	prs, err := p.Others()
 	if err != nil {

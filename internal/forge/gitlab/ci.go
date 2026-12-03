@@ -14,7 +14,7 @@ import (
 var conclusions = map[string]string{"success": "success", "failed": "failure", "canceled": "cancelled", "skipped": "skipped", "manual": "skipped"}
 
 // Checks are the jobs of sha's pipelines, a job in two (a branch and a merge request pipeline) by its newest run.
-// ponytail: the newest 10 pipelines; a job only in an older one is lost, raise per_page if reruns bury it.
+// The newest 10 pipelines; a job only in an older one is lost, raise per_page if reruns bury it.
 func (p *pr) Checks(sha string) ([]report.Check, error) {
 	var ps []struct {
 		ID     int64  `json:"id"`

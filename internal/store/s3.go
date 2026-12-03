@@ -24,7 +24,7 @@ type S3 struct {
 	key, secret, region      string
 }
 
-// ponytail: the minute covers an Open's body too, a browser that slow gets a short page; a per-request deadline if reports grow.
+// The minute covers an Open's body too, a browser that slow gets a short page; a per-request deadline if reports grow.
 var client = &http.Client{Timeout: time.Minute}
 
 // NewS3 is the bucket at u, "https://host[:port]/bucket[/prefix]".

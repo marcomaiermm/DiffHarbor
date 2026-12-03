@@ -92,7 +92,7 @@ const declOf = (s, h, path) => {
   return { name: s.name, owner: ownerOf(n), path, line: lineOf(n, sf), fn, top, sub, node: n, sf };
 };
 // ownerOf is a method's type as the index qualifies it: its class's or interface's name; "" for any other
-// ponytail: an object literal's method gets none here; if the index qualifies it, its checker edges key apart from the index's
+// An object literal's method gets none here; if the index qualifies it, its checker edges key apart from the index's
 const ownerOf = n => {
   if (is.isMethodSignatureDeclaration(n)) return ifaceOf(n);
   return is.isMethodDeclaration(n) && (is.isClassDeclaration(n.parent) || is.isClassExpression(n.parent)) ? text(n.parent.name) : "";

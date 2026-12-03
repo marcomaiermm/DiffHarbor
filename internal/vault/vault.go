@@ -42,7 +42,7 @@ type loan struct {
 
 // maxCalls bounds the requests one lent model key serves. A pass makes about 20 at most (15 tool calls, Pi's
 // retries); PR code that reads the token in Pi's bash spends the operator's money only so far.
-// ponytail: a request count, not tokens; a token budget would read every streamed answer.
+// A request count, not tokens; a token budget would read every streamed answer.
 const maxCalls = 100
 
 // spend counts one more request on l, false past maxCalls. A model key's only: git and npm cost nothing.

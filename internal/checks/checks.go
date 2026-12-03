@@ -187,7 +187,7 @@ func Run(ctx context.Context, sb *proc.Sandbox, scripts []Script, patch string, 
 	}
 	env = append(env, regEnv...)
 	if len(dead) > 0 {
-		// ponytail: any dead registry stops every install, also a scoped one the lockfile never names; check the
+		// Any dead registry stops every install, also a scoped one the lockfile never names; check the
 		// lockfile for its scope if owners keep registries their repos don't use
 		fmt.Fprintf(&out, "\n### npm registries\n%s did not answer within %s: the built-in checks installed nothing, so tsc, the repo's "+
 			"linters and the tests didn't run, and oxlint saw no dependency types. The repo's own check scripts ran as usual.\n",

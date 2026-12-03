@@ -76,7 +76,7 @@ func logUsage(ctx context.Context, sb *proc.Sandbox, s Spend, err error) {
 	b, _ := json.Marshal(s)
 	usageMu.Lock()
 	defer usageMu.Unlock()
-	// ponytail: one file per month, never pruned; a line is about 1 KB, a busy server writes a few MB a month.
+	// One file per month, never pruned; a line is about 1 KB, a busy server writes a few MB a month.
 	f := filepath.Join(proc.DataDir, "usage", s.Time.UTC().Format("2006-01")+".jsonl")
 	if err := os.MkdirAll(filepath.Dir(f), 0o700); err != nil {
 		log.Println("usage:", err)

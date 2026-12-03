@@ -666,7 +666,7 @@ func baseSchema(ctx context.Context, sb *proc.Sandbox, names []string) (db sdb, 
 	}
 	// what the statements don't give away, the migration tool may: its own file beside the migrations (Drizzle's
 	// meta/_journal.json) or a folder up (Prisma's migration_lock.toml)
-	// ponytail: a MySQL schema with no such file and no mark in the tables read (mysqlTable) is taken for Postgres
+	// A MySQL schema with no such file and no mark in the tables read (mysqlTable) is taken for Postgres
 	if len(db) > 0 && !db.mysql() {
 		var at []string
 		for _, sp := range specs {
@@ -1781,7 +1781,7 @@ func (v *view) dbNamed(db *dbView) {
 
 // deployOrder is Order at deploy from the schema's cards; nil when the PR takes nothing away and renames nothing.
 // oneFile: the PR has one migration, so what it adds and takes away lands at the same moment.
-// ponytail: a column keeps its table's first file, not its own, so with more migrations Mixed stays empty; a file
+// A column keeps its table's first file, not its own, so with more migrations Mixed stays empty; a file
 // per column when that is missed.
 func deployOrder(ts []Table, oneFile bool) *dbOrder {
 	o := &dbOrder{}

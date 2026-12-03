@@ -31,7 +31,7 @@ type bump struct{ dir, name, from, to string }
 
 // bumps are the dependencies whose version a package.json in d changes, the checks' installed version as to when
 // there is one.
-// ponytail: from is the old spec's first version, not the old lockfile's, and lockfile-only or catalog bumps aren't
+// from is the old spec's first version, not the old lockfile's, and lockfile-only or catalog bumps aren't
 // seen; read the lockfiles when that misses real bumps.
 func bumps(ctx context.Context, sb *proc.Sandbox, repo, d string) []bump {
 	var bs []bump
@@ -73,7 +73,7 @@ func bumps(ctx context.Context, sb *proc.Sandbox, repo, d string) []bump {
 
 // apiChanges reads an npm diff of a package's type definitions and changelogs: the export names that went and came,
 // and the changelogs' new lines.
-// ponytail: an export list split over lines isn't read; bundlers and tsc write one line.
+// An export list split over lines isn't read; bundlers and tsc write one line.
 func apiChanges(d string) (removed, added []string, changelog string) {
 	was, is := map[string]bool{}, map[string]bool{}
 	var cl strings.Builder

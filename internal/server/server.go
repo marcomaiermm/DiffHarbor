@@ -227,7 +227,7 @@ func (p *pool) start() {
 		return
 	}
 	for repo, e, ok := p.s.next(); ok; repo, e, ok = p.s.next() {
-		// ponytail: one deadline for any job, a backstop for a hung call, not a budget
+		// One deadline for any job, a backstop for a hung call, not a budget
 		ctx, cancel := context.WithTimeout(p.base, jobDeadline)
 		t := &task{review: e.Kind == "pull_request", cancel: cancel}
 		p.running[prKey(e)] = t
@@ -593,7 +593,7 @@ func serveReport(w http.ResponseWriter, r *http.Request) {
 		name := dir + "/" + cmp.Or(sha, vs[0].SHA) + ".html"
 		f, err := job.Reports().Open(name + ".gz")
 		plain := errors.Is(err, fs.ErrNotExist)
-		if plain { // ponytail: a report from before .html.gz; drop once those PRs closed
+		if plain { // a report from before .html.gz; drop once those PRs closed
 			f, err = job.Reports().Open(name)
 		}
 		if errors.Is(err, fs.ErrNotExist) {

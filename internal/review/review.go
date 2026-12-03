@@ -870,7 +870,7 @@ func merge(ps []part, m, vm, ci string) (Result, string, error) {
 		tag += " · " + n
 	}
 	r.Summary = strings.Join(sums, " ")
-	// ponytail: parts list their own changes, so a feature packed into two parts reads as two; a split is only asked
+	// Parts list their own changes, so a feature packed into two parts reads as two; a split is only asked
 	if len(r.Split) > 1 {
 		ask := Decision{Text: fmt.Sprintf("Split into %d PRs? The AI suggests: %s. Each could be reviewed and merged on its own; check the cut first.", len(r.Split), strings.Join(r.Split, "; "))}
 		r.Decisions = append([]Decision{ask}, r.Decisions...)
@@ -1195,7 +1195,7 @@ func verdicts(cs []Comment, claimed []int, reply string, owns func(path string, 
 // narrowed is c with only, the part that holds, as its body: it says the defect once, as it holds. The fix was
 // written for the whole finding.
 func narrowed(c Comment, only string) Comment {
-	// ponytail: the title stays the finder's; a title field in the verdict if one misleads
+	// The title stays the finder's; a title field in the verdict if one misleads
 	based := "" // a design finding's citation is designed's line, not the verifier's to repeat
 	if i := strings.LastIndex(c.Body, basedOn); c.Kind == "design" && i >= 0 {
 		based = c.Body[i:]

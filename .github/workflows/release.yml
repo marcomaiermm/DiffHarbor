@@ -13,7 +13,7 @@ on:
 permissions: {}
 
 # Per event: the weekly rebuild must not replace a pending push to main, whose release-please run it skips.
-# ponytail: a rebuild and a push can then race on :edge; the next push or week sets it right.
+# A rebuild and a push can then race on :edge; the next push or week sets it right.
 concurrency:
   group: release-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: false
@@ -40,7 +40,7 @@ jobs:
         run: |
           prev=$(gh release list --exclude-pre-releases --limit 2 --json tagName --jq '.[1].tagName')
           [ -n "$prev" ] || exit 0
-          # ponytail: compare lists at most 250 commits; page through it if a release ever gets bigger.
+          # The compare API lists at most 250 commits; page through it if a release ever gets bigger.
           who=$(gh api "repos/$GH_REPO/compare/$prev...$TAG" --jq '[.commits[].author.login | select(. != null and (endswith("[bot]") | not))] | unique | map("@" + .) | join(", ")')
           [ -n "$who" ] || exit 0
           printf '%s\n\n### Contributors\n\n%s\n' "$(gh release view "$TAG" --json body --jq .body)" "$who" > notes.md
