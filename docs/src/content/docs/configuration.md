@@ -11,7 +11,7 @@ A repo's own settings, its [`review.json`](../per-repo/), come from the PR's bas
 
 ### GitHub
 
-Without `GITHUB_APP_*`, the server creates the App for you. On start it logs a link with a one-time setup token: `https://<host>/install/github?token=...`. Open it on the address GitHub will send webhooks to: behind a proxy the page takes it from `X-Forwarded-Host` and `X-Forwarded-Proto`, and warns when it is http. Add `&org=<name>` for an organization's App. The button sends GitHub the App's manifest, with the permissions and events below. Once you confirm on GitHub, the server stores the App's ID, private key and webhook secret in `DATA_DIR/github-app.json` (readable by root only), restarts with them and sends you to GitHub's install page, where you pick the repos.
+Without `GITHUB_APP_*`, the server creates the App for you. On start it logs a link with a one-time setup token: `https://<host>/install/github?token=...`. Open it on the address GitHub will send webhooks to: behind a proxy the page takes it from `X-Forwarded-Host` and `X-Forwarded-Proto`, and warns when it is http. Add `&org=<name>` for an organization's App. The button sends GitHub the App's manifest, with the permissions and events below. Once you confirm on GitHub, the server stores the App's ID, private key and webhook secret in `DATA_DIR/github-app.json` (mode 0600: readable only by the server's user, root in the image), restarts with them and sends you to GitHub's install page, where you pick the repos.
 
 - `/install/github` then only leads to the install page, to add repos. It never creates a second App.
 - `GITHUB_APP_PRIVATE_KEY_B64` set wins over the stored App: the env's three variables are used, not the file.

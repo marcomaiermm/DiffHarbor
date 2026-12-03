@@ -56,6 +56,10 @@ func (c Config) OrStored() (Config, error) {
 
 // convert trades the manifest flow's code for the new App and stores it, never over one stored before.
 func convert(code string) (slug string, err error) {
+	// before the exchange: a code is good for an hour, the callback can be retried once the directory is fixed
+	if err := os.MkdirAll(filepath.Dir(appFile()), 0o700); err != nil {
+		return "", err
+	}
 	var a storedApp
 	if err := Call("POST", "/app-manifests/"+url.PathEscape(code)+"/conversions", "", nil, &a); err != nil {
 		return "", err

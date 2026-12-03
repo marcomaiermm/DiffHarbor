@@ -7,13 +7,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
 
 func TestManifestFlow(t *testing.T) {
 	defer func(d, a, w string) { proc.DataDir, APIURL, WebURL = d, a, w }(proc.DataDir, APIURL, WebURL)
-	proc.DataDir, WebURL = t.TempDir(), "https://gh.test"
+	proc.DataDir, WebURL = filepath.Join(t.TempDir(), "fresh"), "https://gh.test" // convert makes it
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "POST" || r.URL.Path != "/app-manifests/c0de/conversions" || r.Header.Get("Authorization") != "" {
 			http.Error(w, "unexpected "+r.Method+" "+r.URL.Path, 400)
