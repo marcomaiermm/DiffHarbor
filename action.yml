@@ -1,0 +1,26 @@
+# DiffHarbor's review of a pull request, in a workflow run of its own: https://marcomaiermm.github.io/DiffHarbor/ci/
+name: DiffHarbor
+description: AI review of a pull request with findings, a walkthrough and a report, in the PR's workflow run.
+branding:
+  icon: anchor
+  color: blue
+inputs:
+  token:
+    description: The token it reads the PR and comments with. The workflow's permissions decide what it may do.
+    default: ${{ github.token }}
+runs:
+  using: composite # the caller step's env (the model key) reaches the image's step
+  steps:
+    - uses: docker://ghcr.io/marcomaiermm/diffharbor:0.15.0 # x-release-please-version
+      with:
+        entrypoint: diffharbor
+        args: ci
+        token: ${{ inputs.token }} # INPUT_TOKEN, as in a container action
+    # The report as the run's artifact, the HTML file itself: also after a failed review, not after a newer push
+    # stopped it.
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: ${{ !cancelled() }}
+      with:
+        path: diffharbor-report.html
+        archive: false
+        if-no-files-found: ignore

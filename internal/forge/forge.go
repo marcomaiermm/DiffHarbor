@@ -25,6 +25,9 @@ const Mark = "<!-- diffharbor -->"
 // ErrSignature is a webhook whose signature or token doesn't match.
 var ErrSignature = errors.New("bad webhook signature")
 
+// ErrDenied is a call the forge refused the token for (401, 403): its API errors match it with errors.Is.
+var ErrDenied = errors.New("the forge refused the token")
+
 // Forge is one code host the server takes webhooks from.
 type Forge interface {
 	// Bot is the bot's handle: @Bot in a comment talks to it.

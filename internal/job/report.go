@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -24,6 +25,13 @@ import (
 
 // ReportURL is where the server serves reports (REPORT_URL); "" = no reports.
 var ReportURL string
+
+var (
+	// ReportFile is where a CI job writes the report instead, self-contained, for the CI to keep as an artifact.
+	ReportFile string
+	// ReportLink is what the walkthrough links for ReportFile.
+	ReportLink string
+)
 
 // maxVersions is the reports a PR keeps, one per reviewed head: the newest.
 const maxVersions = 10
@@ -217,6 +225,9 @@ func Moved(dir string) string {
 // did, it stays the link.
 // Two reviews of a PR finishing at once can drop one's entry from versions.json; a lock per PR if it shows.
 func writeReport(e *forge.Event, secret, link string, d report.Data) (string, report.Version) {
+	if ReportFile != "" {
+		return writeFile(e.Key(), d)
+	}
 	dir, s := reportPath(e)+"/"+secret, Reports()
 	if err := adopt(namedDir(e, secret, link), dir); err != nil { // the next report retries; till then link serves
 		log.Println(e.Key(), "report:", Hide(err, secret))
@@ -254,4 +265,18 @@ func writeReport(e *forge.Event, secret, link string, d report.Data) (string, re
 		_ = deletePage(s, dir, v.SHA)
 	}
 	return ReportURL + "/r/" + dir, now
+}
+
+// writeFile writes the report to ReportFile with what it loads inside it (report.Offline) and returns ReportLink;
+// "" when that fails, as writeReport. One version: the CI keeps a report per run.
+func writeFile(key string, d report.Data) (string, report.Version) {
+	b, now, err := report.Render(d)
+	if err == nil {
+		err = os.WriteFile(ReportFile, report.Offline(b, d.Themes.Light, d.Themes.Dark), 0o644)
+	}
+	if err != nil {
+		log.Println(key, "report:", err)
+		return "", report.Version{}
+	}
+	return ReportLink, now
 }

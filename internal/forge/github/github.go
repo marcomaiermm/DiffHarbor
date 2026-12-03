@@ -37,7 +37,9 @@ var (
 	// AppID is the App's ID, the JWTs' issuer.
 	AppID string
 	// Slug is the App's login, set at startup from GET /app: @Slug in a PR comment talks to the bot.
-	Slug   string
+	Slug string
+	// Token replaces the App's installation tokens when set: a CI job's GITHUB_TOKEN (UseToken).
+	Token  string
 	client = &http.Client{Timeout: time.Minute}
 )
 
@@ -47,6 +49,11 @@ type ghError struct {
 }
 
 func (e *ghError) Error() string { return e.msg }
+
+// Is matches forge.ErrDenied when GitHub refused the token (401, 403).
+func (e *ghError) Is(target error) bool {
+	return target == forge.ErrDenied && (e.status == http.StatusUnauthorized || e.status == http.StatusForbidden)
+}
 
 // APIURL is GitHub's REST API; a var for tests.
 var APIURL = "https://api.github.com"
@@ -179,21 +186,14 @@ func Skills(e *forge.Event, token, ref string, dirs []string, dst string) {
 	if name == ".github" {
 		return
 	}
-	jwt, err := AppJWT()
+	// Fails when the App isn't installed on <owner>/.github: then there are no shared skills. A CI job's Token reads
+	// them only when that repo is public.
+	tok, err := mint(e, map[string]any{"repositories": []string{".github"}, "permissions": map[string]string{"contents": "read"}})
 	if err != nil {
 		return
 	}
-	var tok struct {
-		Token string `json:"token"`
-	}
-	// Fails when the App isn't installed on <owner>/.github: then there are no shared skills.
-	if Call("POST", fmt.Sprintf("/app/installations/%d/access_tokens", e.Installation.ID), jwt, map[string]any{
-		"repositories": []string{".github"}, "permissions": map[string]string{"contents": "read"},
-	}, &tok) != nil {
-		return
-	}
 	calls = 60
-	copyFirst("/repos/"+owner+"/.github", tok.Token, "", review.Settings{}.SkillPaths(), filepath.Join(dst, "owner"), &calls)
+	copyFirst("/repos/"+owner+"/.github", tok, "", review.Settings{}.SkillPaths(), filepath.Join(dst, "owner"), &calls)
 }
 
 // copyFirst copies the first of ps that exists to dst.
@@ -352,6 +352,15 @@ func ReadToken(e *forge.Event) (string, error) {
 
 // Mint returns an installation token for the event's repo only.
 func Mint(e *forge.Event, perms map[string]string) (string, error) {
+	return mint(e, map[string]any{"repository_ids": []int64{e.Repository.ID}, "permissions": perms})
+}
+
+// mint returns a token of the event's installation for the repos and permissions req asks. Token, when set, whatever
+// req asks: it has what its workflow granted.
+func mint(e *forge.Event, req map[string]any) (string, error) {
+	if Token != "" {
+		return Token, nil
+	}
 	jwt, err := AppJWT()
 	if err != nil {
 		return "", err
@@ -359,17 +368,13 @@ func Mint(e *forge.Event, perms map[string]string) (string, error) {
 	var tok struct {
 		Token string `json:"token"`
 	}
-	err = Call("POST", fmt.Sprintf("/app/installations/%d/access_tokens", e.Installation.ID), jwt, map[string]any{
-		"repository_ids": []int64{e.Repository.ID}, "permissions": perms,
-	}, &tok)
+	err = Call("POST", fmt.Sprintf("/app/installations/%d/access_tokens", e.Installation.ID), jwt, req, &tok)
 	return tok.Token, err
 }
 
 // SetStatus sets the diffharbor commit status, the badge in the PR's checks box.
-func SetStatus(api, sha, token, state, desc string) {
-	if err := Call("POST", api+"/statuses/"+sha, token, map[string]string{"state": state, "context": "diffharbor", "description": desc}, nil); err != nil {
-		log.Println("status:", err)
-	}
+func SetStatus(api, sha, token, state, desc string) error {
+	return Call("POST", api+"/statuses/"+sha, token, map[string]string{"state": state, "context": "diffharbor", "description": desc}, nil)
 }
 
 // graphql runs a GraphQL query; out gets the "data" object (out may be nil).

@@ -51,16 +51,22 @@ type Config struct{ URL, Token, ReadToken, Secret, Findings, Aliases string }
 
 // Setup checks cfg and learns the bot's username. ok is false when no GITLAB_TOKEN is set.
 func Setup(cfg Config) (h *Hub, ok bool, err error) {
-	if token = cfg.Token; token == "" {
+	if cfg.Token == "" {
 		return nil, false, nil
 	}
-	APIURL = strings.TrimSuffix(cmp.Or(cfg.URL, "https://gitlab.com"), "/") + "/api/v4"
-	h = &Hub{cfg.Secret}
-	if h.secret == "" {
+	if cfg.Secret == "" {
 		return nil, true, errors.New("GITLAB_WEBHOOK_SECRET is empty")
 	}
+	h, err = Login(cfg)
+	return h, true, err
+}
+
+// Login is Setup without the webhook secret: a CI job gets no webhooks.
+func Login(cfg Config) (*Hub, error) {
+	token = cfg.Token
+	APIURL = strings.TrimSuffix(cmp.Or(cfg.URL, "https://gitlab.com"), "/") + "/api/v4"
 	if Findings = cmp.Or(cfg.Findings, "review"); Findings != "review" && Findings != "discussions" {
-		return nil, true, fmt.Errorf("GITLAB_FINDINGS %q: want review or discussions", Findings)
+		return nil, fmt.Errorf("GITLAB_FINDINGS %q: want review or discussions", Findings)
 	}
 	readToken = cfg.ReadToken // unset: git fetches with token, which stays in the vault like this one
 	var u struct {
@@ -68,7 +74,7 @@ func Setup(cfg Config) (h *Hub, ok bool, err error) {
 		Name     string `json:"name"`
 	}
 	if err := call("GET", "/user", nil, &u); err != nil || u.Username == "" {
-		return nil, true, fmt.Errorf("gitlab GET /user: %w", err)
+		return nil, fmt.Errorf("gitlab GET /user: %w", err)
 	}
 	Bot, Name = u.Username, u.Name
 	aliases = nil
@@ -77,7 +83,7 @@ func Setup(cfg Config) (h *Hub, ok bool, err error) {
 			aliases = append(aliases, a)
 		}
 	}
-	return h, true, nil
+	return &Hub{cfg.Secret}, nil
 }
 
 // alias reports whether user is one of the bot's former usernames. Only the operator's env names them: a
@@ -104,6 +110,11 @@ type apiError struct {
 }
 
 func (e *apiError) Error() string { return e.msg }
+
+// Is matches forge.ErrDenied when GitLab refused the token (401, 403).
+func (e *apiError) Is(target error) bool {
+	return target == forge.ErrDenied && (e.status == http.StatusUnauthorized || e.status == http.StatusForbidden)
+}
 
 // do calls the API and returns the body and the next page ("" on the last).
 func do(method, url string, body any) ([]byte, string, error) {

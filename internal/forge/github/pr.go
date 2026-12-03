@@ -51,6 +51,13 @@ func Setup(cfg Config) (h *Hub, ok bool, err error) {
 	return h, true, nil
 }
 
+// UseToken makes every call use token, a CI job's GITHUB_TOKEN, instead of the App's: what it posts is
+// github-actions[bot]'s.
+func UseToken(token string) *Hub {
+	Token, Slug = token, "github-actions"
+	return &Hub{}
+}
+
 // Bot is the App's slug.
 func (*Hub) Bot() string { return Slug }
 
@@ -108,8 +115,17 @@ func (p *pr) Refresh() error {
 }
 
 func (p *pr) Status(sha, state, desc string) {
-	if p.statuses {
-		SetStatus(p.api, sha, p.token, state, desc)
+	if !p.statuses {
+		return
+	}
+	err := SetStatus(p.api, sha, p.token, state, desc)
+	if ge := (*ghError)(nil); Token != "" && errors.As(err, &ge) && ge.status == http.StatusForbidden {
+		p.statuses = false // the workflow grants no "statuses: write": its job's own check says the same
+		log.Println(p.e.Key(), "no commit status: the workflow's token lacks statuses: write")
+		return
+	}
+	if err != nil {
+		log.Println("status:", err)
 	}
 }
 

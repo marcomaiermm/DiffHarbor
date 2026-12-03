@@ -103,14 +103,14 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	s.State.Drafts = s.State.Drafts || pr.Draft && manual && cfg.Drafts == "opt_in" // kept by the walkthrough's first write below
 	// Like a bot author: green, and `@app review` still reviews. A broken review.json reviews, its note says why.
 	if !manual && cfgErr == nil && !cfg.Reviews(pr.Base.Ref, e.Repository.DefaultBranch) {
-		s.Write(fmt.Sprintf("⏭️ **Review skipped:** base branch `%s` is not the default branch or in `base_branches`. Comment `@%s review` for one.", pr.Base.Ref, f.Bot()), "")
+		s.Write(fmt.Sprintf("⏭️ **Review skipped:** base branch `%s` is not the default branch or in `base_branches`. For a review, %s.", pr.Base.Ref, again(f)), "")
 		p.Status(sha, "success", "Skipped: base branch")
 		return nil
 	}
 	// Dependency bumps and release PRs get no review unless asked for. Green, so a required check passes.
 	// A self-hosted Renovate on a user token is a User, under any name: its branch or its description tells.
 	if (pr.User.Type == "Bot" || botBranch.MatchString(pr.Head.Ref) || botBody.MatchString(pr.Body)) && !manual {
-		s.Write(fmt.Sprintf("⏭️ **Review skipped:** bot author. Comment `@%s review` for one.", f.Bot()), "")
+		s.Write("⏭️ **Review skipped:** bot author. For a review, "+again(f)+".", "")
 		p.Status(sha, "success", "Skipped: bot author")
 		return nil
 	}
@@ -124,7 +124,7 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 		list = "`authors`"
 	}
 	if list != "" && !manual {
-		s.Write(fmt.Sprintf("⏭️ **Review skipped:** `%s` is not in %s. Comment `@%s review` for one.", login, list, f.Bot()), "")
+		s.Write(fmt.Sprintf("⏭️ **Review skipped:** `%s` is not in %s. For a review, %s.", login, list, again(f)), "")
 		p.Status(sha, "success", "Skipped: author")
 		return nil
 	}
@@ -158,7 +158,7 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 			p.Status(sha, "error", "Review stopped")
 			err = nil
 		case err != nil:
-			s.Write(fmt.Sprintf("⚠️ Review of `%s` failed. Push again or comment `@%s review`.", sha[:7], f.Bot()), "")
+			s.Write(fmt.Sprintf("⚠️ Review of `%s` failed. Push again or %s.", sha[:7], again(f)), "")
 			p.Status(sha, "error", "Review failed")
 		default:
 			p.Status(sha, state, desc)
@@ -166,6 +166,9 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	}()
 	defer proc.Recovered(func(pe error) { err, panicked = pe, true }) // a bug: a failed review, not a green one
 	footer := func(what string) string {
+		if !listens(f) {
+			return what + " · " + again(f) + " for a full review"
+		}
 		return fmt.Sprintf("%s · `@%s <question>` to ask, `@%s review` for a full review", what, f.Bot(), f.Bot())
 	}
 
@@ -201,7 +204,7 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	}
 	outline := diff.Analyze(raw)
 	s.Outline = &outline
-	guide := ReportURL != "" && cfg.Reports(len(prFiles)) // a large PR: a reading order and a report
+	guide := (ReportURL != "" || ReportFile != "") && cfg.Reports(len(prFiles)) // a large PR: a reading order and a report
 	// A diff past diff.Max: in parts once someone asked for them on this PR, else code first up to diff.Max.
 	s.State.Large = s.State.Large || e.Action == "large"
 	skip, note := outline.Unread(sb.Repo(), func(p string) bool { return (only == nil || only[p]) && !cfg.Ignored(p) })
@@ -365,7 +368,7 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	if len(omitted) > 0 { // the rest only by name: findings cover part of the PR
 		inline := len(slices.DeleteFunc(diff.Paths(d), func(f string) bool { return slices.Contains(omitted, f) }))
 		kind += fmt.Sprintf(" · ⚠️ inline %d of %d files", inline, inline+len(omitted))
-		if all, rest := diff.Filter(raw, sb.Repo(), only, cfg.Ignored, cfg.Parts(true)); cfg.Asks() && len(all) > len(parts) {
+		if all, rest := diff.Filter(raw, sb.Repo(), only, cfg.Ignored, cfg.Parts(true)); cfg.Asks() && listens(f) && len(all) > len(parts) { // a box only the bot reads
 			// a file with a piece still left out isn't one "review all" reviews
 			full := slices.DeleteFunc(diff.Paths(strings.Join(all, "")), func(f string) bool { return slices.Contains(rest, f) })
 			s.Ask = forge.AskLarge(len(full), inline+len(omitted), len(all), f.Boxes(), f.Bot())
@@ -587,6 +590,18 @@ func failing(t checks.Tests) int {
 		}
 	}
 	return n
+}
+
+// listens reports whether the bot answers comments: not in a CI job (diffharbor ci), whose forge has no bot. The
+// report page then offers no @bot either.
+func listens(f forge.Forge) bool { return f.Bot() != "" }
+
+// again is how the walkthrough says to ask for a review: on the server a comment, in a CI job a re-run of it.
+func again(f forge.Forge) string {
+	if !listens(f) {
+		return "re-run the DiffHarbor job"
+	}
+	return fmt.Sprintf("comment `@%s review`", f.Bot())
 }
 
 // ReviewAuthors is REVIEW_AUTHORS: the logins whose PRs get reviewed without asking on every repo; nil = everyone's.

@@ -24,6 +24,7 @@ Open that link on your server's public address, `https://<host>/install/github?t
 - [Your own GitHub App](../configuration/#github): set it by hand, or add more repos later
 - [GitLab instead](../configuration/#gitlab): `GITLAB_TOKEN`, `/webhook/gitlab`
 - [Other model providers](../configuration/#models)
+- [No server](../ci/): a job in GitHub Actions or GitLab CI reviews the PR
 
 ## On a fresh server
 

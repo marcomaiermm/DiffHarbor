@@ -189,6 +189,7 @@ var funcs = template.FuncMap{
 	"thousands": thousands,
 	"spaced":    func(s []string) string { return strings.Join(s, " ") },
 	"css":       func() template.CSS { return template.CSS(css) }, //nolint:gosec // ours, compiled by Tailwind
+	"langs":     func() map[string]string { return Langs },
 	"favicons":  func() template.HTML { return favicons },
 	"logo":      func() template.HTML { return logo },
 	"dir":       func(p string) string { return p[:strings.LastIndex(p, "/")+1] }, // "a/b/" of a/b/c.go: muted, the name stands out

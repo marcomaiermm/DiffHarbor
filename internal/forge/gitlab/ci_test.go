@@ -129,3 +129,42 @@ func TestMembersTimeout(t *testing.T) {
 		t.Fatal("no error")
 	}
 }
+
+// A CI job logs in without a webhook secret; the server's Setup still wants one.
+func TestLogin(t *testing.T) {
+	saved := []string{APIURL, Bot, Name, token, readToken, Findings}
+	t.Cleanup(func() {
+		APIURL, Bot, Name, token, readToken, Findings = saved[0], saved[1], saved[2], saved[3], saved[4], saved[5]
+	})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v4/user" || r.Header.Get("PRIVATE-TOKEN") != "t" {
+			http.NotFound(w, r)
+			return
+		}
+		fmt.Fprint(w, `{"username":"project_5_bot_x","name":"DiffHarbor"}`)
+	}))
+	t.Cleanup(srv.Close)
+	if _, _, err := Setup(Config{URL: srv.URL, Token: "t"}); err == nil {
+		t.Error("the server set up without a webhook secret")
+	}
+	if _, err := Login(Config{URL: srv.URL + "/", Token: "t"}); err != nil || Bot != "project_5_bot_x" || APIURL != srv.URL+"/api/v4" {
+		t.Fatalf("%v %q %q", err, Bot, APIURL)
+	}
+}
+
+// A retried job runs in its pipeline once more: include_retried lists the earlier run too.
+func TestRetried(t *testing.T) {
+	serve(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/projects/5/pipelines/812/jobs" || r.URL.Query().Get("include_retried") != "true" {
+			http.NotFound(w, r)
+			return
+		}
+		fmt.Fprint(w, `[{"name":"diffharbor"},{"name":"test"},{"name":"diffharbor"}]`)
+	})
+	if again, err := Retried(5, 812, "diffharbor"); err != nil || !again {
+		t.Errorf("a retry: %v %v", again, err)
+	}
+	if again, err := Retried(5, 812, "test"); err != nil || again {
+		t.Errorf("a first run: %v %v", again, err)
+	}
+}

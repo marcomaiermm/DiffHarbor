@@ -15,6 +15,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -27,6 +28,15 @@ import (
 	"testing"
 	"time"
 )
+
+// A refused token's answer, 401 or 403, is forge.ErrDenied: a CI job stops its review on it.
+func TestDenied(t *testing.T) {
+	for status, denied := range map[int]bool{http.StatusUnauthorized: true, http.StatusForbidden: true, http.StatusNotFound: false} {
+		if errors.Is(&ghError{status: status}, forge.ErrDenied) != denied {
+			t.Errorf("%d: denied %v", status, !denied)
+		}
+	}
+}
 
 func TestAppJWT(t *testing.T) {
 	k, err := rsa.GenerateKey(rand.Reader, 2048)
@@ -391,5 +401,44 @@ func TestReopen(t *testing.T) {
 	sent, fail = nil, true
 	if err := p.Reopen(forge.Thread{ID: "T", Comment: 9}, "abcdef1", c); err == nil || len(sent) != 1 {
 		t.Fatalf("%q %v", sent, err)
+	}
+}
+
+// A CI job's token: every call uses it, no App token is minted (threads resolve with it too); the first 403 on the
+// commit status turns statuses off; github-actions[bot]'s comments are ours.
+func TestUseToken(t *testing.T) {
+	var sent []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sent = append(sent, r.Method+" "+r.URL.Path+" "+r.Header.Get("Authorization"))
+		if strings.Contains(r.URL.Path, "/statuses/") {
+			w.WriteHeader(http.StatusForbidden)
+			fmt.Fprint(w, `{"message":"Resource not accessible by integration"}`)
+			return
+		}
+		fmt.Fprint(w, `{"data":{}}`)
+	}))
+	defer srv.Close()
+	key, slug := AppKey, Slug
+	t.Cleanup(func() { Token, Slug, AppKey = "", slug, key })
+	APIURL, AppKey = srv.URL, nil
+	h := UseToken("ghs_job")
+	e := &forge.Event{}
+	e.Repository.FullName, e.PullRequest.Number = "o/r", 1
+	p, err := h.Open(e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Status("abc", "pending", "Review in progress")
+	p.Status("abc", "success", "Review completed")
+	if err := ResolveThread(e, "T"); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"POST /repos/o/r/statuses/abc Bearer ghs_job", "POST /graphql Bearer ghs_job"}; !slices.Equal(sent, want) {
+		t.Fatalf("sent %q, want %q", sent, want)
+	}
+	var c comment
+	if err := json.Unmarshal([]byte(`{"id":1,"user":{"login":"github-actions[bot]"}}`), &c); err != nil || !c.note().Ours ||
+		!ours("Bot", "github-actions") || h.Bot() != "github-actions" {
+		t.Errorf("github-actions[bot] isn't ours: %v", err)
 	}
 }

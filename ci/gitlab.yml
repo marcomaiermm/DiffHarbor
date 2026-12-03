@@ -1,0 +1,31 @@
+# DiffHarbor's review of a merge request, as a job of its pipelines: https://marcomaiermm.github.io/DiffHarbor/ci/
+# In .gitlab-ci.yml:
+#
+#   include:
+#     - remote: https://raw.githubusercontent.com/marcomaiermm/DiffHarbor/v0.15.0/ci/gitlab.yml # x-release-please-version
+#
+# CI/CD variables, masked and not protected (merge request pipelines run on unprotected branches): GITLAB_TOKEN, a
+# project access token with the Developer role and the api scope (GitLab.com Free has none: a separate user's personal
+# access token, that user a Developer), and a model key such as ANTHROPIC_API_KEY.
+diffharbor:
+  image:
+    name: ghcr.io/marcomaiermm/diffharbor:0.15.0 # x-release-please-version
+    entrypoint: [""]
+  # The merge request's pipeline, or in a project of branch pipelines its branch's. GitLab creates no pipeline of .post
+  # jobs alone: the first rule adds no merge request pipeline there, which would become the one that must succeed.
+  stage: .post
+  needs: [] # yet it starts at once
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+  resource_group: diffharbor-$CI_COMMIT_REF_SLUG # one review per branch at a time: a push's second pipeline then skips
+  interruptible: true # a newer push's pipeline stops it (auto-cancel redundant pipelines)
+  variables:
+    GIT_STRATEGY: none # it fetches the merge request itself
+  script:
+    - diffharbor ci
+  artifacts:
+    when: always
+    expose_as: DiffHarbor report
+    paths: [diffharbor-report.html]
+    expire_in: 30 days

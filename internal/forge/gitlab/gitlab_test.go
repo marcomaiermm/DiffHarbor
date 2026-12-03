@@ -25,6 +25,15 @@ func serve(t *testing.T, h http.HandlerFunc) {
 	APIURL, Bot = srv.URL, "review-bot"
 }
 
+// A refused token's answer, 401 or 403, is forge.ErrDenied: a CI job stops its review on it.
+func TestDenied(t *testing.T) {
+	for status, denied := range map[int]bool{http.StatusUnauthorized: true, http.StatusForbidden: true, http.StatusNotFound: false} {
+		if errors.Is(&apiError{status: status}, forge.ErrDenied) != denied {
+			t.Errorf("%d: denied %v", status, !denied)
+		}
+	}
+}
+
 func TestParse(t *testing.T) {
 	serve(t, func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
