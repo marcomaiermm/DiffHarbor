@@ -2,17 +2,16 @@ package report
 
 import (
 	"cmp"
+	"diffharbor/internal/checks"
+	"diffharbor/internal/review"
 	"maps"
+	"math"
 	"path"
 	"slices"
 	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
-
-	"diffharbor/internal/checks"
-	"diffharbor/internal/diff"
-	"diffharbor/internal/review"
 )
 
 // guide is the Guide view (Guide spec 1): the change in the review's steps, one page each, after an overview.
@@ -26,7 +25,6 @@ type guide struct {
 	Left          []glink
 	NLeft         int
 	Open          []glink // the status's open items, named, each with its stop
-	Ran           string  // the status's line on the tests run here, which the Report shows as a stat
 }
 
 // gfact is a tile of the overview: a kind of fact, the worst of it in one line (Warn "crit" or "major" colours it),
@@ -99,9 +97,7 @@ func (v *view) guideView() *guide {
 		return nil
 	}
 	v.routeCode()
-	if v.Route != nil {
-		openFlows(v.Route)
-	}
+	at := openFlows(v.Route)
 	g := &guide{Story: v.Story}
 	for i, vs := range v.Steps[:v.NSteps] { // a step's texts and files from one Flow entry, numbered as the report's
 		fs := v.Flow[vs.Flow-1]
@@ -129,15 +125,11 @@ func (v *view) guideView() *guide {
 		for name, ss := range v.Symbols {
 			for _, s := range ss {
 				if in[s.Path] && s.State != "" && s.NOutside > s.NOutsideTests {
-					r := greach{Name: name, Path: s.Path, N: s.NOutside - s.NOutsideTests, Stop: st.N}
+					r := greach{Name: name, Path: s.Path, N: s.NOutside - s.NOutsideTests}
 					for _, o := range s.Outside {
-						if o.Test || isTest(o.Path) {
-							continue
+						if len(r.Places) < maxReachPlaces && !checks.IsTest(o.Path) {
+							r.Places = append(r.Places, glink{Text: path.Base(o.Path) + ":" + strconv.Itoa(o.Line), Href: v.Forge.Line(o.Path, o.Line, v.newLines()), Note: o.In})
 						}
-						if len(r.Places) == maxReachPlaces {
-							break
-						}
-						r.Places = append(r.Places, glink{Text: path.Base(o.Path) + ":" + strconv.Itoa(o.Line), Href: v.Forge.Line(o.Path, o.Line, v.newLines()), Note: o.In})
 					}
 					r.More = r.N - len(r.Places)
 					st.Reach, st.NReach = append(st.Reach, r), st.NReach+r.N
@@ -149,8 +141,12 @@ func (v *view) guideView() *guide {
 		nodes, walk := v.stopNodes(st.N, fs)
 		spans := v.stopSpans(nodes)
 		for i := 0; v.Route != nil && i < len(v.Route.Flows); i++ { // a stop page draws the flows it walks, the rest fold
-			if f := &v.Route.Flows[i]; slices.Contains(walk, f.ID) && !slices.Contains(f.Walk, st.N) {
+			f := &v.Route.Flows[i]
+			if slices.Contains(walk, f.ID) {
 				f.Walk = append(f.Walk, st.N)
+			}
+			if at[f.ID][st.N] {
+				st.Flows = append(st.Flows, f.ID)
 			}
 		}
 		if v.Route == nil { // no route: the findings in its files are the stop's, each opens its hunk
@@ -182,44 +178,19 @@ func (v *view) guideView() *guide {
 			}
 		}
 		st.Calls = v.stopCalls(st.N)
-		st.Flows = v.stopFlows(st.N)
 		st.CallHow = slices.ContainsFunc(st.Calls, func(c gcall) bool { return c.How != "call" })
 		g.Stops = append(g.Stops, st)
 	}
 	v.coverage(g)
 	g.Open = v.openNamed(g)
-	g.Ran = v.ranLine()
 	g.Facts = v.facts(g)
 	return g
 }
 
-// stopFlows is the route's flows that stop n's boxes sit in: its node is the entry, or a call of the flow touches it.
-func (v *view) stopFlows(n int) []string {
-	if v.Route == nil {
-		return nil
-	}
-	at := map[string]bool{}
-	for _, x := range v.Route.Nodes {
-		at[x.ID] = x.Stop == n
-	}
-	var out []string
-	for _, f := range v.Route.Flows {
-		if at[f.Entry] || slices.ContainsFunc(v.Route.Edges, func(e REdge) bool { return e.Flow == f.ID && (at[e.From] || at[e.To]) }) {
-			out = append(out, f.ID)
-		}
-	}
-	return out
-}
-
 // coverage is what the stops walk of the diff's files, and the rest by the kinds What the review covered knows: a
-// group per kind, linked to its first file in the diff's order.
+// group per kind, linked to its first file.
 func (v *view) coverage(g *guide) {
-	shown := map[string]bool{}
-	for _, st := range g.Stops {
-		for _, f := range st.Files {
-			shown[f.Path] = true
-		}
-	}
+	shown := g.stopOf()
 	kind := map[string]string{}
 	var order []string
 	for _, k := range v.Kinds {
@@ -239,7 +210,7 @@ func (v *view) coverage(g *guide) {
 			continue
 		}
 		g.NFiles++
-		if shown[p] {
+		if shown[p] > 0 {
 			g.NWalk++
 			continue
 		}
@@ -270,28 +241,12 @@ func (v *view) coverage(g *guide) {
 // openNamed is the status's open items by name, as openKinds counts them, each with the stop that shows its file; the
 // first maxOpenNamed, then a link to the rest.
 func (v *view) openNamed(g *guide) []glink {
-	p := &v.Page
-	all := slices.Clone(p.Before)
-	for _, b := range p.Parts {
-		all = append(all, b.Cards...)
-	}
-	if p.Others != nil {
-		all = append(all, p.Others.Cards...)
-	}
-	all = append(all, p.Tests.Cards...)
-	stopOf := map[string]int{}
-	for _, st := range g.Stops {
-		for _, f := range st.Files {
-			stopOf[f.Path] = st.N
-		}
-	}
+	stopOf := g.stopOf()
 	var out []glink
-	seen := map[string]bool{}
-	for _, c := range all {
-		if seen[c.ID] || !slices.Contains([]string{"Difference", "Before merging", "Major finding", "Test change"}, c.Kind) {
+	for _, c := range v.allCards() {
+		if !slices.Contains([]string{"Difference", "Before merging", "Major finding", "Test change"}, c.Kind) {
 			continue
 		}
-		seen[c.ID] = true
 		ps := slices.Concat(c.Paths, v.testPaths(c.ID))
 		if len(ps) == 0 && c.GHPlace != "" {
 			ps = []string{strings.SplitN(c.GHPlace, ":", 2)[0]}
@@ -310,13 +265,24 @@ func (v *view) openNamed(g *guide) []glink {
 		}
 		out = append(out, l)
 	}
-	if p.Gap != nil {
+	if v.Page.Gap != nil {
 		out = append(out, glink{Text: "the gap in the review", Href: "#gap"})
 	}
 	if len(out) > maxOpenNamed {
-		out = append(out[:maxOpenNamed], glink{Text: plural(len(out)-maxOpenNamed, "more", "more"), Href: "#stand"})
+		out = append(out[:maxOpenNamed], glink{Text: strconv.Itoa(len(out)-maxOpenNamed) + " more", Href: "#stand"})
 	}
 	return out
+}
+
+// stopOf is the stop that shows each file.
+func (g *guide) stopOf() map[string]int {
+	m := map[string]int{}
+	for _, st := range g.Stops {
+		for _, f := range st.Files {
+			m[f.Path] = st.N
+		}
+	}
+	return m
 }
 
 // stopSpans is the lines of each file that hold a stop's code: the declarations of its route nodes that its texts
@@ -471,16 +437,10 @@ func hunkSpans(f *file) [][2]int {
 // testPaths is the test files of a Test changes card, by its group.
 func (v *view) testPaths(id string) []string {
 	var ps []string
-	switch id {
-	case "tests-with":
-		for _, f := range v.TestChanges.With {
-			ps = append(ps, f.Path)
-		}
-	case "tests-kept":
-		for _, f := range v.TestChanges.Kept {
-			ps = append(ps, f.Path)
-		}
-	case "tests-stay":
+	for _, f := range map[string][]TestFile{"tests-with": v.TestChanges.With, "tests-kept": v.TestChanges.Kept}[id] {
+		ps = append(ps, f.Path)
+	}
+	if id == "tests-stay" {
 		for _, f := range v.TestChanges.Stay {
 			ps = append(ps, f.Path)
 		}
@@ -488,27 +448,11 @@ func (v *view) testPaths(id string) []string {
 	return ps
 }
 
-// ranLine is the status's stat of the tests run here as a sentence: "No tests ran here: left to CI (test.yml)."
-func (v *view) ranLine() string {
-	for _, s := range v.Page.Status.Stats {
-		if !strings.HasSuffix(s.Label, "run here") {
-			continue
-		}
-		second := strings.TrimSuffix(s.Second, ".") // "No CI workflow on the base branch." ends in one already
-		if s.N == "0" {
-			return "No tests ran here: " + strings.ToLower(second[:1]) + second[1:] + "."
-		}
-		return s.N + " " + strings.Replace(s.Label, "run", "ran", 1) + ": " + second + "."
-	}
-	return ""
-}
-
 // pick opens each file's hunks that overlap its spans, the rest fold; a file none overlaps shows whole. The first
 // picked hunk is the stop's At, even when every hunk of its file is picked.
 func (st *gstop) pick(spans map[string][][2]int) {
 	for i := range st.Files {
 		f := &st.Files[i]
-		f.open = nil
 		for j, h := range f.hunks {
 			if slices.ContainsFunc(spans[f.Path], func(s [2]int) bool { return s[0] <= h[1] && h[0] <= s[1] }) {
 				f.open = append(f.open, j)
@@ -524,7 +468,7 @@ func (st *gstop) pick(spans map[string][][2]int) {
 		f.Open = strings.Join(ix, " ")
 		if st.At == "" {
 			l := strconv.Itoa(f.hunks[f.open[0]][0])
-			f.First, st.At, st.AtHref = true, f.Path[strings.LastIndex(f.Path, "/")+1:]+":"+l, f.Path+":"+l
+			f.First, st.At, st.AtHref = true, path.Base(f.Path)+":"+l, f.Path+":"+l
 		}
 	}
 }
@@ -557,10 +501,6 @@ func (v *view) stopCalls(n int) []gcall {
 	for _, x := range v.Route.Nodes {
 		node[x.ID] = x
 	}
-	inPR := map[string]bool{} // a line links only into a file the diff shows
-	for _, p := range diff.Paths(v.Diff) {
-		inPR[p] = true
-	}
 	var out []gcall
 	last := ""
 	for _, e := range v.Route.Edges {
@@ -574,11 +514,11 @@ func (v *view) stopCalls(n int) []gcall {
 		}
 		if p, l, ok := strings.Cut(e.At, ":"); ok {
 			c.At = "line " + l
-			if inPR[p] {
+			if v.files[p] != nil { // a line links only into a file the page shows
 				c.Href = "#" + e.At
 			}
 			if p != last {
-				c.At = p[strings.LastIndex(p, "/")+1:] + ":" + l
+				c.At = path.Base(p) + ":" + l
 			}
 			last = p
 		}
@@ -603,6 +543,9 @@ func (v *view) routeCode() {
 	}
 	r := *v.Route
 	r.Nodes, r.Edges, r.Flows = slices.Clone(r.Nodes), slices.Clone(r.Edges), slices.Clone(r.Flows)
+	for i := range r.Flows { // openFlows and the stops set these afresh
+		r.Flows[i].Open, r.Flows[i].Walk = false, nil
+	}
 	node := map[string]RNode{}
 	for i, x := range r.Nodes {
 		r.Nodes[i].Test = x.Kind == "affected" && checks.IsTest(x.Path) // as Reach counts them
@@ -663,15 +606,19 @@ func callText(line, name string) string {
 }
 
 // openFlows orders r's flows for the overview: the fewest that reach every stop come first, open, by their
-// first stop; the others follow as chips. Without a box at a stop every flow is open.
-func openFlows(r *Route) {
+// first stop; the others follow as chips. Without a box at a stop every flow is open. It returns the stops each
+// flow's boxes are at: its entry's, and those its calls touch.
+func openFlows(r *Route) map[string]map[int]bool {
+	if r == nil {
+		return nil
+	}
 	stop := map[string]int{}
 	for _, n := range r.Nodes {
 		stop[n.ID] = n.Stop
 	}
-	at, first := make([]map[int]bool, len(r.Flows)), make([]int, len(r.Flows))
-	for i, f := range r.Flows {
-		at[i], first[i] = map[int]bool{}, 1<<30
+	at, first := map[string]map[int]bool{}, map[string]int{}
+	for _, f := range r.Flows {
+		at[f.ID], first[f.ID] = map[int]bool{}, 1<<30
 		ids := []string{f.Entry}
 		for _, e := range r.Edges {
 			if e.Flow == f.ID {
@@ -680,48 +627,44 @@ func openFlows(r *Route) {
 		}
 		for _, id := range ids {
 			if s := stop[id]; s > 0 {
-				at[i][s], first[i] = true, min(first[i], s)
+				at[f.ID][s], first[f.ID] = true, min(first[f.ID], s)
 			}
 		}
 	}
 	seen := map[int]bool{}
 	for {
-		best, most := -1, 0
-		for i := range r.Flows {
+		var best *RFlow
+		most := 0
+		for i, f := range r.Flows {
 			n := 0
-			for s := range at[i] {
+			for s := range at[f.ID] {
 				if !seen[s] {
 					n++
 				}
 			}
-			if !r.Flows[i].Open && (n > most || n == most && n > 0 && first[i] < first[best]) {
-				best, most = i, n
+			if !f.Open && n > 0 && (n > most || n == most && first[f.ID] < first[best.ID]) {
+				best, most = &r.Flows[i], n
 			}
 		}
-		if best < 0 {
+		if best == nil {
 			break
 		}
-		r.Flows[best].Open = true
-		maps.Copy(seen, at[best])
+		best.Open = true
+		maps.Copy(seen, at[best.ID])
 	}
-	if len(seen) == 0 {
+	if len(seen) == 0 { // no stop's box on the route: every flow open
 		for i := range r.Flows {
 			r.Flows[i].Open = true
 		}
 	}
-	idx := map[string]int{}
-	for i, f := range r.Flows {
-		idx[f.ID] = i
+	rank := func(f RFlow) int { // open ones by their first stop, the rest after them as they were
+		if f.Open {
+			return first[f.ID]
+		}
+		return math.MaxInt
 	}
-	slices.SortStableFunc(r.Flows, func(a, b RFlow) int {
-		if a.Open != b.Open {
-			return map[bool]int{true: -1, false: 1}[a.Open]
-		}
-		if a.Open {
-			return cmp.Compare(first[idx[a.ID]], first[idx[b.ID]])
-		}
-		return 0
-	})
+	slices.SortStableFunc(r.Flows, func(a, b RFlow) int { return cmp.Compare(rank(a), rank(b)) })
+	return at
 }
 
 // facts is the overview's tiles, each only when it has something to say.
@@ -730,7 +673,7 @@ func (v *view) facts(g *guide) []gfact {
 	var fs []gfact
 	stopOf := map[string]int{}
 	for _, st := range g.Stops {
-		for _, k := range st.Findings {
+		for _, k := range slices.Concat(st.Findings, st.Also) { // one under Also in this file is at its stop too
 			if stopOf[k.ID] == 0 {
 				stopOf[k.ID] = st.N
 			}
@@ -784,27 +727,18 @@ func (v *view) facts(g *guide) []gfact {
 	}
 	fs = append(fs, f)
 	// every changed declaration once, a stop's or not, tests left out: the blast radius the map sums too
-	fileStop := map[string]int{}
-	for _, st := range g.Stops {
-		for _, x := range st.Files {
-			fileStop[x.Path] = st.N
-		}
-	}
+	fileStop, places := g.stopOf(), 0
 	var reach []greach
 	for _, name := range slices.Sorted(maps.Keys(v.Symbols)) {
 		for _, s := range v.Symbols[name] {
 			if s.State != "" && s.NOutside > s.NOutsideTests {
 				reach = append(reach, greach{Name: name, Path: s.Path, N: s.NOutside - s.NOutsideTests, Stop: fileStop[s.Path]})
+				places += s.NOutside - s.NOutsideTests
 			}
 		}
 	}
 	if len(reach) > 0 {
-		f := gfact{Key: "reach", Label: "Reach"}
-		n := 0
-		for _, r := range reach {
-			n += r.N
-		}
-		f.Value = plural(n, "place", "places") + " outside the PR · " + plural(len(reach), "declaration", "declarations")
+		f := gfact{Key: "reach", Label: "Reach", Value: plural(places, "place", "places") + " outside the PR · " + plural(len(reach), "declaration", "declarations")}
 		slices.SortStableFunc(reach, func(a, b greach) int { return cmp.Compare(b.N, a.N) })
 		for _, r := range reach[:min(len(reach), maxGuideReach)] {
 			l := glink{Text: "`" + r.Name + "` · " + plural(r.N, "place", "places"), Href: "#" + r.Path, Note: "no stop"}

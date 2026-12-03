@@ -4,6 +4,7 @@ import (
 	"diffharbor/internal/checks"
 	"diffharbor/internal/diff"
 	"diffharbor/internal/review"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -151,28 +152,8 @@ func TestRanLine(t *testing.T) {
 		{nil, map[string]string{"TestA": "pass", "TestB": "fail"}, "2 tests ran here: 1 passed, 1 failed at "},
 	} {
 		v := prepare(Data{Diff: newFile("a.go", "package a\n"), CI: c.ci, Tests: checks.Tests{Ran: c.ran}})
-		v.Page.Status = v.status()
-		if got := v.ranLine(); !strings.HasPrefix(got, c.want) || strings.HasSuffix(got, "..") {
-			t.Errorf("ranLine() = %q, want %q", got, c.want)
-		}
-	}
-}
-
-// A stop's flows: the flow starts at its box (D, no calls), or one of the flow's calls touches it (B); a flow
-// elsewhere (C) isn't its.
-func TestStopFlows(t *testing.T) {
-	v := prepare(Data{})
-	if v.stopFlows(1) != nil {
-		t.Error("flows without a route")
-	}
-	v.Route = &Route{
-		Nodes: []RNode{{ID: "e", Stop: 1}, {ID: "x"}, {ID: "s", Stop: 2}, {ID: "y"}, {ID: "d", Stop: 3}},
-		Edges: []REdge{{From: "e", To: "x", Flow: "A"}, {From: "x", To: "s", Flow: "B"}, {From: "y", To: "x", Flow: "C"}},
-		Flows: []RFlow{{ID: "A", Entry: "e"}, {ID: "B", Entry: "x"}, {ID: "C", Entry: "y"}, {ID: "D", Entry: "d"}},
-	}
-	for n, want := range map[int][]string{1: {"A"}, 2: {"B"}, 3: {"D"}, 4: nil} {
-		if got := v.stopFlows(n); !slices.Equal(got, want) {
-			t.Errorf("stopFlows(%d) = %q, want %q", n, got, want)
+		if got := v.status().Ran; !strings.HasPrefix(got, c.want) || strings.HasSuffix(got, "..") {
+			t.Errorf("Ran = %q, want %q", got, c.want)
 		}
 	}
 }
@@ -198,14 +179,17 @@ func TestCallText(t *testing.T) {
 }
 
 // The overview opens the fewest flows that show every stop, by their first stop; the rest are chips, in their order.
-// B shows stops 1 and 3, D stop 2, A only stop 1 again; C has no stop's box.
+// B shows stops 1 and 3, D stop 2, A only stop 1 again; C has no stop's box. A flow's stops: its entry's (A), or
+// those its calls touch (B's b2).
 func TestOpenFlows(t *testing.T) {
 	r := &Route{
 		Nodes: []RNode{{ID: "a", Stop: 1}, {ID: "b", Stop: 3}, {ID: "b2", Stop: 1}, {ID: "c"}, {ID: "d", Stop: 2}, {ID: "t"}},
 		Edges: []REdge{{From: "b", To: "b2", Flow: "B"}, {From: "c", To: "t", Flow: "C"}, {From: "d", To: "t", Flow: "D"}},
 		Flows: []RFlow{{ID: "A", Entry: "a"}, {ID: "D", Entry: "d"}, {ID: "B", Entry: "b"}, {ID: "C", Entry: "c"}}, // D before B: the order comes from the stops
 	}
-	openFlows(r)
+	if at := fmt.Sprint(openFlows(r)); at != "map[A:map[1:true] B:map[1:true 3:true] C:map[] D:map[2:true]]" {
+		t.Errorf("stops %s", at)
+	}
 	var got []string
 	for _, f := range r.Flows {
 		got = append(got, f.ID+map[bool]string{true: "+"}[f.Open])
@@ -221,8 +205,7 @@ func TestOpenFlows(t *testing.T) {
 
 // A stop's calls: the file once per run of rows, a link to each line, a query by its verb, a test caller as a test.
 func TestStopCalls(t *testing.T) {
-	v := &view{}
-	v.Diff = "diff --git a/src/svc.ts b/src/svc.ts\n--- a/src/svc.ts\n+++ b/src/svc.ts\n@@ -1 +1 @@\n-a\n+b\n"
+	v := prepare(Data{Diff: "diff --git a/src/svc.ts b/src/svc.ts\n--- a/src/svc.ts\n+++ b/src/svc.ts\n@@ -1 +1 @@\n-a\n+b\n"})
 	v.Route = &Route{
 		Nodes: []RNode{
 			{ID: "s", Label: "Svc.run", Stop: 1},

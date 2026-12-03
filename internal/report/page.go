@@ -72,6 +72,7 @@ type mstatus struct {
 	Clears            string   // what ends the wait
 	Gate, GateText    string   // the link to the gate
 	Stats             []stat
+	Ran               string // the tests stat as the Guide's sentence: "No tests ran here: left to CI (test.yml)."
 }
 
 // mline is a line of the merge status, led by its chip, with a link after it.
@@ -468,6 +469,11 @@ func (v *view) status() mstatus {
 		ran.Second = "No test result reached this page"
 	}
 	st.Stats = append(st.Stats, ran)
+	second := strings.TrimSuffix(ran.Second, ".") // "No CI workflow on the base branch." ends in one already
+	st.Ran = "No tests ran here: " + strings.ToLower(second[:1]) + second[1:] + "."
+	if n := len(v.Data.Tests.Ran); n > 0 {
+		st.Ran = plural(n, "test", "tests") + " ran here: " + second + "."
+	}
 	// the files the review didn't read
 	unread, code := v.unread()
 	total := 0
@@ -501,19 +507,23 @@ func (v *view) status() mstatus {
 	return st
 }
 
-// openKinds is the open items by kind, each with a link to its first item: differences, before merging, major
-// findings, test changes, the gap.
-func (v *view) openKinds() []cline {
+// allCards is the page's cards in its order: Before you merge, the parts, the others, the tests.
+func (v *view) allCards() []*card {
 	p := &v.Page
-	var all []*card
-	all = append(all, p.Before...)
+	all := slices.Clone(p.Before)
 	for _, b := range p.Parts {
 		all = append(all, b.Cards...)
 	}
 	if p.Others != nil {
 		all = append(all, p.Others.Cards...)
 	}
-	all = append(all, p.Tests.Cards...)
+	return append(all, p.Tests.Cards...)
+}
+
+// openKinds is the open items by kind, each with a link to its first item: differences, before merging, major
+// findings, test changes, the gap.
+func (v *view) openKinds() []cline {
+	p, all := &v.Page, v.allCards()
 	var out []cline
 	for _, k := range []struct{ kind, one, many string }{
 		{"Difference", "difference", "differences"},
