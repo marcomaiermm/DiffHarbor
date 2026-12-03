@@ -17,6 +17,8 @@ A repo's own settings, its [`review.json`](../per-repo/), come from the PR's bas
 
 Create a GitHub App:
 
+- **Where can this GitHub App be installed?** Only on this account. With "Any account" anyone can install it and
+  have your server review their repos on your keys. Which of your repos get reviews you pick when you install it.
 - **Webhook URL:** `https://<host>/webhook/github`, with a random secret of 20+ characters.
 - **Permissions:**
   - Contents: read/write. GitHub needs write to resolve threads. Reviews get a read-only token.
