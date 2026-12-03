@@ -593,11 +593,11 @@ func (v *view) testsFact() gfact {
 	}
 	if n := len(p.Tests.Cards); n > 0 {
 		f.Value = plural(n, "change", "changes") + " to read"
-		if len(files) == 1 {
-			f.Value += ": `" + path.Base(files[0]) + "`"
+		if weak { // the orange tile says why it is orange
+			f.Value, f.Warn = "Deleted or weakened in "+plural(n, "change", "changes"), "major"
 		}
-		if weak {
-			f.Warn = "major"
+		if len(files) == 1 {
+			f.Value = strings.TrimSuffix(f.Value, " in 1 change") + ": `" + path.Base(files[0]) + "`"
 		}
 	}
 	return f

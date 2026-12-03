@@ -133,7 +133,7 @@ func TestTestsFactWarn(t *testing.T) {
 		v := prepare(Data{Diff: newFile("svc/a.spec.ts", "x\n"), TestChanges: c.tc})
 		v.Page.Tests.Cards = []*card{{ID: "tests-stay", Kind: "Test change"}}
 		f := v.testsFact()
-		if f.Warn != c.warn || len(f.Items) == 0 || f.Items[0].Text != c.item {
+		if f.Warn != c.warn || len(f.Items) == 0 || f.Items[0].Text != c.item || (c.warn != "") != strings.HasPrefix(f.Value, "Deleted or weakened") {
 			t.Errorf("%s: %+v", c.name, f)
 		}
 	}
