@@ -83,7 +83,7 @@ func TestGuideViewPicksHunks(t *testing.T) {
 			"@@ -20,3 +20,3 @@\n merge() {\n-  old\n+  new\n" +
 			"@@ -40,3 +40,3 @@\n thumb() {\n-  old\n+  new\n",
 		Flow:     []review.Step{{Title: "`p.ts`: start a thumbnail job", Check: "Does it stop?", Files: []string{"svc/p.ts"}}},
-		Findings: []review.Comment{{Path: "svc/p.ts", Line: 21, Severity: "minor"}, {Path: "svc/p.ts", Line: 41, Severity: "major"}},
+		Findings: []review.Comment{{Path: "svc/p.ts", Line: 21, Severity: "minor"}, {Path: "svc/p.ts", Line: 41, Severity: "major"}, {Path: "svc/p.ts", Line: 45, Severity: "minor"}},
 		Route: &Route{
 			Nodes: []RNode{
 				{ID: "m", Label: "P.mergePerson", Path: "svc/p.ts", Line: 20, Stop: 1},
@@ -95,17 +95,22 @@ func TestGuideViewPicksHunks(t *testing.T) {
 		Sources: map[string]string{"svc/p.ts": strings.Repeat("\n", 19) + "merge() {\n  new\n}\n" + strings.Repeat("\n", 16) + "thumb() {\n  new\n}\n"},
 	}
 	v := prepare(d)
-	v.found = []*card{{ID: "f1", Paths: []string{"svc/p.ts"}, Sev: "minor"}, {ID: "f2", Paths: []string{"svc/p.ts"}, Sev: "major"}}
+	v.found = []*card{{ID: "f1", Paths: []string{"svc/p.ts"}, Sev: "minor"}, {ID: "f2", Paths: []string{"svc/p.ts"}, Sev: "major"}, {ID: "f3", Paths: []string{"svc/p.ts"}, Sev: "minor"}}
 	s := v.guideView().Stops[0]
 	if f := s.Files[0]; f.Open != "2" || !f.First || s.At != "p.ts:40" || s.AtHref != "svc/p.ts:40" {
 		t.Errorf("files %+v, at %q %q", s.Files, s.At, s.AtHref)
 	}
-	if len(s.Findings) != 1 || s.Findings[0].ID != "f2" || s.Majors != 1 || s.Minors != 0 || len(s.Also) != 1 || s.Also[0].ID != "f1" {
+	if len(s.Findings) != 1 || s.Findings[0].ID != "f2" || s.Majors != 1 || s.Minors != 0 || len(s.Also) != 2 || s.Also[0].ID != "f1" || s.Also[1].ID != "f3" { // f3 lies past its hunk's last line
 		t.Errorf("findings %v, also %v", s.Findings, s.Also)
+	}
+	v.Flow[0].Title = "`p.ts`: the jobs" // no node named: every node of the stop counts
+	s = v.guideView().Stops[0]
+	if len(s.Findings) != 2 || len(s.Also) != 1 || s.Files[0].Open != "1 2" {
+		t.Errorf("no name: %+v", s)
 	}
 	v.Route = nil // no route: findings by file, and each opens its hunk
 	s = v.guideView().Stops[0]
-	if len(s.Findings) != 2 || len(s.Also) != 0 || s.Files[0].Open != "1 2" {
+	if len(s.Findings) != 3 || len(s.Also) != 0 || s.Files[0].Open != "1 2" {
 		t.Errorf("no route: %+v", s)
 	}
 }

@@ -303,8 +303,11 @@ const split = table => {
   }
   flush();
   built.add(table);
-  table.parentElement.querySelector(":scope > .split")?.remove();
+  const old = table.parentElement.querySelector(":scope > .split");
+  const had = old ? [...old.querySelectorAll(".split-bar .hunk-seen")].indexOf(document.activeElement) : -1; // a hunk's Fold keeps the focus when drawn anew
+  old?.remove();
   table.after(box);
+  if (had >= 0) box.querySelectorAll(".split-bar .hunk-seen")[had]?.focus();
   if (keep?.table === table) {
     if (keep.row.isConnected) {
       const bs = [...lineOf.get(keep.row)?.querySelectorAll("button") || []];

@@ -110,7 +110,7 @@ html[data-view="changes"] .lay { grid-template-columns: minmax(0, 1fr) } /* the 
 .gnote b { font-weight: 500; color: var(--inkhi) } .gnote b::first-letter { text-transform: uppercase } .gnote .where { font: 12px var(--mono); color: var(--major); display: inline-flex; gap: 4px; align-items: center }
 .gnote.gn-critical { border-color: color-mix(in oklab, var(--critical) 45%, transparent); background: color-mix(in oklab, var(--critical) 9%, transparent) } .gnote.gn-critical .where { color: var(--critical) }
 .gnote.gn-minor, .gnote.gn-nit { border-color: var(--line3); background: transparent } .gnote.gn-minor .where, .gnote.gn-nit .where { color: var(--ink3) }
-.gcheck { margin: 0; display: flex; gap: 8px; align-items: baseline; border-left: 2px solid var(--acc); padding-left: 10px } .gcheck .lnk { font: 12.5px var(--mono); white-space: nowrap }
+.gcheck { margin: 0; display: flex; gap: 8px; align-items: baseline; border-left: 2px solid var(--acc); padding-left: 10px } .gcheck .lnk { display: inline-block; max-width: 100%; font: 12.5px var(--mono); overflow-wrap: anywhere } /* on a line of its own, broken only when longer */
 /* Also in this file: a row like Background and Reach under it */
 .galso { border-top: 1px solid var(--line); padding: 9px 0 } .galso:last-child { border-bottom: 1px solid var(--line) } .galso + .gmore { margin-top: -14px } /* no column gap inside the list */
 .galso summary { cursor: pointer; font-weight: 500; color: var(--inkhi); display: flex; justify-content: space-between; gap: 12px; list-style: none } .galso summary::-webkit-details-marker { display: none } .galso summary span { color: var(--ink3); font-weight: 400; font-size: 12.5px }
@@ -132,7 +132,7 @@ html[data-view="changes"] .lay { grid-template-columns: minmax(0, 1fr) } /* the 
 .pg:not([data-sel]) .mtop.mwide:has(.mscr) .mselh { display: block; font-size: 13px; line-height: 1.5; color: var(--ink3) }
 /* the diff's quiet text at 4.5:1: line numbers on a tinted row, a fold's head */
 .diff :is(tr.add, tr.del)::before, .diff :is(tr.add, tr.del) > td:nth-child(1), .sl:is(.add, .del, .mod) > .no { color: color-mix(in oklab, var(--diff-dim), var(--diff-fg) 45%) }
-.diff .trace-title { color: color-mix(in oklab, var(--diff-muted), var(--diff-fg) 55%) }
+.diff .trace-title { color: color-mix(in oklab, var(--diff-muted), var(--diff-fg) 55%) } .diff .trace-line:hover .trace-title { color: inherit }
 /* a finding in the diff: a tinted row with its severity's bar, no box of its own, its text a readable measure */
 .fnote { max-width: calc(100cqw - 24px); border: 0; border-left: 3px solid var(--line3); border-radius: 0; background: color-mix(in oklab, var(--ink3) 8%, transparent) }
 .fnote:has(.sev[data-sev="critical"]) { border-left-color: var(--critical); background: color-mix(in oklab, var(--critical) 9%, transparent) }
@@ -141,7 +141,7 @@ html[data-view="changes"] .lay { grid-template-columns: minmax(0, 1fr) } /* the 
 .diff tr.add .chg, .sl.add .chg { background: rgb(158 206 106 / 0.3) } .diff tr.del .chg { background: rgb(247 118 142 / 0.3) } .diff .chg, .sl .chg { color: var(--inkhi) !important }
 @media (max-width: 767px) { .cxc .cxi { white-space: normal; overflow-wrap: anywhere } }
 /* a stop's file shows the hunks that hold its code; the others wait behind one row, the first shown carries the stop's number */
-.gpage .diff tr.gout { display: none } .gpage tr.hunk { scroll-margin-top: calc(var(--gtop) + 8px) } .hunk-in > .gmark { flex: none }
+.gpage .diff tr.gout { display: none } .gpage :is(tr.hunk, .split-bar) { scroll-margin-top: calc(var(--gtop) + 8px) } .hunk-in > .gmark { flex: none }
 .gother { display: flex; width: 100%; align-items: center; gap: 12px; min-height: 30px; padding: 3px 8px 3px 16px; border: 0; border-top: 1px solid color-mix(in oklab, var(--diff-fg) 12%, transparent); background: var(--diff-hunk); color: var(--gap-ink); font: 12px var(--mono); text-align: left; cursor: pointer }
 .gother > span:first-child { flex: 1 } .gother .btn { display: inline-flex; align-items: center; flex: none; height: 22px; padding: 0 8px; font: 11.5px var(--sans); background: transparent; color: var(--gap-ink); border-color: color-mix(in oklab, var(--diff-fg) 30%, transparent) }
 .gother:hover .btn { border-color: color-mix(in oklab, var(--diff-fg) 55%, transparent) }
@@ -193,7 +193,7 @@ html[data-view="changes"] .lay { grid-template-columns: minmax(0, 1fr) } /* the 
    stays in view under the bars, scrolling on its own when taller than the window. */
 @media (min-width: 1200px) { html:not([data-diff="split"]) .gpage[data-stop] { grid-template-columns: clamp(360px, 28vw, 400px) minmax(0, 1fr); column-gap: 32px; align-items: start }
   .gpage[data-stop] > .gnav { grid-column: 1 / -1 }
-  html:not([data-diff="split"]) .gtext { max-width: none; position: sticky; top: var(--gtop); max-height: calc(100vh - var(--gtop) - 16px); overflow-y: auto; scrollbar-width: thin; padding-right: 4px }
+  html:not([data-diff="split"]) .gtext { max-width: none; position: sticky; top: var(--gtop); max-height: calc(100vh - var(--gtop) - 16px); overflow-y: auto; scrollbar-width: thin; padding-inline: 4px; margin-left: -4px } /* room for a focus ring inside the scroll box */
   html:not([data-diff="split"]) .gpage[data-stop] > .gside { margin-top: 0 } }
 .gpage[data-stop] > .gside { margin-top: 12px } .gside > .groute { margin-bottom: 8px } /* text, route and code read as three groups when stacked */
 .gwh { margin: 0; font: 600 16px/1.4 var(--sans); color: var(--inkhi) }
@@ -248,22 +248,31 @@ html[data-view="changes"] .lay { grid-template-columns: minmax(0, 1fr) } /* the 
       const h = hs[r.matches("tr.gap") ? Math.min(k + 1, hs.length - 1) : k];
       r.classList.toggle("gout", out.has(h));
     }
+    for (const f of $$("tbody.fold:not(.open)", t)) if (!f.rows[0].matches(".gout")) { // a kept hunk shows its code, folded or not
+      f.classList.add("open", "gopen");
+      $(".fold-toggle", f).setAttribute("aria-expanded", true);
+    }
     if (n) $(".hunk-in", hs[keep[0]])?.prepend(Object.assign(document.createElement("span"), { className: "dchip changed gmark", textContent: "Stop " + n }));
     const row = document.createElement("button");
     row.type = "button";
     row.className = "gother";
     row.innerHTML = `<span>${out.size} other ${out.size === 1 ? "hunk" : "hunks"} in this file</span><span class="btn" data-variant="outline" data-size="xs">Show</span>`;
-    row.onclick = () => unpick(el, true);
+    row.onclick = () => { // focus stays on the hunks Show brought back
+      const h = $("tr.hunk.gout", el);
+      unpick(el, true);
+      if (h) $(".hunk-seen", window.inSplit?.(h) || h)?.focus();
+    };
     $(".diff", el).before(row);
     window.inSplit?.(t);
   };
-  const unpick = (el, keepMark) => { // every hunk again: Show, or the file back in the report (its mark goes too)
-    if (!keepMark) $(".gmark", el)?.remove();
+  const unpick = (el, keepMark) => { // every hunk again: Show, or the file back in the report (its mark and opened folds go too)
+    if (!keepMark) {
+      $(".gmark", el)?.remove();
+      for (const f of $$("tbody.gopen", el)) { f.classList.remove("open", "gopen"); $(".fold-toggle", f).setAttribute("aria-expanded", false); }
+    }
     const o = $(".gother", el);
-    if (!o) return;
-    o.remove();
-    for (const r of $$("tr.gout", el)) r.classList.remove("gout");
-    window.inSplit?.($("table[data-path]", el));
+    if (o) { o.remove(); for (const r of $$("tr.gout", el)) r.classList.remove("gout"); }
+    if (o || !keepMark) window.inSplit?.($("table[data-path]", el));
   };
   const show = () => {
     let h = location.hash.slice(1);
@@ -537,7 +546,7 @@ html[data-view="changes"] .lay { grid-template-columns: minmax(0, 1fr) } /* the 
       return;
     }
     const hk = e.target.closest("[data-ghunk]"); // the Check's hunk: in this stop, the view stays
-    if (hk) { const h = $(".gmark", hk.closest("[data-gpage]"))?.closest("tr"); if (h) { e.preventDefault(); h.scrollIntoView({ block: "start" }); } return; }
+    if (hk) { const h = $(".gmark", hk.closest("[data-gpage]"))?.closest("tr"); if (h) { e.preventDefault(); (window.inSplit?.(h) || h).scrollIntoView({ block: "start" }); } return; }
     const ft = e.target.closest("[data-fact]");
     if (ft) {
       const on = ft.getAttribute("aria-expanded") !== "true";
