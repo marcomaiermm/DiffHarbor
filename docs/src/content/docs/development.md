@@ -13,7 +13,7 @@ go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0 run ./...
 
 ## Contributing
 
-This repository does not take external contributions at the moment. Bug reports as issues are welcome.
+Pull requests are welcome once you have signed the [CLA](https://github.com/marcomaiermm/DiffHarbor/blob/main/CLA.md). Where bugs, questions, ideas and pull requests go: [CONTRIBUTING.md](https://github.com/marcomaiermm/DiffHarbor/blob/main/CONTRIBUTING.md).
 
 ## License
 

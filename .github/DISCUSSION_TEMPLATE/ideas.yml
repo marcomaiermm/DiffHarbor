@@ -1,0 +1,17 @@
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What's the problem?
+      description: What you were doing in a review, and where DiffHarbor fell short.
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: How do you handle it today?
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+      description: A rough idea is enough.

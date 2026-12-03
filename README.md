@@ -123,7 +123,7 @@ Reply in one of the bot's threads to discuss a finding. It answers, checks your 
 
 ## Contributing
 
-No external contributions at the moment. Bug reports as issues are welcome.
+Pull requests are welcome once you have signed the [CLA](CLA.md). Bugs, questions, ideas and pull requests: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

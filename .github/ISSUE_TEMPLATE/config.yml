@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question
+    url: https://github.com/marcomaiermm/DiffHarbor/discussions/categories/q-a
+    about: Setup, configuration, why a review came out the way it did.
+  - name: Idea or feature request
+    url: https://github.com/marcomaiermm/DiffHarbor/discussions/categories/ideas
+    about: Start with the problem you ran into.
+  - name: Security vulnerability
+    url: https://github.com/marcomaiermm/DiffHarbor/security/advisories/new
+    about: Report it privately, not in a public issue.
