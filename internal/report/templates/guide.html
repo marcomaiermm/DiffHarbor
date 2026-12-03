@@ -18,7 +18,7 @@ shows, one after the other. */}}
     {{$s := $.Page.Status}}<div class="gstate gs-{{$s.Kind}}"><span class="gsi">{{if eq $s.Kind "blocked"}}{{ico "octagon" 16}}{{else if eq $s.Kind "waits"}}{{ico "pause" 16}}{{else if eq $s.Kind "open"}}{{ico "circle-dashed" 16}}{{else}}{{ico "circle-check" 16}}{{end}}</span><div class="gsb"><h2>Where the PR stands</h2><p class="gsh">{{$s.Head}}</p>{{range $s.Lines}}{{template "mline" .}}{{end}}
     {{with $.Page.Before}}<p><a class="lnk" href="#before">Before you merge: {{plural (len .) "thing" "things"}} to know</a></p>{{end}}</div></div>
   </div>
-  <div class="grhead"><h2>The change in {{plural $n "stop" "stops"}}</h2><span class="ghint">Read them in order<span class="gkeys">; <kbd>←</kbd> <kbd>→</kbd> move between them</span>.</span><a class="gbtn gprim" href="#stop-1">Walk through the change</a></div>
+  <div class="grhead"><h2>The change in {{plural $n "stop" "stops"}}</h2><span class="ghint">Read them in order<span class="gkeys">; <kbd>←</kbd> <kbd>→</kbd> move between them</span>.</span><span class="ghint gread" hidden></span><a class="gbtn gprim" href="#stop-1">Walk through the change</a></div>
   <div class="gcards">{{range .Stops}}<a class="gcard" href="#stop-{{.N}}" data-hl="{{.N}}"><span class="gch"><span class="gcn">{{.N}}</span><b>{{md .Title}}</b></span><span class="gct">{{md .Why}}</span><span class="gfs">{{template "gfind" .}}</span></a>{{end}}</div>
   {{with .Facts}}<div class="gfacts"><div class="gtiles">{{range .}}<button type="button" class="gtile {{.Warn}}" data-fact="{{.Key}}" aria-expanded="false" aria-controls="gf-{{.Key}}"><span class="l">{{.Label}}{{ico "chevron-down" 12}}</span><span class="v">{{md .Value}}</span></button>{{end}}</div>
   {{range .}}<div class="gpanel gfp" id="gf-{{.Key}}" hidden><h3>{{.Label}}</h3>{{with .Items}}<ul>{{range .}}<li>{{if .Href}}<a class="lnk" href="{{.Href}}">{{md .Text}}</a>{{else}}{{md .Text}}{{end}}{{with .Note}} <span class="i3">· {{.}}</span>{{end}}</li>{{end}}</ul>{{end}}{{if .Href}}<p><a class="lnk" href="{{.Href}}">{{.HrefText}}</a></p>{{end}}</div>{{end}}</div>{{end}}
@@ -45,6 +45,7 @@ shows, one after the other. */}}
   <p class="gnav">{{if gt .N 1}}<a class="gbtn" href="#stop-{{add .N -1}}">← Stop {{add .N -1}}</a>{{else}}<a class="gbtn" href="#guide">← Overview</a>{{end}}{{if lt .N $n}}<a class="gbtn gprim" href="#stop-{{add .N 1}}">Stop {{add .N 1}} →</a>{{else}}<a class="gbtn gprim" href="#guide">Back to the overview</a>{{end}}</p>
 </section>{{end}}
 </div>
+<a class="gbtn gback" id="gback" href="#guide" hidden></a>
 <script type="application/json" id="route">{{$.Route}}</script>{{end}}{{end}}
 
 {{define "guidecss"}}<style>
@@ -61,11 +62,23 @@ html[data-view="changes"] .lay { grid-template-columns: minmax(0, 1fr) } /* the 
 .gv { max-width: 1320px; margin: 0 auto; font: 14px/1.55 var(--sans); color: var(--ink) }
 .gv code { font: 12.5px var(--mono) }
 /* the bar: Overview and a pill per stop, under the top bar */
-.gbar { position: sticky; top: 56px; z-index: 4; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; background: var(--ground); border-bottom: 1px solid var(--line); margin-bottom: 20px }
-.gpill { flex: none; max-width: 24ch; display: flex; gap: 6px; align-items: baseline; padding: 10px 11px 9px; font-size: 13px; color: var(--ink3); text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap }
-.gpill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .gpill b { font-weight: 500 } .gpill wbr { display: none } .gpill code { display: inline; font-size: 12px; padding: 0; background: none; border: 0; white-space: nowrap }
+.gbar { position: sticky; top: 56px; z-index: 4; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; scroll-padding-inline: 28px; background: var(--ground); border-bottom: 1px solid var(--line); margin-bottom: 20px }
+/* where more pills hide past an edge, that edge fades */
+.gbar::before, .gbar::after { content: ""; position: sticky; z-index: 1; flex: none; width: 28px; pointer-events: none; opacity: 0; transition: opacity .15s }
+.gbar::before { left: 0; margin-right: -30px; background: linear-gradient(to right, var(--ground), transparent) } .gbar::after { right: 0; margin-left: -30px; background: linear-gradient(to left, var(--ground), transparent) }
+.gbar.fl::before, .gbar.fr::after { opacity: 1 }
+/* a pill's name gives way only when the bar runs out of room; the title holds it whole */
+.gpill { flex: 0 1 auto; min-width: 12ch; display: flex; gap: 6px; align-items: baseline; padding: 10px 11px 9px; font-size: 13px; color: var(--ink3); text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap }
+.gpill:first-child { flex: none; min-width: auto } /* Overview never shrinks: its underline hugs the word */ .gpill span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .gpill b { font-weight: 500 } .gpill wbr { display: none } .gpill code { display: inline; font-size: 12px; padding: 0; background: none; border: 0; white-space: nowrap }
 .gpill:hover { color: var(--inkhi) } .gpill[aria-current] { color: var(--inkhi); font-weight: 500; border-bottom-color: var(--acc) }
 .gpill.seen:not([aria-current]) b::before { content: "✓ "; color: var(--add) }
+@media (max-width: 640px) { .gpill { flex: none; max-width: 70vw } }
+/* back to the stop the reader left for the Report */
+.gback { position: fixed; z-index: 30; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); background: var(--raised); box-shadow: 0 12px 32px -8px rgb(0 0 0 / .5) } .gback[hidden] { display: none }
+/* the header in the Guide: no evidence chips to explain; its own status says where the PR stands */
+html[data-view="guide"] .popwrap:has(> #key-btn), html[data-view="guide"] #morelist li:has(> #more-key) { display: none }
+@media (max-width: 1439px) { html[data-view="guide"] .tb-c [data-short] { display: none } }
+@media (min-width: 1440px) { html[data-view="guide"] .tb-l { min-width: max-content } } /* a long repo name pushes the status aside, which then ellipsizes */
 .gpage { display: grid; gap: 20px; padding-block: 0 48px; min-width: 0 }
 .gcol { display: flex; flex-direction: column; gap: 14px; min-width: 0 }
 .gmeta { margin: 0; color: var(--ink3); font-size: 13px; display: flex; flex-wrap: wrap; gap: 4px 14px }
@@ -199,8 +212,10 @@ html[data-view="changes"] .lay { grid-template-columns: minmax(0, 1fr) } /* the 
   const set = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 
   // the views: #guide and #stop-N the Guide, #changes the code, #report and every other anchor the report
-  let view = "", moved = [];
-  const seen = new Set();
+  let view = "", moved = [], back = null; // back: the page the reader left for the Report, the hash it went to, where it was
+  const KEY = {{printf "diffharbor:%s#%d:%s:read" .Repo .Number .SHA}}; // the pages read, per PR and head
+  const seen = new Set((() => { try { const a = JSON.parse(get(KEY)); return Array.isArray(a) ? a : []; } catch { return []; } })());
+  const chip = $("#gback"), dropBack = () => { back = null; chip.hidden = true; };
   const home = (on) => { // a stop shows its files' diffs: moved in from the report, back when it is left
     const open = (el, on) => { el.toggleAttribute("open", on); $(".file-toggle", el)?.setAttribute("aria-expanded", on); };
     for (const [el, mark, was] of moved) { mark.replaceWith(el); open(el, was); }
@@ -219,7 +234,7 @@ html[data-view="changes"] .lay { grid-template-columns: minmax(0, 1fr) } /* the 
   const show = () => {
     let h = location.hash.slice(1);
     try { h = decodeURIComponent(h); } catch {} // a malformed escape: the raw hash
-    const page = h === "guide" || h === "" ? $("#g-overview") : /^stop-\d+$/.test(h) ? document.getElementById(h) : null;
+    const page = h === "guide" || h === "" ? $("#g-overview") : /^stop-\d+$/.test(h) ? document.getElementById(h) || $("#g-overview") : null; // no such stop: the overview
     const to = page ? "guide" : h === "changes" || (view === "changes" && document.getElementById(h)?.closest("#read")) ? "changes" : "report";
     if (to !== view && to === "guide") window.scrollTo(0, 0);
     const turned = view !== "" && !page?.classList.contains("on"); // focus moves on a turn, not on load
@@ -230,13 +245,18 @@ html[data-view="changes"] .lay { grid-template-columns: minmax(0, 1fr) } /* the 
       else a.removeAttribute("aria-current");
     }
     for (const p of $$("[data-gpage]")) p.classList.toggle("on", p === page);
-    if (page) seen.add(page.id);
+    let y = 0;
+    if (back && h !== back.to) { if (page?.id === back.page) y = back.y; dropBack(); } // back where it left: at its place
+    if (page && !seen.has(page.id)) { seen.add(page.id); set(KEY, JSON.stringify([...seen])); }
+    const stops = $$(".gpage[data-stop]", gv), read = stops.filter(p => seen.has(p.id)).length, gr = $(".gread", gv);
+    gr.hidden = !read;
+    gr.textContent = read < stops.length ? `${read} of ${plural(stops.length, "stop")} read` : "All stops read";
     for (const a of $$(".gpill")) {
       if (a.dataset.gp === page?.id) { a.setAttribute("aria-current", "page"); a.scrollIntoView({ block: "nearest", inline: "nearest" }); } else a.removeAttribute("aria-current");
       a.classList.toggle("seen", seen.has(a.dataset.gp));
     }
     home(page?.dataset.stop ? page : null);
-    if (page) { draw(page); window.scrollTo(0, 0); if (turned) $(".gh", page)?.focus({ preventScroll: true }); }
+    if (page) { draw(page); window.scrollTo(0, y); if (turned) $(".gh", page)?.focus({ preventScroll: true }); }
     else if (h && h !== "report" && h !== "changes") window.dhReveal?.(); // the report's reveal ran while it was hidden: again, now it shows
     else window.scrollTo(0, 0);
   };
@@ -536,12 +556,39 @@ html[data-view="changes"] .lay { grid-template-columns: minmax(0, 1fr) } /* the 
     const t = c.textContent.replace(/\(\)$/, "");
     if (SYM[t] && !c.closest("a, .file")) { c.classList.add("sym"); c.dataset.sym = t; c.tabIndex = 0; }
   }
-  const pages = () => ["guide", ...$$("[data-stop]", gv).map(p => p.id)];
+  const pages = () => ["guide", ...$$(".gpage[data-stop]", gv).map(p => p.id)];
+  // a link from a Guide page into the Report: a chip takes the reader back to that page, at its place. On the
+  // document, after the report's handlers: a link one of them keeps (a sheet, a peek) goes nowhere and needs no chip
+  document.addEventListener("click", e => {
+    const a = e.target.closest("a[href^='#']"), on = $(".gpage.on", gv);
+    let to = a?.getAttribute("href").slice(1);
+    try { to = decodeURIComponent(to); } catch {}
+    if (!a || !on || !gv.contains(a) || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || ["", "guide", "changes"].includes(to) || /^stop-\d+$/.test(to)) return;
+    back = { page: on.id, to, y: scrollY };
+    chip.href = on.dataset.stop ? "#" + on.id : "#guide";
+    chip.textContent = on.dataset.stop ? "← Back to stop " + on.dataset.stop : "← Back to the overview";
+    chip.title = $(`.gpill[data-gp="${on.id}"]`, gv)?.title || ""; // which stop that was: its whole name
+    chip.hidden = false;
+  });
+  // the arrows stay with what scrolls sideways under them: a long diff line, the route; a click leaves the focus on body
+  let downAt = null;
+  document.addEventListener("pointerdown", e => { downAt = e.target; }, true);
+  const sideways = el => {
+    for (; el?.nodeType === 1 && el !== document.body; el = el.parentElement) {
+      if (el.matches(".gbar")) return false;
+      if (el.matches(".grb") || el.scrollWidth > el.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true;
+    }
+    return false;
+  };
+  const bar = $(".gbar", gv), fade = () => { const x = bar.scrollLeft; bar.classList.toggle("fl", x > 1); bar.classList.toggle("fr", x + bar.clientWidth < bar.scrollWidth - 1); };
+  bar.addEventListener("scroll", fade, { passive: true });
+  new ResizeObserver(fade).observe(bar);
   document.addEventListener("keydown", e => {
-    if (view !== "guide" || e.altKey || e.ctrlKey || e.metaKey || e.target.closest?.("input, textarea, select, [contenteditable], dialog")) return;
+    if (e.key === "Escape" && back && $("#sheet")?.hidden !== false && !$(".pop:not([hidden]), .mlist2:not([hidden])")) dropBack(); // a sheet or popover closes first
+    if (view !== "guide" || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.target.closest?.("input, textarea, select, [contenteditable], dialog, [role=dialog]")) return; // an open sheet keeps its keys
     if ((e.key === "Enter" || e.key === " ") && e.target.closest?.(".rn[data-stop], [data-whole]")) { e.preventDefault(); e.target.dispatchEvent(new MouseEvent("click", { bubbles: true })); return; }
-    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-    const ps = pages(), i = Math.max(0, ps.indexOf(location.hash.slice(1) || "guide")), j = i + (e.key === "ArrowRight" ? 1 : -1);
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight" || e.shiftKey || sideways(e.target === document.body || e.target === root ? downAt : e.target)) return;
+    const on = $(".gpage.on", gv), ps = pages(), i = Math.max(0, ps.indexOf(on?.dataset.stop ? on.id : "guide")), j = i + (e.key === "ArrowRight" ? 1 : -1);
     if (j >= 0 && j < ps.length) { e.preventDefault(); location.hash = ps[j]; }
   });
   // a stop's card lights its boxes on the overview's route
