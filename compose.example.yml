@@ -18,7 +18,7 @@ services:
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, KILL, SETGID, SETUID]
     ports: ["3000:3000"]
     environment:
-      # GitHub App (https://marcomaiermm.github.io/DiffHarbor/configuration/#github). Leave empty for GitLab only.
+      # GitHub App (https://marcomaiermm.github.io/DiffHarbor/configuration/#github). Empty: /install/github creates one, see the log.
       GITHUB_APP_ID: ${GITHUB_APP_ID:-}
       GITHUB_APP_PRIVATE_KEY_B64: ${GITHUB_APP_PRIVATE_KEY_B64:-}
       GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:-}

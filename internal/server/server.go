@@ -30,6 +30,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -345,7 +346,11 @@ type Config struct {
 
 // Serve listens on :3000 until SIGTERM or SIGINT, then shuts down (listen).
 func Serve(cfg Config) {
-	gh, on, err := github.Setup(cfg.GitHub)
+	ghCfg, err := cfg.GitHub.OrStored()
+	if err != nil {
+		log.Fatal(err)
+	}
+	gh, on, err := github.Setup(ghCfg)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -366,9 +371,6 @@ func Serve(cfg Config) {
 	if on {
 		forges["gitlab"] = gl
 	}
-	if len(forges) == 0 {
-		log.Fatal("no forge: set GITHUB_APP_PRIVATE_KEY_B64 or GITLAB_TOKEN")
-	}
 	for name, f := range forges {
 		handles := []string{f.Bot()}
 		if name == "gitlab" && gitlab.Name != "" {
@@ -381,6 +383,13 @@ func Serve(cfg Config) {
 		log.Fatal(err)
 	}
 	jobs := newPool(cfg.MaxJobs, runJob)
+	// before resume starts a job: a deploy right after the start pauses it too
+	sig, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer stop()
+	var created atomic.Bool
+	in := github.NewInstaller(github.Slug, func() { created.Store(true); stop() }) // a new App: restart with it
+	http.HandleFunc("GET /install/github", in.Page)
+	http.HandleFunc("GET /install/github/callback", in.Callback)
 	http.HandleFunc("GET /healthz", func(http.ResponseWriter, *http.Request) {}) // up: the image's HEALTHCHECK
 	http.HandleFunc("POST /webhook/{forge}", func(w http.ResponseWriter, r *http.Request) {
 		f := forges[r.PathValue("forge")]
@@ -451,9 +460,6 @@ func Serve(cfg Config) {
 			http.HandleFunc("GET /"+name, serveLighthouse)
 		}
 	}
-	// before resume starts a job: a deploy right after the start pauses it too
-	sig, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
-	defer stop()
 	resume(jobs.add)
 	retryDrops(jobs.add) // before a webhook: a reopen must not miss a file it renames
 	go func() {
@@ -470,6 +476,13 @@ func Serve(cfg Config) {
 	}()
 	// A client that sends its body slowly or idles holds a connection only so long. No WriteTimeout: a report is big.
 	listen(sig, stop, &http.Server{Addr: ":3000", ReadHeaderTimeout: 10 * time.Second, ReadTimeout: time.Minute, IdleTimeout: 2 * time.Minute}, jobs)
+	if created.Load() { // the paused jobs resume in the new process, as after a deploy
+		exe, err := os.Executable()
+		if err == nil {
+			err = syscall.Exec(exe, os.Args, os.Environ())
+		}
+		log.Fatal("restarting with the new GitHub App: ", err)
+	}
 }
 
 // shutdownWait is how long a shutdown waits for the running jobs and requests: under ECS's 30 s to SIGKILL.

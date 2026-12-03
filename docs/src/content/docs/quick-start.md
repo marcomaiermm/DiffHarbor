@@ -7,23 +7,21 @@ description: Run DiffHarbor with Docker Compose.
 cp compose.example.yml compose.yml
 ```
 
-Create `.env` next to it:
+Create `.env` next to it with one model key:
 
 ```ini
-GITHUB_APP_ID=123456
-GITHUB_APP_PRIVATE_KEY_B64=...
-GITHUB_WEBHOOK_SECRET=...
 # or ANTHROPIC_API_KEY, DEEPSEEK_API_KEY, ...
 OPENAI_API_KEY=...
 ```
 
 ```sh
 docker compose up -d        # listens on :3000
+docker compose logs diffharbor | grep install/github
 ```
 
-Point your GitHub App's webhook at `https://<host>/webhook/github`. Nothing else needs to be public.
+Open that link on your server's public address, `https://<host>/install/github?token=...`, and press the button. GitHub creates the App with its permissions, events and webhook, and asks which repos it may review. The server stores the App in `DATA_DIR` and restarts with it. Only `/webhook/github` needs to be reachable from GitHub.
 
-- [Create the GitHub App](../configuration/#github): permissions and events
+- [Your own GitHub App](../configuration/#github): set it by hand, or add more repos later
 - [GitLab instead](../configuration/#gitlab): `GITLAB_TOKEN`, `/webhook/gitlab`
 - [Other model providers](../configuration/#models)
 
