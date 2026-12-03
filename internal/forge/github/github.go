@@ -73,7 +73,9 @@ func ghDoNext(method, url, token, accept string, body any) ([]byte, string, erro
 		return nil, "", err
 	}
 	req.Header.Set("Accept", accept)
-	req.Header.Set("Authorization", "Bearer "+token)
+	if token != "" { // the manifest flow's conversion takes none
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
 	req.Header.Set("User-Agent", "diffharbor")
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
 	res, err := forge.Send(client, req)
