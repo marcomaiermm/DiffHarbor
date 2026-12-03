@@ -213,7 +213,7 @@ const maxCallText = 44
 
 // callText is the call of name on line: "svc.Create(ctx, req)", from the receiver to the closing parenthesis, the
 // receiver left out where name has an owner (its box names it: "Create(ctx, req)"); the trimmed line when the name
-// isn't called on it. A long call keeps its start and its end.
+// isn't called on it; "this." and a chain's leading dot say nothing. A long call keeps its called name whole and its end.
 func callText(line, name string) string {
 	line = strings.TrimSpace(line)
 	short := name[strings.LastIndexAny(name, "./")+1:]
@@ -238,9 +238,9 @@ func callText(line, name string) string {
 	if i := strings.Index(line, " //"); i >= 0 {
 		line = line[:i]
 	}
-	line = strings.TrimSpace(strings.TrimSuffix(line, "{"))
+	line = strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(strings.TrimSuffix(line, "{")), "this."), ".")
 	if r := []rune(line); len(r) > maxCallText {
-		h := maxCallText * 2 / 3
+		h := max(maxCallText*2/3, min(slices.Index(r, '(')+1, maxCallText-9)) // the called name stays whole where it fits
 		line = string(r[:h]) + "…" + string(r[len(r)-(maxCallText-h-1):])
 	}
 	return line

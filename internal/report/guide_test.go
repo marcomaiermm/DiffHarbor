@@ -35,8 +35,10 @@ func TestCallText(t *testing.T) {
 	for _, c := range []struct{ line, name, want string }{
 		{"\tif err := s.repo.Create(ctx, refund(req)); err != nil {", "refunds.Repo.Create", "Create(ctx, refund(req))"},
 		{"  return await this.personRepository.getById(id);", "PersonRepository.getById", "getById(id)"},
-		{"  const d = await this.media.getSize(path);", "getSize", "this.media.getSize(path)"},
+		{"  const d = await this.media.getSize(path);", "getSize", "media.getSize(path)"},
+		{"    const d = await this.mediaRepository.getImageDimensions(asset.previewPath);", "getImageDimensions", "mediaRepository.getImageDimensions(…iewPath)"},
 		{"x := pricing.LineTotal(", "pricing.LineTotal", "LineTotal("},
+		{"      .select(withFaceSearch)", "withFaceSearch", "select(withFaceSearch)"},
 		{"\tdefer close() {", "orders.Save", "defer close()"},
 		{"    return this.db // the kysely handle", "PersonRepository.db", "return this.db"},
 		{"\tv := strings.Repeat(\"abcdefghij\", 9) + compute(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)", "compute", "compute(aaaaaaaaaaaaaaaaaaaaa…aaaaaaaaaaaaa)"},
