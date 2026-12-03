@@ -75,7 +75,7 @@ func TestGuideReach(t *testing.T) {
 	}
 	for _, f := range g.Facts {
 		if f.Key == "reach" {
-			want := []glink{{Text: "`db.Row` · 5 places", Href: "#db/row.go", Note: "in Changes"}, {Text: "`svc.Save` · 3 places", Href: "#stop-1", Note: "stop 1"}}
+			want := []glink{{Text: "`db.Row` · 5 places", Href: "#db/row.go", Note: "no stop"}, {Text: "`svc.Save` · 3 places", Href: "#stop-1", Note: "stop 1"}}
 			if f.Value != "8 places outside the PR · 2 declarations" || !slices.Equal(f.Items, want) {
 				t.Errorf("%+v", f)
 			}

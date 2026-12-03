@@ -7,7 +7,7 @@ shows, one after the other. */}}
 
 {{define "groute"}}<figure class="groute" data-here="{{.}}" hidden>{{if .}}<h3 class="gwh">Where this stop sits on the route</h3>{{end}}<div class="grh"><span class="gdrag" hidden><b>Drag</b> to move · <b>Ctrl+scroll</b> zoom</span>{{if .}}<button type="button" class="gtab" data-whole aria-pressed="false">Whole route</button>{{end}}<span class="seg" role="group" aria-label="Route view"><button type="button" data-rv="seq" aria-pressed="true">Sequence</button><button type="button" data-rv="map" aria-pressed="false">Map</button></span><span class="gtools btn-group" role="group" aria-label="Route" hidden><button type="button" class="btn" data-variant="outline" data-size="icon-sm" data-gact="fit" title="Fit to view" aria-label="Fit to view">{{icon "maximize" ""}}</button><button type="button" class="btn" data-variant="outline" data-size="icon-sm" data-gact="full" title="Full screen" aria-label="Full screen">{{icon "expand" ""}}</button></span></div><p class="grk"><span><i class="gk-new"></i>+ new</span><span><i class="gk-chg"></i>~ changed</span><span><i class="gk-sig"></i>signature changed</span><span><i class="gk-aff"></i>▲ outside the PR, still calls it</span><span>dotted: through an interface</span>{{if .}}<span><i class="gk-here"></i>this stop · paler: the calls into and out of it</span>{{else}}<span class="gk-seq">A1, A2 …: the calls of flow A, in order</span>{{end}}</p><div class="grb"></div><p class="gcut" hidden></p></figure>{{end}}
 
-{{define "gleft"}}{{range $i, $l := .}}{{sep $i (len $)}}<a class="lnk" href="{{.Href}}">{{.Text}}</a>{{end}}{{end}}
+{{define "gleft"}}{{range $i, $l := .}}{{sep $i (len $)}}<a class="lnk" href="{{.Href}}" aria-label="{{.Text}}, in no stop">{{.Text}}</a>{{end}}{{end}}
 
 {{define "guide"}}{{with .Page.Guide}}{{$n := len .Stops}}{{$g := .}}<div class="gv blockw" data-view="guide" id="guide">
 <svg width="0" height="0" style="position: absolute;" aria-hidden="true"><defs><marker id="g-ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 8 4 0 8z" fill="context-stroke"/></marker></defs></svg>
@@ -22,7 +22,7 @@ shows, one after the other. */}}
     {{with $.Page.Before}}<p><a class="lnk" href="#before">Before you merge: {{plural (len .) "thing" "things"}} to know</a></p>{{end}}</div></div>
   </div>
   <div class="grhead"><h2>The change in {{plural $n "stop" "stops"}}</h2><span class="ghint">Read them in order<span class="gkeys">; <kbd>←</kbd> <kbd>→</kbd> move between them</span>.</span><a class="gbtn gprim" href="#stop-1">Walk through the change</a></div>
-  <p class="gcov">The review picked {{plural $n "stop" "stops"}}; {{if eq $n 1}}it walks{{else}}they walk{{end}} {{if .Left}}{{.NWalk}} of {{plural .NFiles "file" "files"}}. {{.NLeft}} more {{if eq .NLeft 1}}is{{else}}are{{end}} in Changes: {{template "gleft" .Left}}.{{else}}all {{plural .NFiles "file" "files"}}.{{end}}</p>
+  <p class="gcov">The review picked {{plural $n "stop" "stops"}}; {{if eq $n 1}}it walks{{else}}they walk{{end}} {{if .Left}}{{.NWalk}} of {{plural .NFiles "file" "files"}}. The other {{.NLeft}}: {{template "gleft" .Left}}.{{else}}all {{plural .NFiles "file" "files"}}.{{end}}</p>
   <div class="gcards">{{range .Stops}}<a class="gcard" href="#stop-{{.N}}" data-hl="{{.N}}"><span class="gch"><span class="gcn">{{.N}}</span><b>{{md .Title}}</b></span><span class="gct">{{md .Why}}</span><span class="gfs">{{if or .Blockers .Majors .Minors .Nits}}{{template "gfind" .}}{{else}}<span class="gsz">No findings</span>{{end}}<span class="gsz"><span class="gadd">+{{.Add}}</span> <span class="gdel">−{{.Del}}</span></span>{{with .NReach}}<span class="gsz">{{plural . "place" "places"}} outside</span>{{end}}{{with .Flows}}{{$fl := .}}<span class="gsz">{{if eq (len .) 1}}flow{{else}}flows{{end}} {{range $i, $f := .}}{{sep $i (len $fl)}}{{.}}{{end}}</span>{{end}}</span></a>{{end}}</div>
   {{with .Facts}}<div class="gfacts"><div class="gtiles">{{range .}}<button type="button" class="gtile {{.Warn}}" data-fact="{{.Key}}" aria-expanded="false" aria-controls="gf-{{.Key}}"><span class="l">{{.Label}}{{ico "chevron-down" 12}}</span><span class="v">{{md .Value}}</span></button>{{end}}</div>
   {{range .}}<div class="gpanel gfp" id="gf-{{.Key}}" hidden><h3>{{.Label}}</h3>{{with .Items}}<ul>{{range .}}<li>{{if .Href}}<a class="lnk" href="{{.Href}}">{{md .Text}}</a>{{else}}{{md .Text}}{{end}}{{with .Note}} <span class="i3">· {{.}}</span>{{end}}</li>{{end}}</ul>{{end}}{{if .Href}}<p><a class="lnk" href="{{.Href}}">{{.HrefText}}</a></p>{{end}}</div>{{end}}</div>{{end}}
@@ -46,7 +46,7 @@ shows, one after the other. */}}
     {{with .Calls}}<div class="gpanel gcalls-t" data-gpanel="calls" hidden><table><thead><tr><th>#</th><th>From → to</th><th>Call</th><th>How</th></tr></thead><tbody>{{range .}}<tr{{with .Status}} class="gc-{{.}}"{{end}}><td class="m12">{{or .No "−"}}</td><td>{{.From}} → {{.To}}</td><td>{{with .Code}}<code class="cd" translate="no">{{.}}</code>{{end}}{{with .At}} <span class="m12">{{wb .}}</span>{{end}}</td><td>{{.How}}</td></tr>{{end}}</tbody></table></div>{{end}}
   </div>
   {{template "groute" .N}}
-  {{if and (eq .N $n) $g.Left}}<div class="gpanel gleft"><h3>What the stops leave out</h3><p>No stop shows {{$g.NLeft}} of the {{plural $g.NFiles "file" "files"}}: {{template "gleft" $g.Left}}.</p><p><a class="gbtn gprim" href="#changes">Open Changes</a></p></div>{{end}}
+  {{if and (eq .N $n) $g.Left}}<div class="gpanel gleft"><h3>What the stops leave out</h3><p>No stop shows {{$g.NLeft}} of the {{plural $g.NFiles "file" "files"}}: {{template "gleft" $g.Left}}.</p><p><a class="gbtn gprim" href="#covered">Open Review scope</a></p></div>{{end}}
   <p class="gnav">{{if gt .N 1}}<a class="gbtn" href="#stop-{{add .N -1}}">← Stop {{add .N -1}}</a>{{else}}<a class="gbtn" href="#guide">← Overview</a>{{end}}{{if lt .N $n}}<a class="gbtn gprim" href="#stop-{{add .N 1}}">Stop {{add .N 1}} →</a>{{else}}<a class="gbtn{{if not $g.Left}} gprim{{end}}" href="#guide">Back to the overview</a>{{end}}</p>
 </section>{{end}}
 </div>
@@ -500,7 +500,7 @@ html[data-view="changes"] .lay { grid-template-columns: minmax(0, 1fr) } /* the 
       return;
     }
     const rc = e.target.closest("[data-open-reach]"); // a stop's reach chip opens its Reach
-    if (rc) {
+    if (rc && !(e.ctrlKey || e.metaKey || e.shiftKey)) {
       e.preventDefault();
       const d = $(".greach-d", rc.closest("[data-gpage]"));
       d.open = true;

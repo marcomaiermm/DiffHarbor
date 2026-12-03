@@ -496,7 +496,7 @@ func (v *view) facts(g *guide) []gfact {
 		f.Value = plural(n, "place", "places") + " outside the PR · " + plural(len(reach), "declaration", "declarations")
 		slices.SortStableFunc(reach, func(a, b greach) int { return cmp.Compare(b.N, a.N) })
 		for _, r := range reach[:min(len(reach), maxGuideReach)] {
-			l := glink{Text: "`" + r.Name + "` · " + plural(r.N, "place", "places"), Href: "#" + r.Path, Note: "in Changes"}
+			l := glink{Text: "`" + r.Name + "` · " + plural(r.N, "place", "places"), Href: "#" + r.Path, Note: "no stop"}
 			if r.Stop > 0 {
 				l.Href, l.Note = "#stop-"+strconv.Itoa(r.Stop), "stop "+strconv.Itoa(r.Stop)
 			}
