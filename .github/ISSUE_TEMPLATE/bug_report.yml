@@ -1,0 +1,60 @@
+name: Bug report
+description: DiffHarbor doesn't do what the docs say.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Questions go to [Q&A](https://github.com/marcomaiermm/DiffHarbor/discussions/categories/q-a), ideas to [Ideas](https://github.com/marcomaiermm/DiffHarbor/discussions/categories/ideas). Report a security problem [privately](https://github.com/marcomaiermm/DiffHarbor/security/advisories/new), not here.
+
+        Logs and reviews can contain repo names, code and tokens. Remove what you can't share publicly.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What the bot did or posted, or the error. A screenshot of its PR comment helps.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+      description: Link the docs page if it says otherwise.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce it?
+      description: The kind of PR (language, size, files changed), the comment or event that started the review, and the repo's `review.json` if it has one.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The image tag, or the first line of the server log (`diffharbor 0.13.0`).
+      placeholder: 0.13.0
+    validations:
+      required: true
+  - type: dropdown
+    id: forge
+    attributes:
+      label: Forge
+      options:
+        - GitHub
+        - GitLab
+    validations:
+      required: true
+  - type: input
+    id: models
+    attributes:
+      label: Models
+      description: The provider, and `REVIEW_MODEL` / `VERIFY_MODEL` if you set them. Say so if a gateway sits in front.
+      placeholder: anthropic, defaults
+  - type: textarea
+    id: logs
+    attributes:
+      label: Server log
+      description: The lines around the error, from `docker compose logs diffharbor`.
+      render: text
