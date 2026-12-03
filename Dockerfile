@@ -21,6 +21,10 @@ COPY --chown=node cmd cmd
 COPY --chown=node internal internal
 # assets_test checks the docs site serves the same lighthouse.
 COPY --chown=node docs/public/reviewing*.svg docs/public/
+# depguard fails the build on an import across the package boundaries in .golangci.yml.
+# ponytail: depguard only, the other linters still flag older code; run all of .golangci.yml once they pass.
+COPY --chown=node .golangci.yml ./
+RUN golangci-lint run --enable-only depguard ./...
 ARG VERSION=dev
 # govulncheck fails the build on a known vulnerability the code reaches, the stdlib's too, until Renovate bumps Go.
 RUN tailwindcss -i internal/report/styles.css -o /tmp/styles.css --minify && { cmp -s /tmp/styles.css internal/report/styles.gen.css || { echo "styles.gen.css is stale: go generate ./internal/report"; exit 1; }; } \
