@@ -1,0 +1,54 @@
+#cloud-config
+# DiffHarbor on a fresh Ubuntu 24.04 server, with HTTPS (Caddy) and the checks' Docker (sysbox).
+# Hetzner: x86 (not Arm), 8 GB RAM, image Ubuntu 24.04 or the Docker CE app; paste this into "Cloud config".
+# Before: point your domain's A record at the server. Fill DOMAIN and one model key below.
+# After (a few minutes): ssh root@<server> 'cd /opt/diffharbor && docker compose logs diffharbor | grep install/github'
+# and open that link with your domain as <host>. https://marcomaiermm.github.io/DiffHarbor/quick-start/#on-a-fresh-server
+write_files:
+  - path: /opt/diffharbor/.env
+    permissions: "0600"
+    content: |
+      DOMAIN=review.example.com
+      # or ANTHROPIC_API_KEY, DEEPSEEK_API_KEY, ... (https://marcomaiermm.github.io/DiffHarbor/configuration/#models)
+      OPENAI_API_KEY=
+
+  # Caddy in front: HTTPS for DOMAIN, the server's port 3000 no longer public.
+  - path: /opt/diffharbor/compose.override.yml
+    content: |
+      services:
+        diffharbor:
+          ports: !reset []
+        caddy:
+          image: caddy:2.11
+          command: caddy reverse-proxy --from ${DOMAIN:?} --to diffharbor:3000
+          ports: ["80:80", "443:443"]
+          restart: unless-stopped
+          volumes: [caddy-data:/data]
+      volumes:
+        caddy-data:
+
+  # The checks run the PR's code, and the cloud's metadata service hands out this file, keys included: no container reaches it.
+  - path: /etc/systemd/system/diffharbor-no-metadata.service
+    content: |
+      [Unit]
+      Description=Keep containers away from the cloud metadata service
+      After=docker.service
+      PartOf=docker.service
+      [Service]
+      Type=oneshot
+      RemainAfterExit=yes
+      ExecStart=/bin/sh -c 'iptables -C DOCKER-USER -d 169.254.169.254 -j DROP 2>/dev/null || iptables -I DOCKER-USER -d 169.254.169.254 -j DROP'
+      [Install]
+      WantedBy=docker.service
+
+runcmd: # one sh script: set -e stops it at the first failure, a wrong checksum included
+  - set -e
+  - command -v docker || curl -fsSL https://get.docker.com | sh
+  - curl -fsSLo /tmp/sysbox.deb https://github.com/nestybox/sysbox/releases/download/v0.7.2/sysbox-ce_0.7.2.linux_amd64.deb
+  - echo "50cde0e1124c2f028792ca66ab6b3949730ec38768dca1ef93d669802275ddd9  /tmp/sysbox.deb" | sha256sum -c
+  - DEBIAN_FRONTEND=noninteractive apt-get install -y /tmp/sysbox.deb
+  - rm /tmp/sysbox.deb
+  - systemctl daemon-reload
+  - systemctl enable --now diffharbor-no-metadata.service
+  - curl -fsSLo /opt/diffharbor/compose.yml https://raw.githubusercontent.com/marcomaiermm/DiffHarbor/v0.15.0/compose.example.yml # x-release-please-version
+  - cd /opt/diffharbor && docker compose up -d
