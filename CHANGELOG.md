@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.16.0](https://github.com/marcomaiermm/DiffHarbor/compare/v0.15.0...v0.16.0) (2026-12-03)
+
+
+### Features
+
+* **ci:** review a PR in its own GitHub Actions or GitLab CI job ([#171](https://github.com/marcomaiermm/DiffHarbor/issues/171)) ([16148b1](https://github.com/marcomaiermm/DiffHarbor/commit/16148b1ffdbdbcce9c9e037695bc9361f28a43ff))
+* **deploy:** cloud-init that sets up a fresh server ([#166](https://github.com/marcomaiermm/DiffHarbor/issues/166)) ([622ae0f](https://github.com/marcomaiermm/DiffHarbor/commit/622ae0f5c22db21cd6b6918a91cf467da9f4f4c0))
+* **github:** create the GitHub App from /install/github ([#165](https://github.com/marcomaiermm/DiffHarbor/issues/165)) ([f316784](https://github.com/marcomaiermm/DiffHarbor/commit/f31678496728d78607b1597ab1f851460a45d0cb))
+* **review:** authors and REVIEW_AUTHORS limit automatic reviews to listed logins ([#163](https://github.com/marcomaiermm/DiffHarbor/issues/163)) ([b13359a](https://github.com/marcomaiermm/DiffHarbor/commit/b13359ac0992ebdd1823a933555217f19f88825c))
+
+
+### Bug Fixes
+
+* **report:** a Guide that reads stop by stop ([#169](https://github.com/marcomaiermm/DiffHarbor/issues/169)) ([4adefed](https://github.com/marcomaiermm/DiffHarbor/commit/4adefedd568b33379e4c33549599647a32a9a9c0))
+
 ## [0.15.0](https://github.com/marcomaiermm/DiffHarbor/compare/v0.14.0...v0.15.0) (2026-12-02)
 
 
