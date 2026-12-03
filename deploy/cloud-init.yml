@@ -29,6 +29,7 @@ write_files:
 
   # The checks run the PR's code, and the cloud's metadata service hands out this file, keys included: no container reaches it.
   # Before Docker, also on its restarts: Docker starts the restart-policy containers while it starts, and keeps DOCKER-USER.
+  # Docker requires it: without the rule Docker doesn't start.
   - path: /etc/systemd/system/diffharbor-no-metadata.service
     content: |
       [Unit]
@@ -40,7 +41,7 @@ write_files:
       RemainAfterExit=yes
       ExecStart=/bin/sh -c 'iptables -N DOCKER-USER 2>/dev/null; iptables -C DOCKER-USER -d 169.254.169.254 -j DROP 2>/dev/null || iptables -I DOCKER-USER -d 169.254.169.254 -j DROP'
       [Install]
-      WantedBy=docker.service
+      RequiredBy=docker.service
 
 runcmd: # one sh script: set -e stops it at the first failure, a wrong checksum included
   - set -e
