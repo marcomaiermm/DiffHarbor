@@ -971,7 +971,10 @@
     else if (key === "v") shown(".file").find(f => f.getBoundingClientRect().bottom > head + 8)?.querySelector("input[data-key]").click();
     else return;
     e.preventDefault();
-    if (to) { last = to; lastAt = performance.now(); history.replaceState(null, "", "#" + encodeURI(to.id)); reveal(); }
+    if (!to) return;
+    last = to; lastAt = performance.now();
+    if (document.documentElement.dataset.view === "guide") to.scrollIntoView({ block: "start" }); // a stop's own files; the hash keeps the stop
+    else { history.replaceState(null, "", "#" + encodeURI(to.id)); reveal(); }
   });
 
   // the top bar: the short merge status while the panel isn't all in view (a phone's first screen shows it); the
