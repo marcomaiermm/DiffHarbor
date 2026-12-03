@@ -85,6 +85,17 @@ func TestReviewSkipsAuthor(t *testing.T) {
 	}
 }
 
+// authors: [] lists nobody, unlike an unset list.
+func TestReviewNoAuthors(t *testing.T) {
+	pr := &skipPR{cfg: `{"authors":[]}`}
+	if err := reviewAs(t, pr, "opened", "marco"); err != nil || pr.status != "success Skipped: author" {
+		t.Errorf("%v %q", err, pr.status)
+	}
+	if err := reviewAs(t, &skipPR{cfg: `{}`}, "opened", "marco"); !passed(err) {
+		t.Errorf("unset: %v", err)
+	}
+}
+
 // REVIEW_AUTHORS holds on every repo, with or without review.json, and a repo's authors can't widen it.
 func TestReviewSkipsServerAuthor(t *testing.T) {
 	ReviewAuthors = []string{"marco"}

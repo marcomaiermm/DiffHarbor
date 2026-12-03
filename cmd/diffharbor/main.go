@@ -86,7 +86,11 @@ func configure() server.Config {
 	ticket.URL, ticket.APIKey = os.Getenv("ITSAPLAN_URL"), os.Getenv("ITSAPLAN_API_KEY")
 	ticket.LinearKey, ticket.Provider = os.Getenv("LINEAR_API_KEY"), os.Getenv("TICKET_PROVIDER")
 	job.ReportURL = strings.TrimSuffix(os.Getenv("REPORT_URL"), "/")
-	job.ReviewAuthors = strings.Fields(strings.ReplaceAll(os.Getenv("REVIEW_AUTHORS"), ",", " "))
+	if v := os.Getenv("REVIEW_AUTHORS"); v != "" {
+		if job.ReviewAuthors = strings.Fields(strings.ReplaceAll(v, ",", " ")); len(job.ReviewAuthors) == 0 {
+			log.Fatal("REVIEW_AUTHORS: no login in it")
+		}
+	}
 	if u := os.Getenv("REPORT_S3_URL"); u != "" {
 		s, err := store.NewS3(u, os.Getenv("REPORT_S3_ACCESS_KEY"), os.Getenv("REPORT_S3_SECRET_KEY"),
 			cmp.Or(os.Getenv("REPORT_S3_REGION"), "us-east-1"))

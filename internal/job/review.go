@@ -602,9 +602,9 @@ var ReportURL string
 // ReviewAuthors is REVIEW_AUTHORS: the logins whose PRs get reviewed without asking on every repo; nil = everyone's.
 var ReviewAuthors []string
 
-// listed reports whether login is in authors, in any case; no authors lists everyone.
+// listed reports whether login is in authors, in any case. A nil list (unset) lists everyone, an empty one nobody.
 func listed(authors []string, login string) bool {
-	return len(authors) == 0 || slices.ContainsFunc(authors, func(a string) bool { return strings.EqualFold(a, login) })
+	return authors == nil || slices.ContainsFunc(authors, func(a string) bool { return strings.EqualFold(a, login) })
 }
 
 // maxVersions is the reports a PR keeps, one per reviewed head: the newest.
