@@ -651,6 +651,20 @@ func Check() error {
 	return nil
 }
 
+// Ready is an error when no model can run a review: Check's, unless the review model's fallback has credentials, as
+// the passes move to it. A CI job checks it before it clones the PR and runs the checks: it has no ChatGPT login.
+func Ready() error {
+	err := Check()
+	if err == nil {
+		return nil
+	}
+	if fm := FallbackFor(cmp.Or(Model, Default()), "review"); fm != "" && Available(providerOf(fm)) {
+		log.Println(err) // not fatal, as on the server: the fallback serves
+		return nil
+	}
+	return err
+}
+
 // tokenMu serializes OpenAIToken: Pi may rotate the refresh token, and two refreshes at once lose the login. A mutex,
 // not singleflight: each caller wants a token that outlives its own pass, and x/sync would be a new dependency.
 var tokenMu sync.Mutex

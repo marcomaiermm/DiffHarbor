@@ -204,7 +204,7 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	}
 	outline := diff.Analyze(raw)
 	s.Outline = &outline
-	guide := (ReportURL != "" || ReportFile != "") && cfg.Reports(len(prFiles)) // a large PR: a reading order and a report
+	guide := writesReports() && cfg.Reports(len(prFiles)) // a large PR: a reading order and a report
 	// A diff past diff.Max: in parts once someone asked for them on this PR, else code first up to diff.Max.
 	s.State.Large = s.State.Large || e.Action == "large"
 	skip, note := outline.Unread(sb.Repo(), func(p string) bool { return (only == nil || only[p]) && !cfg.Ignored(p) })

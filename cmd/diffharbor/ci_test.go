@@ -2,9 +2,7 @@ package main
 
 import (
 	"context"
-	"diffharbor/internal/agent"
 	"diffharbor/internal/forge"
-	"diffharbor/internal/proc"
 	"errors"
 	"fmt"
 	"maps"
@@ -68,7 +66,7 @@ func TestGitHubEvent(t *testing.T) {
 	if _, err := githubEvent(envOf(with(run, "GITHUB_EVENT_NAME", "pull_request_target"))); err == nil || skipped(err) != "" {
 		t.Errorf("a pull_request_target run doesn't fail: %v", err)
 	}
-	if l := reportLink(envOf(run), true); l != "https://github.com/o/r/actions/runs/99" {
+	if l := onGitHub(envOf(run)).link; l != "https://github.com/o/r/actions/runs/99" {
 		t.Errorf("report link %q", l)
 	}
 }
@@ -107,34 +105,8 @@ func TestGitLabEvent(t *testing.T) {
 	if _, err := gitlabEvent(envOf(with(branch, "CI_OPEN_MERGE_REQUESTS", ""))); err == nil || skipped(err) != "" {
 		t.Errorf("a branch pipeline without a merge request doesn't fail: %v", err)
 	}
-	if l := reportLink(envOf(vars), false); l != "https://gl.example/g/sub/p/-/jobs/31/artifacts/file/diffharbor-report.html" {
+	if l := onGitLab(envOf(vars)).link; l != "https://gl.example/g/sub/p/-/jobs/31/artifacts/file/diffharbor-report.html" {
 		t.Errorf("report link %q", l)
-	}
-}
-
-// Without a model key the job stops before the review; a review model without one whose fallback has one goes on.
-func TestModelReady(t *testing.T) {
-	for _, r := range agent.Matrix {
-		t.Setenv(agent.KeyEnv(r.Name), "")
-		for _, set := range r.Need {
-			for _, k := range set {
-				t.Setenv(k, "")
-			}
-		}
-	}
-	dir, model, fallback := proc.DataDir, agent.Model, agent.FallbackModel
-	t.Cleanup(func() { proc.DataDir, agent.Model, agent.FallbackModel = dir, model, fallback })
-	proc.DataDir, agent.Model, agent.FallbackModel = t.TempDir(), "", "" // no ChatGPT login there
-	if modelReady() == nil {
-		t.Error("no key: ready")
-	}
-	t.Setenv("ANTHROPIC_API_KEY", "k")
-	if err := modelReady(); err != nil {
-		t.Errorf("a key: %v", err)
-	}
-	agent.Model = "openai/gpt-6.1-terra:high" // without its key or a login, passes move to Anthropic's
-	if err := modelReady(); err != nil {
-		t.Errorf("a fallback with a key: %v", err)
 	}
 }
 
@@ -183,5 +155,30 @@ func TestCIForgeDenied(t *testing.T) {
 			t.Errorf("%v: denied %v, stopped %v", cause, f.denied, ctx.Err())
 		}
 		cancel()
+	}
+}
+
+// The job fails on a refused comment, a failed status or an error before any status; it passes on a review that
+// returned before one (nothing to do) and on a failed one whose status allow_failure made success.
+func TestCIExit(t *testing.T) {
+	boom := errors.New("boom")
+	for _, c := range []struct {
+		state  string
+		denied error
+		err    error
+		want   int
+	}{
+		{"", nil, nil, 0},
+		{"success", nil, nil, 0},
+		{"success", nil, boom, 0},
+		{"failure", nil, nil, 1},
+		{"error", nil, boom, 1},
+		{"", nil, boom, 1},
+		{"pending", forge.ErrDenied, boom, 1},
+	} {
+		f := &ciForge{state: c.state, denied: c.denied}
+		if got := f.exit(c.err); got != c.want {
+			t.Errorf("%+v: exit %d", c, got)
+		}
 	}
 }

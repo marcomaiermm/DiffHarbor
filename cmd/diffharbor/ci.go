@@ -37,15 +37,17 @@ func ci(gl gitlab.Config) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM) // a cancelled run stops the review
 	defer stop()
 	var (
+		p   platform
 		f   forge.Forge
 		e   *forge.Event
 		err error
 	)
-	gh := os.Getenv("GITHUB_ACTIONS") == "true"
 	switch {
-	case gh:
+	case os.Getenv("GITHUB_ACTIONS") == "true":
+		p = onGitHub(os.Getenv)
 		f, e, err = ciGitHub(os.Getenv)
 	case os.Getenv("GITLAB_CI") == "true":
+		p = onGitLab(os.Getenv)
 		f, e, err = ciGitLab(os.Getenv, gl)
 	default:
 		err = errors.New("not in GitHub Actions or GitLab CI")
@@ -53,22 +55,14 @@ func ci(gl gitlab.Config) int {
 	var why skip
 	switch {
 	case errors.As(err, &why):
-		if gh {
-			fmt.Println("::notice title=DiffHarbor::" + string(why))
-		} else {
-			log.Println(why)
-		}
+		p.notice(string(why))
 		return 0
 	case err != nil:
 		log.Println("ci:", err)
 		return 1
 	}
-	if err := modelReady(); err != nil {
-		hint := "as a masked CI/CD variable that isn't protected (merge request pipelines run on unprotected branches)"
-		if gh {
-			hint = "in the action step's env, from a secret"
-		}
-		log.Printf("ci: no model can review: %v. Set a model key %s, see https://marcomaiermm.github.io/DiffHarbor/configuration/#models", err, hint)
+	if err := agent.Ready(); err != nil {
+		log.Printf("ci: no model can review: %v. Set a model key %s, see https://marcomaiermm.github.io/DiffHarbor/configuration/#models", err, p.keyHint)
 		return 1
 	}
 	// The report: in REPORT_S3_URL's bucket for REPORT_URL's server to serve (configure), else a file for the CI.
@@ -77,7 +71,7 @@ func ci(gl gitlab.Config) int {
 		log.Println("ci: REPORT_S3_URL needs REPORT_URL, the server that serves the bucket's reports")
 		return 1
 	case job.ReportS3 == nil: // REPORT_URL alone would serve from this job's disk, gone after it
-		job.ReportURL, job.ReportFile, job.ReportLink = "", reportFile, reportLink(os.Getenv, gh)
+		job.WriteReportsTo(reportFile, p.link)
 		// a reused build dir (GIT_STRATEGY none, a self-hosted runner) may hold another PR's: it isn't this run's
 		if err := os.Remove(reportFile); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			log.Println("ci:", err)
@@ -86,41 +80,47 @@ func ci(gl gitlab.Config) int {
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	c := &ciForge{Forge: f, statuses: gh, stop: cancel}
+	c := &ciForge{Forge: f, statuses: p.statuses, stop: cancel}
 	err = job.Review(ctx, c, e, "")
 	switch {
 	case c.denied != nil:
-		hint := "GITLAB_TOKEN needs the Developer role and the api scope"
-		if gh {
-			hint = "the workflow's permissions need pull-requests: write"
-		}
-		log.Printf("ci: the token may not comment, %s: %v", hint, c.denied)
-		return 1
+		log.Printf("ci: the token may not comment, %s: %v", p.deniedHint, c.denied)
 	case err != nil:
 		log.Println(e.Key(), err)
 	}
-	// A failed review's status is success under review.json's allow_failure (the default): so is the job. One that
-	// never set a status didn't reach the PR (a token, a permission): that is the job's to fix.
-	if c.state == "failure" || c.state == "error" || err != nil && c.state == "" {
-		return 1
-	}
-	return 0
+	return c.exit(err)
 }
 
-// modelReady is an error when neither the review model nor its fallback has a key, as a CI job has no ChatGPT login:
-// no pass could run, and the review would clone the PR and run the checks first, then fail as a green job under
-// allow_failure.
-func modelReady() error {
-	err := agent.Check()
-	if err == nil {
-		return nil
+// platform is what a job says and does differently on GitHub Actions and on GitLab CI.
+type platform struct {
+	notice     func(string) // how a skip shows
+	keyHint    string       // where a model key goes
+	deniedHint string       // what a token that may not comment lacks
+	link       string       // where the walkthrough links the report file
+	statuses   bool         // the PR gets the commit statuses too: on GitLab the job is the pipeline's
+}
+
+// onGitHub is a GitHub Actions run's: an annotation, the step's secrets, the run's page, which lists the artifact the
+// action uploads.
+func onGitHub(env func(string) string) platform {
+	return platform{
+		notice:     func(s string) { fmt.Println("::notice title=DiffHarbor::" + s) },
+		keyHint:    "in the action step's env, from a secret",
+		deniedHint: "the workflow's permissions need pull-requests: write",
+		link:       fmt.Sprintf("%s/%s/actions/runs/%s", env("GITHUB_SERVER_URL"), env("GITHUB_REPOSITORY"), env("GITHUB_RUN_ID")),
+		statuses:   true,
 	}
-	fm := agent.FallbackFor(cmp.Or(agent.Model, agent.Default()), "review")
-	if p, _, _ := strings.Cut(fm, "/"); fm != "" && agent.Available(p) {
-		log.Println("ci:", err) // as the server says it: the fallback may serve
-		return nil
+}
+
+// onGitLab is a GitLab pipeline's: the job's log, a CI/CD variable, the job's artifact (shown with GitLab Pages, else
+// a download).
+func onGitLab(env func(string) string) platform {
+	return platform{
+		notice:     func(s string) { log.Println(s) },
+		keyHint:    "as a masked CI/CD variable that isn't protected (merge request pipelines run on unprotected branches)",
+		deniedHint: "GITLAB_TOKEN needs the Developer role and the api scope",
+		link:       env("CI_JOB_URL") + "/artifacts/file/" + reportFile,
 	}
-	return err
 }
 
 // ciGitHub is the forge on the run's token, the action's token input or GITHUB_TOKEN: what it posts is
@@ -231,15 +231,6 @@ func gitlabEvent(env func(string) string) (*forge.Event, error) {
 	return e, nil
 }
 
-// reportLink is where the walkthrough links the report file: GitLab's job artifact (shown with GitLab Pages, else a
-// download), or the GitHub run's page, which lists the artifact the action uploads.
-func reportLink(env func(string) string, gh bool) string {
-	if gh {
-		return fmt.Sprintf("%s/%s/actions/runs/%s", env("GITHUB_SERVER_URL"), env("GITHUB_REPOSITORY"), env("GITHUB_RUN_ID"))
-	}
-	return env("CI_JOB_URL") + "/artifacts/file/" + reportFile
-}
-
 // ciForge keeps the review's last commit status: the job's exit code. Only GitHub gets the status as well: on GitLab
 // the job is the pipeline's. A comment the forge refuses (forge.ErrDenied) stops the review: it would spend the
 // model's tokens on findings it can't post, as the walkthrough only logs a failed write.
@@ -253,6 +244,16 @@ type ciForge struct {
 
 // Bot is none: nobody answers a comment in a CI job, so the walkthrough asks for a re-run of the job instead.
 func (*ciForge) Bot() string { return "" }
+
+// exit is the job's exit code after a review that returned err: 1 when the token may not comment, the last status is
+// failure or error, or the review set none (it didn't reach the PR: a token, a permission, the job's to fix). A failed
+// review's status is success under review.json's allow_failure (the default): so is the job.
+func (f *ciForge) exit(err error) int {
+	if f.denied != nil || f.state == "failure" || f.state == "error" || err != nil && f.state == "" {
+		return 1
+	}
+	return 0
+}
 
 func (f *ciForge) Open(e *forge.Event) (forge.PR, error) {
 	p, err := f.Forge.Open(e)

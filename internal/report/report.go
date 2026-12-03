@@ -72,6 +72,7 @@ type Data struct {
 	Drops       []MapTable        // without a map, the tables a migration drops and what the head still has (Drops)
 	Route       *Route            // the change at declaration level, the Guide's Sequence and Map (BuildRoute); nil without one
 	Bot         string            // the bot's handle: @Bot talks to it
+	File        bool              // a CI job's report file: no server beside it lists the versions
 	Threads     map[string]int64  // the comment id of each finding's inline thread, by ThreadKey; none for one not posted inline
 	Rules       Rules             // What the review covered, "Rules": the rules files read on the base, and whether a cut applied
 	Parts       int               // the review's parts: Coverage, "ran in 4 parts"

@@ -714,9 +714,9 @@
     }
   };
   // the versions next to this page's URL: the menu's rows, each with "Compare with this", and a newer version's banner
-  // (none: a page alone, as a CI job's report with its import map, report.Offline)
+  // (none for a CI job's report file: no server beside it)
   const home = location.pathname.replace(/\/+$/, "").replace(/\/[0-9a-f]{40}(?:[0-9a-f]{24})?$/, "");
-  if (!$('script[type="importmap"]')) fetch(home + "/versions").then(r => r.ok ? r.json() : []).then(vs => {
+  if (!{{.File}}) fetch(home + "/versions").then(r => r.ok ? r.json() : []).then(vs => {
     if (!Array.isArray(vs) || !vs.some(v => v.sha === sha)) return;
     const rows = () => {
       const row = (v, i) => {

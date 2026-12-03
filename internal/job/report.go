@@ -23,15 +23,19 @@ import (
 	"time"
 )
 
-// ReportURL is where the server serves reports (REPORT_URL); "" = no reports.
+// ReportURL is where the server serves reports (REPORT_URL); "" = no reports, unless a CI job writes them to a file.
 var ReportURL string
 
-var (
-	// ReportFile is where a CI job writes the report instead, self-contained, for the CI to keep as an artifact.
-	ReportFile string
-	// ReportLink is what the walkthrough links for ReportFile.
-	ReportLink string
-)
+// reportFile is where a CI job writes the report instead, self-contained for the CI to keep as an artifact, and the
+// link the walkthrough gives it (WriteReportsTo); path "" = none.
+var reportFile struct{ path, link string }
+
+// WriteReportsTo has reviews write their report to path, linked as link, instead of the store for ReportURL: a CI job's,
+// whose disk is gone after it.
+func WriteReportsTo(path, link string) { ReportURL, reportFile.path, reportFile.link = "", path, link }
+
+// writesReports reports whether a review writes a report: to the store for ReportURL, or a CI job's file.
+func writesReports() bool { return ReportURL != "" || reportFile.path != "" }
 
 // maxVersions is the reports a PR keeps, one per reviewed head: the newest.
 const maxVersions = 10
@@ -225,7 +229,7 @@ func Moved(dir string) string {
 // did, it stays the link.
 // Two reviews of a PR finishing at once can drop one's entry from versions.json; a lock per PR if it shows.
 func writeReport(e *forge.Event, secret, link string, d report.Data) (string, report.Version) {
-	if ReportFile != "" {
+	if reportFile.path != "" {
 		return writeFile(e.Key(), d)
 	}
 	dir, s := reportPath(e)+"/"+secret, Reports()
@@ -267,16 +271,17 @@ func writeReport(e *forge.Event, secret, link string, d report.Data) (string, re
 	return ReportURL + "/r/" + dir, now
 }
 
-// writeFile writes the report to ReportFile with what it loads inside it (report.Offline) and returns ReportLink;
-// "" when that fails, as writeReport. One version: the CI keeps a report per run.
+// writeFile writes the report to reportFile's path with what it loads inside it (report.Offline) and returns its link;
+// "" when that fails, as writeReport. One version: the CI keeps a report per run, and no server lists the others.
 func writeFile(key string, d report.Data) (string, report.Version) {
+	d.File = true
 	b, now, err := report.Render(d)
 	if err == nil {
-		err = os.WriteFile(ReportFile, report.Offline(b, d.Themes.Light, d.Themes.Dark), 0o644)
+		err = os.WriteFile(reportFile.path, report.Offline(b, d.Themes.Light, d.Themes.Dark), 0o644)
 	}
 	if err != nil {
 		log.Println(key, "report:", err)
 		return "", report.Version{}
 	}
-	return ReportLink, now
+	return reportFile.link, now
 }

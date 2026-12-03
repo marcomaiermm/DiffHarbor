@@ -118,6 +118,32 @@ func TestMatrix(t *testing.T) {
 	}
 }
 
+// Without a model key no review can run; a review model without one whose fallback has one can.
+func TestReady(t *testing.T) {
+	for _, r := range Matrix {
+		t.Setenv(KeyEnv(r.Name), "")
+		for _, set := range r.Need {
+			for _, k := range set {
+				t.Setenv(k, "")
+			}
+		}
+	}
+	dir, model, fallback := proc.DataDir, Model, FallbackModel
+	t.Cleanup(func() { proc.DataDir, Model, FallbackModel = dir, model, fallback })
+	proc.DataDir, Model, FallbackModel = t.TempDir(), "", "" // no ChatGPT login there
+	if Ready() == nil {
+		t.Error("no key: ready")
+	}
+	t.Setenv("ANTHROPIC_API_KEY", "k")
+	if err := Ready(); err != nil {
+		t.Errorf("a key: %v", err)
+	}
+	Model = "openai/gpt-6.1-terra:high" // without its key or a login, passes move to Anthropic's
+	if err := Ready(); err != nil {
+		t.Errorf("a fallback with a key: %v", err)
+	}
+}
+
 // Bedrock and Azure need more than one key; a pass gets all of it, a half-configured provider none.
 func TestCloudProviders(t *testing.T) {
 	for _, k := range []string{"AWS_REGION", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_BEARER_TOKEN_BEDROCK", "AZURE_OPENAI_API_KEY", "AZURE_OPENAI_BASE_URL"} {
