@@ -288,9 +288,9 @@ func (p *pool) exec(ctx context.Context, e *forge.Event, t *task) {
 	}
 }
 
-// reviews reports whether a PR event asks for a review: new code, or a new base (retarget). A stacked PR skipped for
+// Reviews reports whether a PR event asks for a review: new code, or a new base (retarget). A stacked PR skipped for
 // its base, then moved to main, would merge unreviewed; Review skips a head it reviewed already.
-func reviews(e *forge.Event) bool {
+func Reviews(e *forge.Event) bool {
 	return e.Kind == "pull_request" && (actions[e.Action] || e.Action == "edited" && e.Changes.Base.Ref.From != "")
 }
 
@@ -425,7 +425,7 @@ func Serve(cfg Config) {
 				return
 			}
 			jobs.stop(e)
-		case reviews(e):
+		case Reviews(e):
 			if err := pushed(e); err != nil {
 				log.Println(e.Key(), "pending:", err)
 				w.WriteHeader(http.StatusInternalServerError)

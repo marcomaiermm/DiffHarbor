@@ -25,9 +25,10 @@ COPY --chown=node docs/public/reviewing*.svg docs/public/
 COPY --chown=node .golangci.yml ./
 RUN golangci-lint run --enable-only depguard ./...
 ARG VERSION=dev
+# fetch: what a CI job's report carries inside it (report.Offline), for go build to embed and go test to check.
 # govulncheck fails the build on a known vulnerability the code reaches, the stdlib's too, until Renovate bumps Go.
 RUN tailwindcss -i internal/report/styles.css -o /tmp/styles.css --minify && { cmp -s /tmp/styles.css internal/report/styles.gen.css || { echo "styles.gen.css is stale: go generate ./internal/report"; exit 1; }; } \
-    && go vet ./... && go test ./... && govulncheck ./... && CGO_ENABLED=0 go build -trimpath -ldflags="-s -X main.version=$VERSION" -o /home/node/diffharbor ./cmd/diffharbor
+    && go run ./internal/report/fetch && go vet ./... && go test ./... && govulncheck ./... && CGO_ENABLED=0 go build -trimpath -ldflags="-s -X main.version=$VERSION" -o /home/node/diffharbor ./cmd/diffharbor
 
 FROM node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
 # fallow's musl binary needs a CPU with AVX2. apk upgrade: the node image lags Alpine's security fixes (zlib, openssl).

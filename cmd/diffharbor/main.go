@@ -4,6 +4,7 @@
 //	diffharbor login log in to a model subscription (ChatGPT/Codex) in Pi, stored in $DATA_DIR/pi
 //	diffharbor dry   review `git diff HEAD` of cwd, print JSON
 //	diffharbor stats [repo] print what became of the findings of closed PRs, per repo: owner/repo, gitlab/group/project
+//	diffharbor ci    review the PR of the GitHub Actions or GitLab CI job it runs in
 //	diffharbor vta   the calls VTA resolves in the Go module of cwd (report runs it)
 //	go test         self-check
 package main
@@ -172,6 +173,9 @@ func main() {
 			log.Fatal(err)
 		}
 		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "ci" {
+		os.Exit(ci(cfg.GitLab))
 	}
 	if err := job.MoveReports(); err != nil {
 		log.Println("moving the reports to S3:", err) // the next start tries again; DeleteReports deletes them on disk too

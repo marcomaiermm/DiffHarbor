@@ -72,6 +72,7 @@ type Data struct {
 	Drops       []MapTable        // without a map, the tables a migration drops and what the head still has (Drops)
 	Route       *Route            // the change at declaration level, the Guide's Sequence and Map (BuildRoute); nil without one
 	Bot         string            // the bot's handle: @Bot talks to it
+	File        bool              // a CI job's report file: no server beside it lists the versions
 	Threads     map[string]int64  // the comment id of each finding's inline thread, by ThreadKey; none for one not posted inline
 	Rules       Rules             // What the review covered, "Rules": the rules files read on the base, and whether a cut applied
 	Parts       int               // the review's parts: Coverage, "ran in 4 parts"
@@ -189,6 +190,7 @@ var funcs = template.FuncMap{
 	"thousands": thousands,
 	"spaced":    func(s []string) string { return strings.Join(s, " ") },
 	"css":       func() template.CSS { return template.CSS(css) }, //nolint:gosec // ours, compiled by Tailwind
+	"langs":     func() map[string]string { return Langs },
 	"favicons":  func() template.HTML { return favicons },
 	"logo":      func() template.HTML { return logo },
 	"dir":       func(p string) string { return p[:strings.LastIndex(p, "/")+1] }, // "a/b/" of a/b/c.go: muted, the name stands out

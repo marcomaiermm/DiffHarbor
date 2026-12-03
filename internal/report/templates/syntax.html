@@ -25,11 +25,7 @@ const day = { name: "tokyo-night-day", type: "light", colors: { "editor.backgrou
     { scope: ["markup.inserted"], settings: { foreground: "#587539" } },
     { scope: ["markup.deleted", "invalid"], settings: { foreground: "#c64343" } },
   ] };
-const langs = { go: "go", ts: "typescript", tsx: "tsx", js: "javascript", jsx: "jsx", mjs: "javascript", cjs: "javascript",
-  json: "json", yml: "yaml", yaml: "yaml", md: "markdown", mdx: "mdx", sql: "sql", sh: "shellscript", bash: "shellscript",
-  tf: "hcl", hcl: "hcl", lua: "lua", py: "python", rs: "rust", css: "css", scss: "scss", html: "html", vue: "vue",
-  svelte: "svelte", toml: "toml", java: "java", kt: "kotlin", swift: "swift", rb: "ruby", php: "php", c: "c", h: "c",
-  cpp: "cpp", cs: "csharp", proto: "proto", graphql: "graphql", xml: "xml", dockerfile: "dockerfile" };
+const langs = {{langs}}; // report.Langs: a CI report carries these grammars (Offline)
 const lang = path => {
   const name = path.split("/").pop().toLowerCase();
   return langs[name === "dockerfile" ? "dockerfile" : name.split(".").pop()];

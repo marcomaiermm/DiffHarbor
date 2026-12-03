@@ -795,7 +795,7 @@ func TestReviews(t *testing.T) {
 			t.Fatal(err)
 		}
 		e.Kind = "pull_request"
-		if reviews(&e) != want {
+		if Reviews(&e) != want {
 			t.Errorf("%s: reviews %v", body, !want)
 		}
 	}

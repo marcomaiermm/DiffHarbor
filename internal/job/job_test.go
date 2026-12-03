@@ -71,6 +71,23 @@ func TestReviewSkipsBaseBranch(t *testing.T) {
 	}
 }
 
+// ciForge is a CI job's forge: no bot, nobody answers a comment.
+type ciForge struct{ skipForge }
+
+func (ciForge) Bot() string { return "" }
+
+// A CI job answers no comments: its walkthrough asks for a re-run of the job instead of `@bot review`.
+func TestReviewSkipCI(t *testing.T) {
+	pr := &skipPR{}
+	e := &forge.Event{Action: "opened"}
+	e.Repository.DefaultBranch = "main"
+	e.PullRequest.State, e.PullRequest.Head.SHA, e.PullRequest.Base.Ref = "open", strings.Repeat("a", 40), "prod"
+	if err := Review(t.Context(), ciForge{skipForge{pr: pr}}, e, ""); err != nil || len(pr.notes) != 1 ||
+		!strings.Contains(pr.notes[0], "For a review, re-run the DiffHarbor job.") || strings.Contains(pr.notes[0], "@bot") {
+		t.Fatalf("%v %q", err, pr.notes)
+	}
+}
+
 // authors: someone else's PR is skipped, green, unless asked for; a listed login, in any case, is reviewed.
 func TestReviewSkipsAuthor(t *testing.T) {
 	for _, c := range []struct {

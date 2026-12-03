@@ -62,6 +62,36 @@ Open that link on your server's public address, `https://<host>/install/github?t
 - [GitLab instead](https://marcomaiermm.github.io/DiffHarbor/configuration/#gitlab): `GITLAB_TOKEN`, `/webhook/gitlab`
 - [Other model providers](https://marcomaiermm.github.io/DiffHarbor/configuration/#models)
 
+### As a CI job
+
+No server: a job in the PR's own pipeline reviews it. On GitHub, with the model key as a secret:
+
+<!-- x-release-please-start-version -->
+
+```yaml
+# .github/workflows/diffharbor.yml
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: write
+  pull-requests: write
+concurrency:
+  group: diffharbor-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  diffharbor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: marcomaiermm/DiffHarbor@v0.15.0
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+```
+
+<!-- x-release-please-end -->
+
+[CI job](https://marcomaiermm.github.io/DiffHarbor/ci/): GitLab CI, the report as an artifact, statuses, security. Answers to comments and learnings need the server.
+
 ## Usage
 
 Reviews run when a PR opens and on every push. Drafts, bot PRs and PRs into other base branches are [skipped](https://marcomaiermm.github.io/DiffHarbor/how-it-works/#drafts-and-skipped-prs). Or ask in a comment:
@@ -114,6 +144,7 @@ Reply in one of the bot's threads to discuss a finding. It answers, checks your 
 ## Documentation
 
 - [How it works](https://marcomaiermm.github.io/DiffHarbor/how-it-works/): pipeline, chat, learnings, outcomes
+- [CI job](https://marcomaiermm.github.io/DiffHarbor/ci/): the review as a job in GitHub Actions or GitLab CI, no server
 - [Configuration](https://marcomaiermm.github.io/DiffHarbor/configuration/): forges, models, reports, tickets, npm registries
 - [Per-repo settings](https://marcomaiermm.github.io/DiffHarbor/per-repo/): `review.json`, profiles, large PRs, monorepos
 - [Security](https://marcomaiermm.github.io/DiffHarbor/security/): isolation and what a PR's code can reach

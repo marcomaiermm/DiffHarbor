@@ -78,3 +78,18 @@ func (p *pr) Members() ([]string, error) {
 	slices.Sort(ls)
 	return slices.Compact(ls), nil
 }
+
+// Retried reports whether the CI job named job ran in pipeline before: a retry, which asks for a review again
+// (diffharbor ci). GitLab's predefined variables don't say.
+func Retried(project, pipeline int64, job string) (bool, error) {
+	js, err := all[struct {
+		Name string `json:"name"`
+	}](fmt.Sprintf("/projects/%d/pipelines/%d/jobs?include_retried=true&per_page=100", project, pipeline))
+	n := 0
+	for _, j := range js {
+		if j.Name == job {
+			n++
+		}
+	}
+	return n > 1, err
+}

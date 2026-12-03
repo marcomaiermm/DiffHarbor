@@ -1,3 +1,4 @@
 /diffharbor
 .impeccable/
 *_bench_test.go
+/internal/report/cdn/jsdelivr/

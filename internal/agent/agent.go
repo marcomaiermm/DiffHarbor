@@ -639,8 +639,10 @@ func runPiOn(ctx context.Context, sb *proc.Sandbox, name, system, m string, tool
 func AuthDir() string { return filepath.Join(proc.DataDir, "pi") }
 
 // Check reports a review model nobody can log in to: no key, or a ChatGPT login that doesn't work.
-func Check() error {
-	m := cmp.Or(Model, Default())
+func Check() error { return check(cmp.Or(Model, Default())) }
+
+// check is Check's for the model m.
+func check(m string) error {
 	switch p := providerOf(m); {
 	case !Available(p):
 		return fmt.Errorf("%s: set %s", m, needs(p))
@@ -649,6 +651,20 @@ func Check() error {
 		return err
 	}
 	return nil
+}
+
+// Ready is an error when model can't run a review: check's, unless its fallback has credentials, as the passes move
+// to it. A CI job checks the review's model before it clones the PR and runs the checks: it has no ChatGPT login.
+func Ready(model string) error {
+	err := check(model)
+	if err == nil {
+		return nil
+	}
+	if fm := FallbackFor(model, "review"); fm != "" && Available(providerOf(fm)) {
+		log.Println(err) // not fatal, as on the server: the fallback serves
+		return nil
+	}
+	return err
 }
 
 // tokenMu serializes OpenAIToken: Pi may rotate the refresh token, and two refreshes at once lose the login. A mutex,
