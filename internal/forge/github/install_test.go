@@ -29,7 +29,7 @@ func TestManifestFlow(t *testing.T) {
 	get := func(h http.HandlerFunc, target string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest("GET", target, nil)
-		r.Host, r.Header["X-Forwarded-Proto"] = "dh.example.com", []string{"https"}
+		r.Host, r.Header["X-Forwarded-Proto"], r.Header["X-Forwarded-Host"] = "internal:3000", []string{"https, http"}, []string{"dh.example.com"}
 		h(w, r)
 		return w
 	}
@@ -42,6 +42,18 @@ func TestManifestFlow(t *testing.T) {
 		"https://dh.example.com/webhook/github", "https://dh.example.com/install/github/callback", "pull_request_review_comment"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("page lacks %q:\n%s", want, body)
+		}
+	}
+	if strings.Contains(body, "is http") || w.Header().Get("Referrer-Policy") != "no-referrer" ||
+		!strings.Contains(w.Header().Get("Content-Security-Policy"), "form-action https://gh.test") {
+		t.Fatalf("https page: %v\n%s", w.Header(), body)
+	}
+	for host, warn := range map[string]bool{"dh.example.com": true, "localhost:3000": false, "127.0.0.1:3000": false, "[::1]:3000": false} {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest("GET", "/install/github?token="+in.token, nil)
+		r.Host = host
+		if in.Page(w, r); strings.Contains(w.Body.String(), "is http") != warn {
+			t.Fatalf("%s: http warning should be %v", host, warn)
 		}
 	}
 	if w := get(in.Callback, "/install/github/callback?code=c0de&state=wrong"); w.Code != 403 {

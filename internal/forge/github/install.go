@@ -12,11 +12,13 @@ import (
 	"html/template"
 	"io/fs"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 )
 
@@ -128,7 +130,8 @@ var page = template.Must(template.New("").Parse(`<!doctype html>
 <h1>DiffHarbor</h1>
 <p>Creates a private GitHub App{{if .Org}} for the organization <b>{{.Org}}</b>{{else}} on your account (<code>?org=&lt;name&gt;</code> for an organization){{end}}.
 GitHub sends its webhooks to <code>{{.Hook}}</code>: GitHub must reach that address.</p>
-<form method="post" action="{{.Action}}">
+{{if .Plain}}<p><b>That address is http:</b> the webhooks would go unencrypted. Open this page over https, or have your proxy set <code>X-Forwarded-Proto</code>.</p>
+{{end}}<form method="post" action="{{.Action}}">
 <input type="hidden" name="manifest" value="{{.Manifest}}">
 <button style="font:inherit;padding:.5em 1em">Create the GitHub App</button>
 </form>
@@ -155,17 +158,36 @@ func (in *Installer) Page(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Open the link with the setup token that the server's log prints at start.", http.StatusForbidden)
 		return
 	}
-	base := cmp.Or(r.Header.Get("X-Forwarded-Proto"), "http") + "://" + r.Host
+	scheme, host := cmp.Or(forwarded(r, "X-Forwarded-Proto"), "http"), cmp.Or(forwarded(r, "X-Forwarded-Host"), r.Host)
+	base := scheme + "://" + host
 	org := r.URL.Query().Get("org")
 	action := WebURL + "/settings/apps/new"
 	if org != "" {
 		action = WebURL + "/organizations/" + url.PathEscape(org) + "/settings/apps/new"
 	}
+	// the token is in this page's URL: no Referer takes it along, the form goes only to GitHub
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action "+WebURL)
 	// state comes back to the callback: only who has the token can store an App
-	_ = page.Execute(w, map[string]string{
-		"Org": org, "Hook": base + "/webhook/github", "Manifest": manifest(base, r.Host),
-		"Action": action + "?state=" + url.QueryEscape(in.token),
+	_ = page.Execute(w, map[string]any{
+		"Org": org, "Hook": base + "/webhook/github", "Manifest": manifest(base, host),
+		"Action": action + "?state=" + url.QueryEscape(in.token), "Plain": scheme == "http" && !local(host),
 	})
+}
+
+// forwarded is the first value of a proxy's header: a chain of proxies appends theirs.
+func forwarded(r *http.Request, name string) string {
+	v, _, _ := strings.Cut(r.Header.Get(name), ",")
+	return strings.TrimSpace(v)
+}
+
+// local is whether host (with or without port) is this machine, where http is fine.
+func local(host string) bool {
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	ip := net.ParseIP(strings.Trim(host, "[]"))
+	return host == "localhost" || ip != nil && ip.IsLoopback()
 }
 
 // Callback is GET /install/github/callback: GitHub's redirect with the new App's code.
