@@ -467,7 +467,7 @@ func (v *view) facts(g *guide) []gfact {
 	case n > 0:
 		f.Value, f.Warn = plural(n, "thing", "things")+" to know", "major"
 	case p.Open > 0:
-		f.Value, f.Items, f.Href, f.HrefText = "Nothing to finish · "+plural(p.Open, "open item", "open items"), g.Open, "#stand", "Open Where the PR stands"
+		f.Value, f.Items, f.Href, f.HrefText = plural(p.Open, "open item", "open items"), g.Open, "#stand", "Open Where the PR stands"
 	}
 	for _, k := range p.Before {
 		f.Items = append(f.Items, glink{Text: k.Title, Href: "#" + k.ID})

@@ -103,7 +103,7 @@ func TestGuideOpenNamed(t *testing.T) {
 	for _, f := range g.Facts {
 		switch f.Key {
 		case "before":
-			if f.Value != "Nothing to finish · 2 open items" {
+			if f.Value != "2 open items" {
 				t.Errorf("before: %q", f.Value)
 			}
 		case "tests":
