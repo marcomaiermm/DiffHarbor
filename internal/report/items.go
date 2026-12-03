@@ -574,6 +574,19 @@ func (v *view) stayCard() *card {
 			by[kind]++
 		}
 	}
+	what := flagWhat(by)
+	k.Line = plural(len(st), "file", "files") + ": " + join(what) + "."
+	k.Stats = plural(len(st), "file", "files") + " · " + plural(flags, "flag", "flags") + ": " + join(what)
+	tb := ttable{Label: "Files with the most flags", Chip: evDiff, Cols: []string{"File", "Flags"}, Rows: rows[:min(6, len(rows))]}
+	if len(rows) > 6 {
+		tb.More = rows[6:]
+	}
+	k.Tables = []ttable{tb}
+	return k
+}
+
+// flagWhat says what test flags of each kind (flagKind) changed: "1 expectation changed".
+func flagWhat(by map[string]int) []string {
 	var what []string
 	for _, c := range []struct{ kind, one, many string }{
 		{"deleted", "test deleted", "tests deleted"},
@@ -585,14 +598,7 @@ func (v *view) stayCard() *card {
 			what = append(what, plural(n, c.one, c.many))
 		}
 	}
-	k.Line = plural(len(st), "file", "files") + ": " + join(what) + "."
-	k.Stats = plural(len(st), "file", "files") + " · " + plural(flags, "flag", "flags") + ": " + join(what)
-	tb := ttable{Label: "Files with the most flags", Chip: evDiff, Cols: []string{"File", "Flags"}, Rows: rows[:min(6, len(rows))]}
-	if len(rows) > 6 {
-		tb.More = rows[6:]
-	}
-	k.Tables = []ttable{tb}
-	return k
+	return what
 }
 
 // flagKind is a test flag's kind by its words (diff.Outline.Weakened).

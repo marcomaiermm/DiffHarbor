@@ -1,9 +1,12 @@
 package report
 
 import (
-	"testing"
-
+	"diffharbor/internal/checks"
+	"diffharbor/internal/diff"
 	"diffharbor/internal/review"
+	"slices"
+	"strings"
+	"testing"
 )
 
 // A step whose files the diff doesn't hold has no stop: the next stop keeps its own texts and files. A finding counts
@@ -26,6 +29,151 @@ func TestGuideView(t *testing.T) {
 	s := g.Stops[1]
 	if s.N != 2 || s.Title != "Service" || len(s.Files) != 1 || s.Files[0].Path != "svc/issue.go" || s.Majors != 1 || s.Nits != 1 || s.Minors != 0 || len(s.Findings) != 2 {
 		t.Errorf("%+v", s)
+	}
+}
+
+// The walk says what it leaves out: the files no stop shows, by kind, each group linked to its first file; Kinds
+// first, the files it doesn't know by what the diff says of them.
+func TestGuideCoverage(t *testing.T) {
+	d := Data{
+		Diff: newFile("api/a.go", "package api\n") + newFile("api/b.go", "package api\n") + newFile("api/a_test.go", "package api\n") +
+			newFile("docs/x.md", "x\n") + goneFile("old/y.go") + goneFile("old/z.go"),
+		Flow:  []review.Step{{Title: "API", Files: []string{"api/a.go"}}},
+		Kinds: []FileKind{{Kind: "code", Files: []string{"api/a.go", "api/b.go"}}, {Kind: "tooling", Files: []string{"docs/x.md"}}, {Kind: "gone", Files: []string{"old/z.go"}}},
+	}
+	v := prepare(d)
+	g := v.guideView()
+	if g.NFiles != 6 || g.NWalk != 1 || g.NLeft != 5 {
+		t.Fatalf("files %d, walk %d, left %d", g.NFiles, g.NWalk, g.NLeft)
+	}
+	want := []glink{{Text: "2 deleted", Href: "#old/z.go"}, {Text: "1 test", Href: "#api/a_test.go"}, {Text: "1 code file", Href: "#api/b.go"}, {Text: "1 doc or config file", Href: "#docs/x.md"}}
+	if !slices.Equal(g.Left, want) {
+		t.Errorf("Left = %+v", g.Left)
+	}
+	d.Flow[0].Files = []string{"api/a.go", "api/b.go", "api/a_test.go", "docs/x.md", "old/y.go", "old/z.go"}
+	v = prepare(d)
+	if g := v.guideView(); g.NWalk != g.NFiles || g.Left != nil {
+		t.Errorf("all walked: %d of %d, %+v", g.NWalk, g.NFiles, g.Left)
+	}
+}
+
+// A stop's reach names where code outside the PR still calls each declaration, tests left out, and the overview's
+// Reach tile sums every changed declaration once, a file no stop shows too.
+func TestGuideReach(t *testing.T) {
+	d := Data{
+		Diff: newFile("svc/a.go", "package svc\n"),
+		Flow: []review.Step{{Title: "Service", Files: []string{"svc/a.go"}}},
+		Symbols: map[string][]Symbol{"svc.Save": {{Path: "svc/a.go", State: "changed", NOutside: 4, NOutsideTests: 1, Outside: []Ref{
+			{Path: "api/h.go", Line: 8, In: "Handle"}, {Path: "api/h_test.go", Line: 3, Test: true}, {Path: "job/run.go", Line: 12},
+		}}}, "db.Row": {{Path: "db/row.go", State: "changed", NOutside: 5}}, "db.Old": {{Path: "db/row.go", NOutside: 9}}},
+	}
+	v := prepare(d)
+	g := v.guideView()
+	r := g.Stops[0].Reach
+	if len(r) != 1 || r[0].N != 3 || r[0].More != 1 || len(r[0].Places) != 2 || r[0].Places[0].Text != "h.go:8" || r[0].Places[0].Note != "Handle" || r[0].Places[1].Text != "run.go:12" {
+		t.Fatalf("%+v", r)
+	}
+	for _, f := range g.Facts {
+		if f.Key == "reach" {
+			want := []glink{{Text: "`db.Row` · 5 places", Href: "#db/row.go", Note: "no stop"}, {Text: "`svc.Save` · 3 places", Href: "#stop-1", Note: "stop 1"}}
+			if f.Value != "8 places outside the PR · 2 declarations" || !slices.Equal(f.Items, want) {
+				t.Errorf("%+v", f)
+			}
+			return
+		}
+	}
+	t.Error("no Reach tile")
+}
+
+// The status names its open items, each with the stop that shows its file; the Before tile then never says nothing
+// is open, and an ordinary test change stays neutral.
+func TestGuideOpenNamed(t *testing.T) {
+	d := Data{
+		Diff:        newFile("svc/a.go", "package svc\n") + newFile("svc/a.spec.ts", "x\n"),
+		Flow:        []review.Step{{Title: "Service", Files: []string{"svc/a.go"}}},
+		TestChanges: TestChanges{Stay: []TestStay{{Path: "svc/a.spec.ts", Flags: []diff.Flag{{What: "expectation changed: `1` → `2`"}}}}},
+	}
+	v := prepare(d)
+	v.Page.Tests.Cards = []*card{{ID: "tests-stay", Kind: "Test change"}}
+	v.Page.Before = nil
+	v.Page.Others = &pblock{Cards: []*card{{ID: "f1", Kind: "Major finding", Paths: []string{"svc/a.go"}}}}
+	v.Page.Open = 2
+	g := v.guideView()
+	want := []glink{{Text: "major finding in `a.go`", Href: "#f1", Note: "stop 1"}, {Text: "test change in `a.spec.ts`", Href: "#tests-stay"}}
+	if !slices.Equal(g.Open, want) {
+		t.Errorf("Open = %+v", g.Open)
+	}
+	for _, f := range g.Facts {
+		switch f.Key {
+		case "before":
+			if f.Value != "2 open items" {
+				t.Errorf("before: %q", f.Value)
+			}
+		case "tests":
+			if f.Warn != "" || f.Value != "1 change to read: `a.spec.ts`" || f.Items[0].Text != "`a.spec.ts`: 1 expectation changed" {
+				t.Errorf("tests: %+v", f)
+			}
+		}
+	}
+}
+
+// The Tests tile warns only when a test is deleted or weakened: a deleted test in a file that stays, or a deleted test
+// file; an expectation change alone stays neutral.
+func TestTestsFactWarn(t *testing.T) {
+	expect := TestStay{Path: "svc/a.spec.ts", Flags: []diff.Flag{{What: "expectation changed: `1` → `2`"}}}
+	for _, c := range []struct {
+		name, warn, item string
+		tc               TestChanges
+	}{
+		{"expectation", "", "`a.spec.ts`: 1 expectation changed", TestChanges{Stay: []TestStay{expect}}},
+		{"deleted in stay", "major", "`a.spec.ts`: 1 test deleted", TestChanges{Stay: []TestStay{{Path: "svc/a.spec.ts", Flags: []diff.Flag{{What: "test deleted"}}}}}},
+		{"file kept", "major", "`a.spec.ts`: 1 expectation changed", TestChanges{Kept: []TestFile{{Path: "svc/b.spec.ts"}}, Stay: []TestStay{expect}}},
+		{"file with", "major", "`a.spec.ts`: 1 expectation changed", TestChanges{With: []TestFile{{Path: "svc/b.spec.ts"}}, Stay: []TestStay{expect}}},
+	} {
+		v := prepare(Data{Diff: newFile("svc/a.spec.ts", "x\n"), TestChanges: c.tc})
+		v.Page.Tests.Cards = []*card{{ID: "tests-stay", Kind: "Test change"}}
+		f := v.testsFact()
+		if f.Warn != c.warn || len(f.Items) == 0 || f.Items[0].Text != c.item || (c.warn != "") != strings.HasPrefix(f.Value, "Deleted or weakened") {
+			t.Errorf("%s: %+v", c.name, f)
+		}
+	}
+}
+
+// The status's tests line is one sentence, whatever the stat's own text ends in.
+func TestRanLine(t *testing.T) {
+	for _, c := range []struct {
+		ci   *CI
+		ran  map[string]string
+		want string
+	}{
+		{&CI{Workflows: []string{"test.yml"}, Tests: "test.yml"}, nil, "No tests ran here: left to CI (test.yml)."},
+		{&CI{}, nil, "No tests ran here: no CI workflow on the base branch."},
+		{nil, map[string]string{"TestA": "pass", "TestB": "fail"}, "2 tests ran here: 1 passed, 1 failed at "},
+	} {
+		v := prepare(Data{Diff: newFile("a.go", "package a\n"), CI: c.ci, Tests: checks.Tests{Ran: c.ran}})
+		v.Page.Status = v.status()
+		if got := v.ranLine(); !strings.HasPrefix(got, c.want) || strings.HasSuffix(got, "..") {
+			t.Errorf("ranLine() = %q, want %q", got, c.want)
+		}
+	}
+}
+
+// A stop's flows: the flow starts at its box (D, no calls), or one of the flow's calls touches it (B); a flow
+// elsewhere (C) isn't its.
+func TestStopFlows(t *testing.T) {
+	v := prepare(Data{})
+	if v.stopFlows(1) != nil {
+		t.Error("flows without a route")
+	}
+	v.Route = &Route{
+		Nodes: []RNode{{ID: "e", Stop: 1}, {ID: "x"}, {ID: "s", Stop: 2}, {ID: "y"}, {ID: "d", Stop: 3}},
+		Edges: []REdge{{From: "e", To: "x", Flow: "A"}, {From: "x", To: "s", Flow: "B"}, {From: "y", To: "x", Flow: "C"}},
+		Flows: []RFlow{{ID: "A", Entry: "e"}, {ID: "B", Entry: "x"}, {ID: "C", Entry: "y"}, {ID: "D", Entry: "d"}},
+	}
+	for n, want := range map[int][]string{1: {"A"}, 2: {"B"}, 3: {"D"}, 4: nil} {
+		if got := v.stopFlows(n); !slices.Equal(got, want) {
+			t.Errorf("stopFlows(%d) = %q, want %q", n, got, want)
+		}
 	}
 }
 
