@@ -73,7 +73,7 @@ html[data-view="changes"] .lay { grid-template-columns: minmax(0, 1fr) } /* the 
 .gpill:hover { color: var(--inkhi) } .gpill[aria-current] { color: var(--inkhi); font-weight: 500; border-bottom-color: var(--acc) }
 .gpill.seen:not([aria-current]) b::before { content: "✓ "; color: var(--add) }
 /* back to the stop the reader left for the Report */
-.gback { position: fixed; z-index: 30; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--surface); box-shadow: 0 4px 16px color-mix(in oklab, var(--inkhi) 16%, transparent) } .gback[hidden] { display: none }
+.gback { position: fixed; z-index: 30; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); background: var(--raised); box-shadow: 0 12px 32px -8px rgb(0 0 0 / .5) } .gback[hidden] { display: none }
 /* the header in the Guide: no evidence chips to explain; its own status says where the PR stands */
 html[data-view="guide"] .popwrap:has(> #key-btn), html[data-view="guide"] #morelist li:has(> #more-key) { display: none }
 @media (max-width: 1439px) { html[data-view="guide"] .tb-c [data-short] { display: none } }
@@ -248,7 +248,7 @@ html[data-view="guide"] .popwrap:has(> #key-btn), html[data-view="guide"] #morel
     if (page && !seen.has(page.id)) { seen.add(page.id); set(KEY, JSON.stringify([...seen])); }
     const stops = $$(".gpage[data-stop]", gv), read = stops.filter(p => seen.has(p.id)).length, gr = $(".gread", gv);
     gr.hidden = !read;
-    gr.textContent = `${read} of ${plural(stops.length, "stop")} read`;
+    gr.textContent = read < stops.length ? `${read} of ${plural(stops.length, "stop")} read` : "All stops read";
     for (const a of $$(".gpill")) {
       if (a.dataset.gp === page?.id) { a.setAttribute("aria-current", "page"); a.scrollIntoView({ block: "nearest", inline: "nearest" }); } else a.removeAttribute("aria-current");
       a.classList.toggle("seen", seen.has(a.dataset.gp));
@@ -555,15 +555,17 @@ html[data-view="guide"] .popwrap:has(> #key-btn), html[data-view="guide"] #morel
     if (SYM[t] && !c.closest("a, .file")) { c.classList.add("sym"); c.dataset.sym = t; c.tabIndex = 0; }
   }
   const pages = () => ["guide", ...$$(".gpage[data-stop]", gv).map(p => p.id)];
-  // a link from a Guide page into the Report: a chip takes the reader back to that page, at its place
-  gv.addEventListener("click", e => {
+  // a link from a Guide page into the Report: a chip takes the reader back to that page, at its place. On the
+  // document, after the report's handlers: a link one of them keeps (a sheet, a peek) goes nowhere and needs no chip
+  document.addEventListener("click", e => {
     const a = e.target.closest("a[href^='#']"), on = $(".gpage.on", gv);
     let to = a?.getAttribute("href").slice(1);
     try { to = decodeURIComponent(to); } catch {}
-    if (!a || !on || e.ctrlKey || e.metaKey || e.shiftKey || ["", "guide", "changes"].includes(to) || /^stop-\d+$/.test(to)) return;
+    if (!a || !on || !gv.contains(a) || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || ["", "guide", "changes"].includes(to) || /^stop-\d+$/.test(to)) return;
     back = { page: on.id, to, y: scrollY };
     chip.href = on.dataset.stop ? "#" + on.id : "#guide";
     chip.textContent = on.dataset.stop ? "← Back to stop " + on.dataset.stop : "← Back to the overview";
+    chip.title = $(`.gpill[data-gp="${on.id}"]`, gv)?.title || ""; // which stop that was: its whole name
     chip.hidden = false;
   });
   // the arrows stay with what scrolls sideways under them: a long diff line, the route; a click leaves the focus on body
@@ -581,7 +583,7 @@ html[data-view="guide"] .popwrap:has(> #key-btn), html[data-view="guide"] #morel
   new ResizeObserver(fade).observe(bar);
   document.addEventListener("keydown", e => {
     if (e.key === "Escape" && back && $("#sheet")?.hidden !== false && !$(".pop:not([hidden]), .mlist2:not([hidden])")) dropBack(); // a sheet or popover closes first
-    if (view !== "guide" || e.altKey || e.ctrlKey || e.metaKey || e.target.closest?.("input, textarea, select, [contenteditable], dialog")) return;
+    if (view !== "guide" || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.target.closest?.("input, textarea, select, [contenteditable], dialog, [role=dialog]")) return; // an open sheet keeps its keys
     if ((e.key === "Enter" || e.key === " ") && e.target.closest?.(".rn[data-stop], [data-whole]")) { e.preventDefault(); e.target.dispatchEvent(new MouseEvent("click", { bubbles: true })); return; }
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight" || e.shiftKey || sideways(e.target === document.body || e.target === root ? downAt : e.target)) return;
     const on = $(".gpage.on", gv), ps = pages(), i = Math.max(0, ps.indexOf(on?.dataset.stop ? on.id : "guide")), j = i + (e.key === "ArrowRight" ? 1 : -1);
