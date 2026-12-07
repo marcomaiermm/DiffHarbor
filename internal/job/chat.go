@@ -485,8 +485,8 @@ func Chat(ctx context.Context, f forge.Forge, mention *regexp.Regexp, e *forge.E
 
 	if e.Kind == "issue_comment" {
 		cmd, bare := command(mention, c.Body), bareCommand(mention, c.Body)
-		ticked := e.Action == "edited" // the walkthrough's box for a review in parts
-		if ticked {
+		ticked := e.Action == "edited"      // a box of the walkthrough: AskLarge's for a review in parts, or AskAgain's
+		if ticked && e.Sender.Login != "" { // GitLab names nobody, and lets only maintainers edit our note
 			// GitHub lets only users with write access edit our comment; asked once more, the cost is on the server.
 			ok, err := p.CanWrite(e.Sender.Login)
 			if err != nil {
@@ -500,7 +500,7 @@ func Chat(ctx context.Context, f forge.Forge, mention *regexp.Regexp, e *forge.E
 		// "review again and check …" asks for a review too: answered as a question it posts no findings
 		if large, profile, ok := reviewCommand(bare); ok || ticked {
 			e.Action = "manual" // anything but synchronize: full review
-			if large || ticked {
+			if large || ticked && forge.LargeTicked(e.Changes.Body.From, c.Body) {
 				e.Action = "large"
 			}
 			return Review(ctx, f, e, profile)

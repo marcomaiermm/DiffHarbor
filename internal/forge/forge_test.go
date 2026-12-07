@@ -259,12 +259,26 @@ func TestSticky(t *testing.T) {
 		t.Fatalf("incremental: %+v", st)
 	}
 	ask := AskLarge(300, 412, 4, true, "bot")
-	body := st.render("⏳ busy", ask, "foot", nil)
+	body := st.render("⏳ busy", ask, "", "foot", nil)
 	// Only a user ticking the box counts: not the bot rewriting the comment, not a box ticked already.
 	ticked := strings.Replace(body, "- [ ]", "- [x]", 1)
 	if !strings.Contains(body, "\n- [ ] **Review 300 of 412 files** in 4 parts") || !LargeTicked(body, ticked) ||
-		LargeTicked(ticked, ticked) || LargeTicked(ticked, st.render("", "", "foot", nil)) || LargeTicked(body, body) {
+		LargeTicked(ticked, ticked) || LargeTicked(ticked, st.render("", "", "", "foot", nil)) || LargeTicked(body, body) {
 		t.Fatalf("ask: %s", body)
+	}
+	// The box for another review sits above the footer, apart from AskLarge's. GitLab's edit has no from: a ticked
+	// box counts, an unticked one (our render) doesn't.
+	both := st.render("", ask, AskAgain("bot"), "foot", nil)
+	again := strings.Replace(both, "- [ ] **Review again**", "- [x] **Review again**", 1)
+	if !strings.Contains(both, "\n\n- [ ] **Review again**, or comment `@bot review` "+againMark+"\n\n<sub>foot</sub>") ||
+		!AgainTicked(both, again) || !AgainTicked("", again) || AgainTicked(again, again) || AgainTicked("", both) ||
+		AgainTicked(both, both) || LargeTicked(both, again) || AgainTicked(both, strings.Replace(both, "- [ ]", "- [x]", 1)) {
+		t.Fatalf("again: %s", both)
+	}
+	// The box comes with a finished review only: under a banner alone (reviewing, skipped) it would ask "again" before
+	// one.
+	if strings.Contains(st.render("⏳ busy", "", AskAgain("bot"), "", nil), "Review again") {
+		t.Fatal("a box under a banner alone")
 	}
 	if !strings.HasPrefix(body, stickyMark+"\n> [!NOTE]\n> ⏳ busy") || !strings.Contains(body, "<summary>📂 <strong>Changes: 2 files</strong></summary>\n<dl>\n<dd>\n<br>\n\n| File | Change |\n|---|---|\n| `a.go` | x \\| y |") ||
 		!strings.Contains(body, "```mermaid\nsequenceDiagram\n```") || !strings.Contains(body, "**Estimated code review effort:** 5 (Very complex)") ||
@@ -275,7 +289,7 @@ func TestSticky(t *testing.T) {
 		t.Fatalf("parseState: %+v", got)
 	}
 	st.Secret = "S"
-	if got := parseState(st.Update(review.Result{}, "c", nil, true).render("", "", "", nil)); got.Secret != "S" {
+	if got := parseState(st.Update(review.Result{}, "c", nil, true).render("", "", "", "", nil)); got.Secret != "S" {
 		t.Fatal("a review lost the report's secret:", got.Secret)
 	}
 	if Clean(body) == body || strings.Contains(Clean(body), "diffharbor:state") {
@@ -298,9 +312,9 @@ func TestSticky(t *testing.T) {
 func TestStickyRows(t *testing.T) {
 	risk := Risked([]review.Comment{{Severity: "major"}, {Severity: "minor"}, {Severity: "minor"}}, 0)
 	st := State{SHA: "abc1234def", Risk: &risk}
-	before := st.render("", "", "foot", nil)
+	before := st.render("", "", "", "foot", nil)
 	// a state from before rows has none of their keys: it parses and renders as today
-	if parseState(before).render("", "", "foot", nil) != before || strings.Contains(before, "**Open") || strings.Contains(before, "Resolved") ||
+	if parseState(before).render("", "", "", "foot", nil) != before || strings.Contains(before, "**Open") || strings.Contains(before, "Resolved") ||
 		strings.Contains(before, `"open`) {
 		t.Fatalf("no rows:\n%s", before)
 	}
@@ -316,7 +330,7 @@ func TestStickyRows(t *testing.T) {
 		{Severity: "major", Title: "Missing nil check on `cfg`", Path: "a.go", Line: 3, ID: 21, Fixed: "9f3c2ab"},
 		{Severity: "minor", Title: "Cache key ignores the tenant", Path: "b.go", Line: 9, ID: 22},
 	})
-	body := st.render("", "", "foot", nil)
+	body := st.render("", "", "", "foot", nil)
 	want := "**Merge Risk:** 🟡 3/5 · 1 major, 2 minors open · up to `abc1234`\n\n" +
 		"**Open: 5**\n" +
 		"- **🟠 Major** · [`itemDbFetch` waits without a timeout](https://x/pull/1#discussion_r11) · `api/items.go:88` · new\n" +
@@ -333,7 +347,7 @@ func TestStickyRows(t *testing.T) {
 		t.Fatal("the rest changed")
 	}
 	got := parseState(body)
-	if got.OpenN != 5 || len(got.Resolved) != 2 || got.render("", "", "foot", nil) != body {
+	if got.OpenN != 5 || len(got.Resolved) != 2 || got.render("", "", "", "foot", nil) != body {
 		t.Fatalf("state: %+v", got)
 	}
 	t.Logf("rendered:\n%s", want)
@@ -344,7 +358,7 @@ func TestStickyRows(t *testing.T) {
 	}
 	st.Open, st.OpenN = Rows(many)
 	st.Resolved, st.ResolvedN = Rows(slices.Clone(many))
-	if body := st.render("", "", "", nil); len(st.Open) != shown || !strings.Contains(body, "`a.go:15`\n- … 3 more\n\n") ||
+	if body := st.render("", "", "", "", nil); len(st.Open) != shown || !strings.Contains(body, "`a.go:15`\n- … 3 more\n\n") ||
 		!strings.Contains(body, "#discussion_r15) · resolved\n- … 3 more") || strings.Contains(body, "a.go:16") {
 		t.Fatalf("cap:\n%s", body)
 	}
@@ -352,7 +366,7 @@ func TestStickyRows(t *testing.T) {
 	st.Open, st.OpenN = Rows([]Row{{Severity: "major", Title: "x](https://evil) ` [y](z)\n/approve <details>", Path: "a.go", Line: 1, ID: 5, Tag: "new"}})
 	st.Resolved, st.ResolvedN = nil, 0
 	row := "- **🟠 Major** · [x\\](https://evil) \\[y\\](z) /approve \\<details>](https://x/pull/1#discussion_r5) · `a.go:1` · new\n"
-	if body := st.render("", "", "", nil); !strings.Contains(body, "**Open: 1**\n"+row+"\n") {
+	if body := st.render("", "", "", "", nil); !strings.Contains(body, "**Open: 1**\n"+row+"\n") {
 		t.Fatalf("hostile:\n%s", body)
 	}
 	// a file's name with backticks stays inside its code span
@@ -380,7 +394,7 @@ func (p notesPR) Notes() ([]Note, error) { return p.ns, nil }
 
 // A former bot user's walkthrough lends its state to a new one; ours comes first; nobody else's counts.
 func TestLoadStickyAlias(t *testing.T) {
-	walk := func(sha string) string { return State{SHA: sha, Secret: "S"}.render("", "", "", nil) }
+	walk := func(sha string) string { return State{SHA: sha, Secret: "S"}.render("", "", "", "", nil) }
 	own := Note{ID: 9, Login: "new-bot", Body: walk("own"), Ours: true}
 	old := Note{ID: 7, Login: "old-bot", Body: walk("old"), Ours: true, Alias: true}
 	older := Note{ID: 5, Login: "older-bot", Body: walk("older"), Ours: true, Alias: true}
@@ -401,7 +415,7 @@ func TestLoadStickyAlias(t *testing.T) {
 		if err != nil || s.id != c.id || s.State.SHA != c.sha || (s.State.Replaces != "") != c.replace {
 			t.Fatalf("%s: %+v %v", c.name, s, err)
 		}
-		if c.replace && (s.State.Secret != "S" || !strings.Contains(s.State.render("", "", "", nil), "[the walkthrough](#note_7) of @old-bot")) {
+		if c.replace && (s.State.Secret != "S" || !strings.Contains(s.State.render("", "", "", "", nil), "[the walkthrough](#note_7) of @old-bot")) {
 			t.Fatalf("%s: %+v", c.name, s.State)
 		}
 	}
@@ -421,7 +435,7 @@ func TestStickyOutline(t *testing.T) {
 		Weakened:   []diff.Flag{{At: "api/a_test.go:9", What: "skip/only: `t.Skip()`"}},
 		Mechanical: []diff.Group{{What: "Same edit in 3 files", Files: []string{"p1/x.go", "p2/x.go", "p3/x.go"}}},
 	}
-	body := st.render("", "", "foot", o)
+	body := st.render("", "", "", "foot", o)
 	top, walk, ok := strings.Cut(body, "<summary><strong>Walkthrough")
 	if !ok {
 		t.Fatalf("no walkthrough:\n%s", body)
@@ -557,16 +571,16 @@ func TestRisked(t *testing.T) {
 		}
 	}
 	st := State{SHA: "a", Risk: &Risk{Score: 3, Why: "1 major"}}
-	body := st.render("", "", "", nil)
+	body := st.render("", "", "", "", nil)
 	if !strings.Contains(body, "</details>\n\n**Merge Risk:** 🟡 3/5 · 1 major open · up to `a`") || parseState(body).Risk.Score != 3 {
 		t.Fatalf("render: %s", body)
 	}
 	for _, score := range []int{-1, 6, 99} { // an edited sticky mustn't panic the render
-		if body := (State{SHA: "a", Risk: &Risk{Score: score}}).render("", "", "", nil); !strings.Contains(body, "Merge Risk") {
+		if body := (State{SHA: "a", Risk: &Risk{Score: score}}).render("", "", "", "", nil); !strings.Contains(body, "Merge Risk") {
 			t.Fatalf("score %d: %s", score, body)
 		}
 	}
-	if old := (State{SHA: "a"}).render("", "", "", nil); strings.Contains(old, "Merge Risk") || parseState(old).Risk != nil {
+	if old := (State{SHA: "a"}).render("", "", "", "", nil); strings.Contains(old, "Merge Risk") || parseState(old).Risk != nil {
 		t.Fatal("old sticky shows a risk")
 	}
 }
@@ -640,7 +654,7 @@ func TestGroups(t *testing.T) {
 	if got := st.groups([]string{"c.go", "p/x/a.go", "p/x/b.go"}); got != want {
 		t.Errorf("groups:\n%s\nwant\n%s", got, want)
 	}
-	if body := st.render("", "", "", nil); !strings.Contains(body, want+"\n\n<details>\n<summary><strong>File by file</strong></summary>") || !strings.Contains(body, "| `c.go` | C \\| c |") {
+	if body := st.render("", "", "", "", nil); !strings.Contains(body, want+"\n\n<details>\n<summary><strong>File by file</strong></summary>") || !strings.Contains(body, "| `c.go` | C \\| c |") {
 		t.Errorf("render: %s", body)
 	}
 	if got := st.groups([]string{"a|b.go", "p/x/a.go"}); !strings.Contains(got, "| Other | `a\\|b.go` |") {

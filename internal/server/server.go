@@ -459,8 +459,8 @@ func Serve(cfg Config) {
 		case e.Kind == "issue_comment" && human && e.Issue.PullRequest != nil && mention.MatchString(c.Body):
 			e.PullRequest.Number = e.Issue.Number
 		case e.Kind == "issue_comment" && e.Action == "edited" && e.Issue.PullRequest != nil && e.Sender.Type != "Bot" &&
-			c.Ours && forge.LargeTicked(e.Changes.Body.From, c.Body):
-			e.PullRequest.Number = e.Issue.Number // the walkthrough's box: chat starts a review in parts
+			c.Ours && (forge.LargeTicked(e.Changes.Body.From, c.Body) || forge.AgainTicked(e.Changes.Body.From, c.Body)):
+			e.PullRequest.Number = e.Issue.Number // a box of the walkthrough: chat starts a review, in parts for AskLarge's
 		case e.Kind == "pull_request_review_comment" && human && (c.InReplyTo != 0 || mention.MatchString(c.Body)):
 		default:
 			// a person's reply or mention that gets no answer: say why, the forge shows nothing
@@ -477,8 +477,9 @@ func Serve(cfg Config) {
 			return
 		}
 		w.WriteHeader(http.StatusAccepted)
-		// a reply without @bot may be in a thread between humans: Chat reacts once it knows the thread is ours
-		if seen.Kind != "pull_request" && (seen.Kind != "pull_request_review_comment" || mention.MatchString(c.Body)) {
+		// a reply without @bot may be in a thread between humans: Chat reacts once it knows the thread is ours. A ticked
+		// box (edited) gets none: the walkthrough's Reviewing banner answers it, a 👀 would stay on our comment for good.
+		if seen.Kind != "pull_request" && seen.Action != "edited" && (seen.Kind != "pull_request_review_comment" || mention.MatchString(c.Body)) {
 			go job.Seen(f, &seen)
 		}
 	})

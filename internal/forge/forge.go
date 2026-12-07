@@ -39,7 +39,8 @@ type Forge interface {
 	Parse(h http.Header, body []byte) (*Event, error)
 	// Open gets the access the jobs need for the event's PR.
 	Open(e *Event) (PR, error)
-	// Boxes reports whether a maintainer can tick a box in our comment (AskLarge); GitLab lets only its author.
+	// Boxes reports whether everyone who may ask for a review can tick a box in our comment (AskLarge); on GitLab
+	// only the maintainers can.
 	Boxes() bool
 	// Instance is the host the forge's API is on: two GitLabs can each have a project 5.
 	Instance() string
