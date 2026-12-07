@@ -246,7 +246,8 @@ func (st State) render(banner, ask, again, footer string, o *diff.Outline) strin
 			fmt.Fprintf(&b, "📖 **[Read this PR with the report](%s)**: reading order with the diff, commits, tests as cases\n\n", st.Report)
 		}
 		if s := st.Story; s.Before != "" && s.After != "" {
-			fmt.Fprintf(&b, "**Before:** %s\n**After:** %s\n\n", text.OneLine(s.Before, 300), text.OneLine(s.After, 300))
+			// a backslash breaks the line on GitLab too, which joins two lines a plain newline separates
+			fmt.Fprintf(&b, "**Before:** %s\\\n**After:** %s\n\n", text.OneLine(s.Before, 300), text.OneLine(s.After, 300))
 		}
 		if len(st.Decisions) > 0 {
 			b.WriteString("**For you to decide**\n")
@@ -316,7 +317,9 @@ func (st State) render(banner, ask, again, footer string, o *diff.Outline) strin
 		if st.Effort > 0 && st.Effort < len(effort) {
 			w.WriteString("**Estimated code review effort:** " + effort[st.Effort] + "\n\n")
 		}
-		b.WriteString(fold("<strong>Walkthrough</strong>", strings.TrimSpace(w.String()), true, false) + "\n\n")
+		if walk := strings.TrimSpace(w.String()); walk != "" { // nothing to review: no empty fold
+			b.WriteString(fold("<strong>Walkthrough</strong>", walk, true, false) + "\n\n")
+		}
 		if st.Risk != nil {
 			fmt.Fprintf(&b, "**Merge Risk:** %s · up to `%s`\n\n", st.Risk, st.SHA[:min(len(st.SHA), 7)])
 		}

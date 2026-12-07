@@ -276,9 +276,10 @@ func TestSticky(t *testing.T) {
 		t.Fatalf("again: %s", both)
 	}
 	// The box comes with a finished review only: under a banner alone (reviewing, skipped) it would ask "again" before
-	// one.
-	if strings.Contains(st.render("⏳ busy", "", AskAgain("bot"), "", nil), "Review again") {
-		t.Fatal("a box under a banner alone")
+	// one. Nothing to review leaves no empty walkthrough fold.
+	if strings.Contains(st.render("⏳ busy", "", AskAgain("bot"), "", nil), "Review again") ||
+		strings.Contains(State{SHA: "c"}.render("", "", "", "foot", nil), "Walkthrough") {
+		t.Fatal("a box under a banner alone, or an empty walkthrough fold")
 	}
 	if !strings.HasPrefix(body, stickyMark+"\n> [!NOTE]\n> ⏳ busy") || !strings.Contains(body, "<summary>📂 <strong>Changes: 2 files</strong></summary>\n<dl>\n<dd>\n<br>\n\n| File | Change |\n|---|---|\n| `a.go` | x \\| y |") ||
 		!strings.Contains(body, "```mermaid\nsequenceDiagram\n```") || !strings.Contains(body, "**Estimated code review effort:** 5 (Very complex)") ||
@@ -441,7 +442,7 @@ func TestStickyOutline(t *testing.T) {
 		t.Fatalf("no walkthrough:\n%s", body)
 	}
 	for _, w := range []string{
-		"(https://review.example/r/o/r/1)", "- Retry on failure?", "**Before:** a 429 failed the review\n**After:** the fallback reviews", "**⚠️ Tests to check**\n- `api/a_test.go:9` skip/only",
+		"(https://review.example/r/o/r/1)", "- Retry on failure?", "**Before:** a 429 failed the review\\\n**After:** the fallback reviews", "**⚠️ Tests to check**\n- `api/a_test.go:9` skip/only",
 		"⚠️ <strong>Not reviewed: 2 files</strong>, past the size one review reads or in a part that failed: no finding covers them</summary>\n<dl>\n<dd>\n<br>\n\n- `p2/x.go`\n- `p3/x.go`",
 	} {
 		if !strings.Contains(top, w) {
@@ -570,7 +571,7 @@ func TestRisked(t *testing.T) {
 			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
 		}
 	}
-	st := State{SHA: "a", Risk: &Risk{Score: 3, Why: "1 major"}}
+	st := State{SHA: "a", Summary: "s", Risk: &Risk{Score: 3, Why: "1 major"}} // under the walkthrough
 	body := st.render("", "", "", "", nil)
 	if !strings.Contains(body, "</details>\n\n**Merge Risk:** 🟡 3/5 · 1 major open · up to `a`") || parseState(body).Risk.Score != 3 {
 		t.Fatalf("render: %s", body)
