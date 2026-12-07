@@ -7,7 +7,7 @@ RUN CGO_ENABLED=0 go install honnef.co/go/tools/cmd/staticcheck@v0.8.2 \
     && CGO_ENABLED=0 go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.7.1
 # gitleaks' release pins decompressors with known CVEs (x/crypto too): built in a throwaway module with them bumped.
 RUN mkdir /tmp/gl && cd /tmp/gl && go mod init gl && go get github.com/zricethezav/gitleaks/v8@v8.30.1 golang.org/x/crypto@v0.59.0 \
-    github.com/klauspost/compress@v1.20.5 github.com/andybalholm/brotli@v1.3.0 github.com/ulikunitz/xz@v0.5.17 github.com/nwaples/rardecode/v2@v2.4.6 \
+    github.com/klauspost/compress@v1.20.5 github.com/andybalholm/brotli@v1.3.0 github.com/ulikunitz/xz@v0.5.18 github.com/nwaples/rardecode/v2@v2.4.6 \
     && CGO_ENABLED=0 go build -trimpath -o /go/bin/gitleaks github.com/zricethezav/gitleaks/v8 && rm -rf /tmp/gl
 # Tests run as a user: as root the code drops its children to a repo's uid, which can't write root's temp dirs.
 RUN apk add --no-cache git && adduser -D -u 1000 node
@@ -32,8 +32,8 @@ RUN tailwindcss -i internal/report/styles.css -o /tmp/styles.css --minify && { c
 
 FROM node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
 # fallow's musl binary needs a CPU with AVX2. apk upgrade: the node image lags Alpine's security fixes (zlib, openssl).
-RUN apk upgrade --no-cache && apk add --no-cache curl git ripgrep fd bash ast-grep shellcheck luacheck zizmor && npm install -g --ignore-scripts --no-audit --no-fund @earendil-works/pi-coding-agent@1.7.0 \
-    squawk-cli@2.74.0 oxlint@1.95.0 oxlint-tsgolint@7.0.2009 oxlint-plugin-react-doctor@0.9.23 fallow@3.50.0 corepack@0.36.0 && npm cache clean --force && corepack enable && mkdir -p /cache /data && chmod 755 /cache && chmod 700 /data
+RUN apk upgrade --no-cache && apk add --no-cache curl git ripgrep fd bash ast-grep shellcheck luacheck zizmor && npm install -g --ignore-scripts --no-audit --no-fund @earendil-works/pi-coding-agent@1.8.0 \
+    squawk-cli@2.74.0 oxlint@1.96.0 oxlint-tsgolint@7.0.2009 oxlint-plugin-react-doctor@0.9.23 fallow@3.53.0 corepack@0.36.0 && npm cache clean --force && corepack enable && mkdir -p /cache /data && chmod 755 /cache && chmod 700 /data
 # codegraph bundles a glibc Node; run its JS on Alpine's Node 26 instead (gcompat for the native kernel).
 # Its Node >=25 guard is for a turboshaft WASM bug; --liftoff-only never tiers up to turboshaft.
 RUN apk add --no-cache gcompat libgcc libstdc++ && npm install -g --ignore-scripts --no-audit --no-fund @colbymchenry/codegraph@1.6.7 && npm cache clean --force \
