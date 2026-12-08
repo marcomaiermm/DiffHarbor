@@ -2,14 +2,14 @@
 # In .gitlab-ci.yml:
 #
 #   include:
-#     - remote: https://raw.githubusercontent.com/marcomaiermm/DiffHarbor/v0.16.0/ci/gitlab.yml # x-release-please-version
+#     - remote: https://raw.githubusercontent.com/marcomaiermm/DiffHarbor/v0.17.0/ci/gitlab.yml # x-release-please-version
 #
 # CI/CD variables, masked and not protected (merge request pipelines run on unprotected branches): GITLAB_TOKEN, a
 # project access token with the Developer role and the api scope (GitLab.com Free has none: a separate user's personal
 # access token, that user a Developer), and a model key such as ANTHROPIC_API_KEY.
 diffharbor:
   image:
-    name: ghcr.io/marcomaiermm/diffharbor:0.16.0 # x-release-please-version
+    name: ghcr.io/marcomaiermm/diffharbor:0.17.0 # x-release-please-version
     entrypoint: [""]
   # The merge request's pipeline, or in a project of branch pipelines its branch's. GitLab creates no pipeline of .post
   # jobs alone: the first rule adds no merge request pipeline there, which would become the one that must succeed.
