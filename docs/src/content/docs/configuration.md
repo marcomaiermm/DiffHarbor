@@ -76,6 +76,25 @@ A new `GITLAB_TOKEN` can mean a new bot user: a group access token in place of a
 
 Only the usernames in this variable count. A walkthrough by anyone else is never read, as its state decides what gets reviewed.
 
+### Forgejo
+
+Add a webhook on the repo or organization: `https://<host>/webhook/forgejo`, type Forgejo, content type JSON, with the events Pull request (opened, edited, closed, synchronized) and Issue comment. Gitea's API is close but untested.
+
+| Variable | |
+|---|---|
+| `FORGEJO_URL` | Default `https://codeberg.org`. The API and git both use it, whatever clone URL a webhook names. |
+| `FORGEJO_TOKEN` | A bot user's access token with `write:repository`, `write:issue` and `read:user`, the user a collaborator with write access. Its login is the bot: `@<login> review`. Make it a repo admin: Forgejo shows another user's permission only to admins. Without that, on a user's repo everyone with write access counts as a collaborator and only the owner as more; on an organization's repo nobody but its owner is recognised, so nobody else's `@<bot>` gets an answer. |
+| `FORGEJO_READ_TOKEN` | Optional. A token with only `read:repository` for git's fetches. Without it they use the bot's token. Both stay in the server: git fetches through its proxy. |
+| `FORGEJO_WEBHOOK_SECRET` | The webhook's secret. |
+
+Differences to GitHub:
+
+- Forgejo's API can't resolve a conversation. A fixed finding's thread gets its "Addressed in" reply, and a thread chat resolves its "Thread resolved" answer. Both count as resolved, later replies too, but the thread stays open on the page.
+- No suggestion ranges: a fix shows as code under the finding.
+- A reply in a finding's thread reaches the bot when sent with Reply. Comments sent as part of a review (Start review, then Submit) don't: Forgejo's webhook for a review names none of them.
+- A draft is a title starting with `WIP:` or `[WIP]`. Removing it starts the review.
+- No redelivery. Forgejo retries a failed webhook only briefly.
+
 ## Models
 
 - Models are `provider/id[:level]` as Pi names them.

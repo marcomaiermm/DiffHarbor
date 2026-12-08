@@ -5,7 +5,7 @@
 <h1 align="center">DiffHarbor</h1>
 
 <p align="center">
-  <strong>Self-hosted AI code review for GitHub and GitLab.</strong><br>
+  <strong>Self-hosted AI code review for GitHub, GitLab and Forgejo.</strong><br>
   Runs your linters and tests, verifies every finding, posts only what holds up.
 </p>
 
@@ -60,6 +60,7 @@ Open that link on your server's public address, `https://<host>/install/github?t
 
 - [Your own GitHub App](https://marcomaiermm.github.io/DiffHarbor/configuration/#github): set it by hand, or add more repos later
 - [GitLab instead](https://marcomaiermm.github.io/DiffHarbor/configuration/#gitlab): `GITLAB_TOKEN`, `/webhook/gitlab`
+- [Forgejo instead](https://marcomaiermm.github.io/DiffHarbor/configuration/#forgejo): `FORGEJO_TOKEN`, `/webhook/forgejo`
 - [Other model providers](https://marcomaiermm.github.io/DiffHarbor/configuration/#models)
 
 ### As a CI job
@@ -144,7 +145,7 @@ Reply in one of the bot's threads to discuss a finding. It answers, checks your 
 ## Documentation
 
 - [How it works](https://marcomaiermm.github.io/DiffHarbor/how-it-works/): pipeline, chat, learnings, outcomes
-- [CI job](https://marcomaiermm.github.io/DiffHarbor/ci/): the review as a job in GitHub Actions or GitLab CI, no server
+- [CI job](https://marcomaiermm.github.io/DiffHarbor/ci/): the review as a job in GitHub Actions, Forgejo Actions or GitLab CI, no server
 - [Configuration](https://marcomaiermm.github.io/DiffHarbor/configuration/): forges, models, reports, tickets, npm registries
 - [Per-repo settings](https://marcomaiermm.github.io/DiffHarbor/per-repo/): `review.json`, profiles, large PRs, monorepos
 - [Security](https://marcomaiermm.github.io/DiffHarbor/security/): isolation and what a PR's code can reach

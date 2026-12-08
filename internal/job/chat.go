@@ -620,7 +620,7 @@ func Chat(ctx context.Context, f forge.Forge, mention *regexp.Regexp, e *forge.E
 		log.Println(e.Key(), "nothing to answer", c.User.Login)
 	} else {
 		if resolve {
-			body += "\n\n✅ _Thread resolved._"
+			body += "\n\n" + forge.ThreadResolved
 		}
 		log.Println(e.Key(), "answered", c.User.Login)
 		// how it was checked folds above the answer, the bare commit line closes it

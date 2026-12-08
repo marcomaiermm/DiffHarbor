@@ -1,0 +1,20 @@
+# DiffHarbor's review of a pull request, as a Forgejo Actions job: https://marcomaiermm.github.io/DiffHarbor/ci/
+# Copy to .forgejo/workflows/diffharbor.yml. Secrets: FORGEJO_TOKEN, the access token of a bot user with write access to
+# the repo (scopes write:repository, write:issue, read:user), and a model key such as ANTHROPIC_API_KEY.
+on: pull_request
+jobs:
+  diffharbor:
+    runs-on: docker # a runner label that runs jobs in containers
+    container:
+      image: ghcr.io/marcomaiermm/diffharbor:0.16.0 # x-release-please-version
+    steps: # no checkout: it fetches the pull request itself
+      - run: diffharbor ci
+        env:
+          FORGEJO_TOKEN: ${{ secrets.FORGEJO_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      - if: always()
+        uses: actions/upload-artifact@v3 # Forgejo's artifact store speaks v3's protocol
+        with:
+          name: diffharbor-report
+          path: diffharbor-report.html
+          if-no-files-found: ignore
