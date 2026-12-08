@@ -76,7 +76,7 @@ linters:
       - path: _test\.go
         linters: [errcheck, gocognit, gocyclo, gosec, noctx]
       # The client has a timeout; the job's context would drop the "Review stopped" status a cancel posts.
-      - path: internal/forge/(github/github|gitlab/gitlab)\.go
+      - path: internal/forge/(github/github|gitlab/gitlab|forgejo/forgejo)\.go
         linters: [noctx]
       - path: cmd/
         linters: [noctx]

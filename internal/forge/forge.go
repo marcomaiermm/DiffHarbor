@@ -153,6 +153,10 @@ func Addressed(ns []Note) bool {
 	return len(ns) > 0 && ns[len(ns)-1].Ours && strings.HasPrefix(ns[len(ns)-1].Body, addressed)
 }
 
+// ThreadResolved ends chat's answer that resolves its thread: on Forgejo, whose API can't resolve one, the answer
+// stands for it.
+const ThreadResolved = "✅ _Thread resolved._"
+
 // BackIn is Reopen's answer: the finding c, back in sha. format is the forge's Format, made safe for it.
 func BackIn(sha string, c Finding, format func(Finding) string) string {
 	return fmt.Sprintf("🔁 Back in `%s`, at `%s:%d`\n\n%s\n\n%s", sha[:7], c.Path, c.Line, format(c), Mark)

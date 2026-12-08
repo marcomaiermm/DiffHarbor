@@ -1,5 +1,5 @@
 # cp compose.example.yml compose.yml, put the values in .env next to it, docker compose up -d.
-# Only POST /webhook/github and /webhook/gitlab need to be reachable from the forge. With REPORT_URL, /r/ too, best behind your SSO,
+# Only POST /webhook/github, /webhook/gitlab and /webhook/forgejo need to be reachable from the forge. With REPORT_URL, /r/ too, best behind your SSO,
 # and /reviewing.svg, /reviewing-light.svg and /reviewing-dark.svg, public: the PR comment shows them while a review runs.
 services:
   diffharbor:
@@ -29,6 +29,11 @@ services:
       GITLAB_WEBHOOK_SECRET: ${GITLAB_WEBHOOK_SECRET:-}
       GITLAB_FINDINGS: ${GITLAB_FINDINGS:-} # review (one email) or discussions (one each)
       GITLAB_BOT_ALIASES: ${GITLAB_BOT_ALIASES:-} # the bot's former usernames, by commas, after a token change
+      # Forgejo (https://marcomaiermm.github.io/DiffHarbor/configuration/#forgejo). Leave FORGEJO_TOKEN empty without it.
+      FORGEJO_URL: ${FORGEJO_URL:-}
+      FORGEJO_TOKEN: ${FORGEJO_TOKEN:-}
+      FORGEJO_READ_TOKEN: ${FORGEJO_READ_TOKEN:-}
+      FORGEJO_WEBHOOK_SECRET: ${FORGEJO_WEBHOOK_SECRET:-}
       # Models as provider/id[:level]; empty = a repo's review.json, else picked by the keys present.
       REVIEW_MODEL: ${REVIEW_MODEL:-}
       VERIFY_MODEL: ${VERIFY_MODEL:-}

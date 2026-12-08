@@ -14,6 +14,7 @@ import (
 	"context"
 	"diffharbor/internal/agent"
 	"diffharbor/internal/checks"
+	"diffharbor/internal/forge/forgejo"
 	"diffharbor/internal/forge/github"
 	"diffharbor/internal/forge/gitlab"
 	"diffharbor/internal/job"
@@ -117,6 +118,10 @@ func configure() server.Config {
 			Secret: os.Getenv("GITLAB_WEBHOOK_SECRET"), Findings: os.Getenv("GITLAB_FINDINGS"),
 			Aliases: os.Getenv("GITLAB_BOT_ALIASES"),
 		},
+		Forgejo: forgejo.Config{
+			URL: os.Getenv("FORGEJO_URL"), Token: os.Getenv("FORGEJO_TOKEN"), ReadToken: os.Getenv("FORGEJO_READ_TOKEN"),
+			Secret: os.Getenv("FORGEJO_WEBHOOK_SECRET"),
+		},
 	}
 }
 
@@ -175,7 +180,7 @@ func main() {
 		return
 	}
 	if len(os.Args) > 1 && os.Args[1] == "ci" {
-		os.Exit(ci(cfg.GitLab))
+		os.Exit(ci(cfg.GitLab, cfg.Forgejo))
 	}
 	if err := job.MoveReports(); err != nil {
 		log.Println("moving the reports to S3:", err) // the next start tries again; DeleteReports deletes them on disk too

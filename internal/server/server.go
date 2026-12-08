@@ -10,6 +10,7 @@ import (
 	"diffharbor/internal/agent"
 	"diffharbor/internal/assets"
 	"diffharbor/internal/forge"
+	"diffharbor/internal/forge/forgejo"
 	"diffharbor/internal/forge/github"
 	"diffharbor/internal/forge/gitlab"
 	"diffharbor/internal/job"
@@ -341,6 +342,7 @@ func (p *pool) stop(e *forge.Event) {
 type Config struct {
 	GitHub  github.Config
 	GitLab  gitlab.Config
+	Forgejo forgejo.Config
 	MaxJobs int
 }
 
@@ -370,6 +372,13 @@ func Serve(cfg Config) {
 	}
 	if on {
 		forges["gitlab"] = gl
+	}
+	fj, on, err := forgejo.Setup(cfg.Forgejo)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if on {
+		forges["forgejo"] = fj
 	}
 	for name, f := range forges {
 		handles := []string{f.Bot()}

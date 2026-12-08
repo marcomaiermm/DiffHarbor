@@ -4,6 +4,7 @@ import (
 	"context"
 	"diffharbor/internal/agent"
 	"diffharbor/internal/forge"
+	"diffharbor/internal/forge/forgejo"
 	"diffharbor/internal/review"
 	"errors"
 	"fmt"
@@ -69,6 +70,41 @@ func TestGitHubEvent(t *testing.T) {
 		t.Errorf("a pull_request_target run doesn't fail: %v", err)
 	}
 	if l := onGitHub(envOf(run)).link; l != "https://github.com/o/r/actions/runs/99" {
+		t.Errorf("report link %q", l)
+	}
+}
+
+// A Forgejo Actions run's payload is Forgejo's webhook: a fork's PR and a label skip, another event and no
+// FORGEJO_TOKEN are errors before any call.
+func TestForgejoEvent(t *testing.T) {
+	dir := t.TempDir()
+	payload := func(action string, head int) string {
+		p := filepath.Join(dir, fmt.Sprintf("%s-%d.json", action, head))
+		b := fmt.Sprintf(`{"action":%q,"repository":{"id":7,"full_name":"o/r"},"pull_request":{"number":3,"head":{"sha":"abc","repo":{"id":%d}}}}`, action, head)
+		if err := os.WriteFile(p, []byte(b), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	run := map[string]string{
+		"GITHUB_EVENT_NAME": "pull_request", "GITHUB_EVENT_PATH": payload("synchronized", 7),
+		"GITHUB_SERVER_URL": "https://fj", "GITHUB_REPOSITORY": "o/r", "GITHUB_RUN_NUMBER": "4",
+	}
+	for name, env := range map[string]map[string]string{
+		"fork":    with(run, "GITHUB_EVENT_PATH", payload("synchronized", 8)),
+		"labeled": with(run, "GITHUB_EVENT_PATH", payload("label_updated", 7)),
+	} {
+		if f, _, err := ciForgejo(envOf(env), forgejo.Config{Token: "t"}); f != nil || skipped(err) == "" {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if _, _, err := ciForgejo(envOf(with(run, "GITHUB_EVENT_NAME", "pull_request_target")), forgejo.Config{Token: "t"}); err == nil || skipped(err) != "" {
+		t.Errorf("a pull_request_target run doesn't fail: %v", err)
+	}
+	if _, _, err := ciForgejo(envOf(run), forgejo.Config{}); err == nil || skipped(err) != "" {
+		t.Errorf("no token: %v", err)
+	}
+	if l := onForgejo(envOf(run)).link; l != "https://fj/o/r/actions/runs/4" {
 		t.Errorf("report link %q", l)
 	}
 }

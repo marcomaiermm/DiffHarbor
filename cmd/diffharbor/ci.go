@@ -5,6 +5,7 @@ import (
 	"context"
 	"diffharbor/internal/agent"
 	"diffharbor/internal/forge"
+	"diffharbor/internal/forge/forgejo"
 	"diffharbor/internal/forge/github"
 	"diffharbor/internal/forge/gitlab"
 	"diffharbor/internal/job"
@@ -30,11 +31,11 @@ type skip string
 
 func (s skip) Error() string { return string(s) }
 
-// ci reviews the PR of the CI job it runs in, a GitHub Actions pull_request run or a GitLab merge request's pipeline,
-// as the server reviews a push: the job's env is the webhook, its token the App's. It returns the exit code: 1 when
-// the review's commit status is failure or error, as a required check reads it, the token can't do its part, or no
-// model has a key.
-func ci(gl gitlab.Config) int {
+// ci reviews the PR of the CI job it runs in, a GitHub or Forgejo Actions pull_request run or a GitLab merge request's
+// pipeline, as the server reviews a push: the job's env is the webhook, its token the App's. It returns the exit code:
+// 1 when the review's commit status is failure or error, as a required check reads it, the token can't do its part, or
+// no model has a key.
+func ci(gl gitlab.Config, fj forgejo.Config) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM) // a cancelled run stops the review
 	defer stop()
 	var (
@@ -44,6 +45,9 @@ func ci(gl gitlab.Config) int {
 		err error
 	)
 	switch {
+	case os.Getenv("FORGEJO_ACTIONS") == "true": // before GitHub's: Forgejo's runner sets GITHUB_ACTIONS too
+		p = onForgejo(os.Getenv)
+		f, e, err = ciForgejo(os.Getenv, fj)
 	case os.Getenv("GITHUB_ACTIONS") == "true":
 		p = onGitHub(os.Getenv)
 		f, e, err = ciGitHub(os.Getenv)
@@ -51,7 +55,7 @@ func ci(gl gitlab.Config) int {
 		p = onGitLab(os.Getenv)
 		f, e, err = ciGitLab(os.Getenv, gl)
 	default:
-		log.Println("ci: not in GitHub Actions or GitLab CI")
+		log.Println("ci: not in GitHub Actions, Forgejo Actions or GitLab CI")
 		return 1
 	}
 	// A reused build dir (GIT_STRATEGY none, a self-hosted runner) may hold another PR's report: the CI would keep it as
@@ -144,6 +148,46 @@ func onGitLab(env func(string) string) platform {
 		deniedHint: "GITLAB_TOKEN needs the Developer role and the api scope",
 		link:       env("CI_JOB_URL") + "/artifacts/file/" + reportFile,
 	}
+}
+
+// onForgejo is a Forgejo Actions run's: the job's log, the step's secrets, the run's page, which lists the artifact.
+func onForgejo(env func(string) string) platform {
+	return platform{
+		notice:     func(s string) { log.Println(s) },
+		keyHint:    "in the step's env, from a secret",
+		deniedHint: "FORGEJO_TOKEN needs write access to the repository and its pull requests",
+		link:       fmt.Sprintf("%s/%s/actions/runs/%s", env("GITHUB_SERVER_URL"), env("GITHUB_REPOSITORY"), env("GITHUB_RUN_NUMBER")),
+		statuses:   true,
+	}
+}
+
+// ciForgejo is the forge on FORGEJO_TOKEN, a bot user's token in a secret: what it posts is that user's.
+func ciForgejo(env func(string) string, cfg forgejo.Config) (forge.Forge, *forge.Event, error) {
+	if n := env("GITHUB_EVENT_NAME"); n != "pull_request" {
+		return nil, nil, fmt.Errorf("a %s run: diffharbor ci reviews pull_request runs (pull_request_target would hand a fork's code your secrets)", n)
+	}
+	b, err := os.ReadFile(env("GITHUB_EVENT_PATH"))
+	if err != nil {
+		return nil, nil, err
+	}
+	e, err := forgejo.Read("pull_request", b)
+	switch {
+	case err != nil:
+		return nil, nil, fmt.Errorf("GITHUB_EVENT_PATH: %w", err)
+	case e == nil || !server.Reviews(e):
+		return nil, nil, skip("Nothing to review on this run's event.")
+	case e.PullRequest.Head.Repo.ID != e.Repository.ID:
+		return nil, nil, skip("A fork's PR: its run gets no secrets and a read-only token, so it isn't reviewed.")
+	}
+	if cfg.Token == "" {
+		return nil, nil, errors.New("FORGEJO_TOKEN is empty: a bot user's access token (write:repository, write:issue, read:user) in a secret, in the step's env")
+	}
+	cfg.URL = cmp.Or(cfg.URL, env("GITHUB_SERVER_URL"))
+	h, err := forgejo.Login(cfg)
+	if err != nil {
+		return nil, nil, err
+	}
+	return h, e, nil
 }
 
 // ciGitHub is the forge on the run's token, the action's token input or GITHUB_TOKEN: what it posts is

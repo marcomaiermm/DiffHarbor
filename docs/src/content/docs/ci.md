@@ -1,6 +1,6 @@
 ---
 title: CI job
-description: Review a PR in its own pipeline, in GitHub Actions or GitLab CI, without a server.
+description: Review a PR in its own pipeline, in GitHub Actions, Forgejo Actions or GitLab CI, without a server.
 ---
 
 A job in the PR's pipeline runs the image and reviews the PR it runs for. There is no server, GitHub App or webhook. The job posts the same findings, suggestions, walkthrough and status as the server, reviews only what a push changed and resolves the threads of fixed findings. It doesn't [answer comments or keep learnings](#what-needs-the-server). That needs the server.
@@ -70,11 +70,25 @@ Then under Settings → CI/CD → Variables, masked and not protected (merge req
 - A draft marked ready starts no pipeline. Its review comes with the next push or a pipeline run by hand.
 - Self-managed GitLab works: the job reads `CI_SERVER_URL`.
 
+## Forgejo Actions
+
+Copy [`ci/forgejo.yml`](https://github.com/marcomaiermm/DiffHarbor/blob/main/ci/forgejo.yml) to `.forgejo/workflows/diffharbor.yml`. Then under Settings → Actions → Secrets:
+
+| Secret | |
+|---|---|
+| `FORGEJO_TOKEN` | A bot user's access token (`write:repository`, `write:issue`, `read:user`), the user a collaborator with write access. It comments as that user. |
+| A model key | Such as `ANTHROPIC_API_KEY`, see [Models](../configuration/#models). Add it to the step's `env`. |
+
+- It runs on a runner label that runs jobs in containers (`runs-on: docker`), as root.
+- It sets the `diffharbor` commit status, like the server.
+- A fork's run gets no secrets, so it skips.
+- `actions/upload-artifact@v3` keeps the report: Forgejo's artifact store doesn't speak v4.
+
 ## The report
 
 The job writes `diffharbor-report.html` into its working directory. The page carries its styles, fonts and scripts, so it opens offline and nothing loads from a CDN. It holds the PR's code, so it is as private as the CI's artifacts.
 
-- **GitHub:** the action uploads it as the run's artifact, the HTML file itself, and the walkthrough links the run.
+- **GitHub, Forgejo:** the workflow uploads it as the run's artifact, the HTML file itself, and the walkthrough links the run.
 - **GitLab:** `expose_as` links it in the merge request, and the walkthrough links the job's artifact. GitLab shows HTML artifacts in the browser only with GitLab Pages on. Without Pages you download it.
 - **Size:** about 1 MB for a PR without graphs, 3.5 MB with them, 5.5 MB with a database diagram. Each language's syntax colors add some: TypeScript about 0.5 MB, Ruby 2.5 MB. Zipped, as GitLab stores artifacts, it is a third of that.
 - **On your server:** with `REPORT_URL` and the `REPORT_S3_*` variables of [Report](../configuration/#report), the job writes the report to the bucket instead, with no artifact, and the walkthrough links your DiffHarbor server, which serves it under `/r/`, versions included.
