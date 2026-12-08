@@ -53,5 +53,5 @@ runcmd: # one sh script: set -e stops it at the first failure, a wrong checksum 
   - rm /tmp/sysbox.deb
   - systemctl daemon-reload
   - systemctl enable --now diffharbor-no-metadata.service
-  - get -o /opt/diffharbor/compose.yml https://raw.githubusercontent.com/marcomaiermm/DiffHarbor/v0.16.0/compose.example.yml # x-release-please-version
+  - get -o /opt/diffharbor/compose.yml https://raw.githubusercontent.com/marcomaiermm/DiffHarbor/v0.17.0/compose.example.yml # x-release-please-version
   - cd /opt/diffharbor && docker compose up -d

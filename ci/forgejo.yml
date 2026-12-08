@@ -6,7 +6,7 @@ jobs:
   diffharbor:
     runs-on: docker # a runner label that runs jobs in containers
     container:
-      image: ghcr.io/marcomaiermm/diffharbor:0.16.0 # x-release-please-version
+      image: ghcr.io/marcomaiermm/diffharbor:0.17.0 # x-release-please-version
     steps: # no checkout: it fetches the pull request itself
       - run: diffharbor ci
         env:

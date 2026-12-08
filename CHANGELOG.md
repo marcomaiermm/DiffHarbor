@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.0](https://github.com/marcomaiermm/DiffHarbor/compare/v0.16.0...v0.17.0) (2026-12-08)
+
+
+### Features
+
+* **forge:** Forgejo as a third forge, webhook server and Actions CI job ([#173](https://github.com/marcomaiermm/DiffHarbor/issues/173)) ([9ec792f](https://github.com/marcomaiermm/DiffHarbor/commit/9ec792f3ab8a2ecf1ffceea04e2a85e2ba1a59c1))
+
 ## [0.16.0](https://github.com/marcomaiermm/DiffHarbor/compare/v0.15.0...v0.16.0) (2026-12-03)
 
 
