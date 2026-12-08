@@ -173,10 +173,11 @@ func (p *pr) copy(ref, at, dst string, calls *int) {
 
 // Wiki reads the repo's wiki pages, the first 50: one call each. None when the wiki is off.
 func (p *pr) Wiki() ([]knowledge.File, error) {
-	ps, _, err := paged[struct {
+	var ps []struct {
 		Title string `json:"title"`
 		Sub   string `json:"sub_url"`
-	}](p.repo + "/wiki/pages?")
+	}
+	err := call("GET", p.repo+"/wiki/pages?limit=50", nil, &ps)
 	if errors.Is(err, errNotFound) {
 		return nil, nil
 	}
@@ -184,7 +185,7 @@ func (p *pr) Wiki() ([]knowledge.File, error) {
 		return nil, err
 	}
 	var fs []knowledge.File
-	for _, w := range ps[:min(len(ps), 50)] {
+	for _, w := range ps {
 		var page struct {
 			Content string `json:"content_base64"`
 			HTMLURL string `json:"html_url"`
@@ -333,7 +334,18 @@ func (p *pr) Reopen(t forge.Thread, sha string, c forge.Finding) error {
 // fix shows as code.
 func (p *pr) Post(sha string, r review.Result, threads []forge.Thread, raw, footer string) (int, error) {
 	p.posted = nil
-	inline, rest, folded := forge.Split(r, threads, diff.NewLines(raw))
+	all, rest, folded := forge.Split(r, threads, diff.NewLines(raw))
+	// a thread is a review's comments on one line: a second finding there would read as the first's reply
+	var inline []forge.Finding
+	on := map[string]bool{}
+	for _, c := range all {
+		if k := fmt.Sprintf("%d:%s", c.Line, c.Path); on[k] {
+			rest = append(rest, c)
+		} else {
+			on[k] = true
+			inline = append(inline, c)
+		}
+	}
 	cs := make([]map[string]any, 0, len(inline))
 	for _, c := range inline {
 		cs = append(cs, map[string]any{"path": c.Path, "new_position": c.Line, "body": forge.Format(c, "") + forge.Seal(c)})

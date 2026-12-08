@@ -94,7 +94,7 @@ func TestParse(t *testing.T) {
 	}
 
 	comment := func(id int, body string) string {
-		return fmt.Sprintf(`{"action":"created","is_pull":true,"issue":{"number":3,"pull_request":{}},"comment":{"id":%d,"body":%q,"user":{"login":"dev"}},%s,%s,"sender":{"login":"dev"}}`, id, body, pull, repo)
+		return fmt.Sprintf(`{"action":"created","is_pull":true,"issue":{"number":3,"pull_request":{}},"comment":{"id":%d,"body":%q,"user":{"login":"dev"}},%s,"sender":{"login":"dev"}}`, id, body, repo) // no pull_request: Forgejo's has none
 	}
 	if e := parse("issue_comment", comment(4, "@dhbot review")); e.Kind != "issue_comment" || e.Comment.AuthorAssociation != "MEMBER" || e.Issue.PullRequest == nil {
 		t.Errorf("mention: %+v", e.Comment)
@@ -103,6 +103,9 @@ func TestParse(t *testing.T) {
 	e = parse("issue_comment", comment(7, "why?"))
 	if e.Kind != "pull_request_review_comment" || e.Comment.InReplyTo != 5 || e.Comment.Path != "a.go" || e.Comment.Discussion != "9:8:a.go" {
 		t.Errorf("reply: %s %+v", e.Kind, e.Comment)
+	}
+	if e.PullRequest.Number != 3 {
+		t.Errorf("reply's PR: %d", e.PullRequest.Number)
 	}
 	// a bot that writes only, not admin: Forgejo hides the level, the assignees say who writes
 	permission = http.StatusForbidden
@@ -166,12 +169,13 @@ func TestPost(t *testing.T) {
 	p, _ := (&Hub{}).Open(e)
 	raw := "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1,1 +1,2 @@\n x\n+y\n"
 	c := review.Comment{Path: "a.go", Line: 2, Severity: "major", Title: "bug", Body: "it breaks"}
-	n, err := p.Post("abc", review.Result{Comments: []review.Comment{c}}, nil, raw, "")
-	if err != nil || n != 1 {
+	same := review.Comment{Path: "a.go", Line: 2, Severity: "minor", Title: "other", Body: "also"} // one thread a line: in the body
+	n, err := p.Post("abc", review.Result{Comments: []review.Comment{c, same}}, nil, raw, "")
+	if err != nil || n != 2 {
 		t.Fatalf("%d %v", n, err)
 	}
 	cs, _ := sent["comments"].([]any)
-	if sent["commit_id"] != "abc" || sent["event"] != "COMMENT" || len(cs) != 1 {
+	if sent["commit_id"] != "abc" || sent["event"] != "COMMENT" || len(cs) != 1 || !strings.Contains(sent["body"].(string), "other") {
 		t.Fatalf("review: %+v", sent)
 	}
 	if at := cs[0].(map[string]any); at["path"] != "a.go" || at["new_position"] != 2.0 || !strings.HasSuffix(at["body"].(string), forge.Mark) {

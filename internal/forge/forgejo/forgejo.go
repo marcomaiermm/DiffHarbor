@@ -240,6 +240,7 @@ func Read(kind string, body []byte) (*forge.Event, error) {
 	if !w.IsPull || e.Action != "created" && e.Action != "edited" {
 		return nil, nil
 	}
+	e.PullRequest.Number = e.Issue.Number // a comment's payload names no pull_request, a thread reply's job needs it
 	c := &e.Comment
 	if c.Ours = c.User.Login == Bot; c.Ours {
 		c.User.Type = "Bot"
