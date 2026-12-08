@@ -249,11 +249,14 @@ func (p *pr) Threads() ([]forge.Thread, error) {
 	return ts, nil
 }
 
-// resolved reports whether a thread is resolved. The API can't resolve one, so our answers stand for it: "Addressed in"
-// and chat's resolving answer resolve it, "Back in" reopens it, anyone else's reply leaves it as it was. A person's
-// resolving on the page counts until a "Back in".
+// resolved reports whether a thread is resolved. A person's resolving on the page always counts: Reopen leaves such a
+// thread alone, so no "Back in" follows it. Otherwise our answers stand for it, the API can't resolve one: "Addressed
+// in" and chat's resolving answer resolve it, "Back in" reopens it, anyone else's reply leaves it as it was.
 func resolved(first comment, rs []forge.Note) bool {
-	r := first.Resolver != nil
+	if first.Resolver != nil {
+		return true
+	}
+	r := false
 	for i, n := range rs {
 		switch {
 		case !n.Ours:
@@ -325,8 +328,18 @@ func (p *pr) Resolve(t forge.Thread, sha string) {
 }
 
 // Reopen answers the thread with the finding a commit brought back, which reopens it for Threads. One a person
-// resolved stays resolved on the page.
+// resolved it refuses: the API can't reopen it on the page, so the finding is posted anew.
 func (p *pr) Reopen(t forge.Thread, sha string, c forge.Finding) error {
+	review, _, _ := strings.Cut(t.ID, ":")
+	var cs []comment
+	if err := call("GET", fmt.Sprintf("%s/pulls/%d/reviews/%s/comments", p.repo, p.n, review), nil, &cs); err != nil {
+		return err
+	}
+	for _, x := range cs {
+		if x.ID == t.Comment && x.Resolver != nil {
+			return fmt.Errorf("thread %s: resolved on the page, which the API can't undo", t.ID)
+		}
+	}
 	return p.reply(t.ID, forge.BackIn(sha, c, func(c forge.Finding) string { return forge.Format(c, "") }))
 }
 

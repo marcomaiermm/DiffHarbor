@@ -279,7 +279,7 @@ func TestResolved(t *testing.T) {
 		"back in":           {comment{}, []forge.Note{addressed, back}, false},
 		"chat resolved":     {comment{}, []forge.Note{thanks, ours("yes, fixed\n\n" + forge.ThreadResolved)}, true},
 		"person resolved":   {person, []forge.Note{thanks}, true},
-		"back after person": {person, []forge.Note{back}, false},
+		"person after back": {person, []forge.Note{back}, true}, // Reopen refuses a person's: this resolve came after
 		"back quoting it":   {comment{}, []forge.Note{addressed, ours(back.Body + forge.ThreadResolved)}, false},
 		"not ours":          {comment{}, []forge.Note{{Body: addressed.Body}}, false},
 	} {
@@ -340,5 +340,28 @@ func TestOpenCloneURL(t *testing.T) {
 	e.Repository.FullName, e.Repository.CloneURL = "owner/demo", "https://evil.example/x.git"
 	if _, err := (&Hub{}).Open(e); err != nil || e.Repository.CloneURL != "https://fj.example/owner/demo.git" {
 		t.Fatalf("%q %v", e.Repository.CloneURL, err)
+	}
+}
+
+func TestReopenRefusesPersonResolved(t *testing.T) {
+	var replies int
+	serve(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /repos/owner/demo/pulls/3/reviews/9/comments":
+			fmt.Fprint(w, `[{"id":21,"path":"a.go","position":8,"resolver":{"login":"dev"}},{"id":22,"path":"b.go","position":8}]`)
+		case "POST /repos/owner/demo/pulls/3/reviews/9/comments":
+			replies++
+		default:
+			t.Errorf("unexpected %s %s", r.Method, r.URL)
+		}
+	})
+	e := &forge.Event{Forge: "forgejo"}
+	e.Repository.FullName, e.PullRequest.Number = "owner/demo", 3
+	p, _ := (&Hub{}).Open(e)
+	if err := p.Reopen(forge.Thread{ID: "9:8:a.go", Comment: 21}, "abc", forge.Finding{}); err == nil || replies != 0 {
+		t.Errorf("person resolved: %v, %d replies", err, replies)
+	}
+	if err := p.Reopen(forge.Thread{ID: "9:8:b.go", Comment: 22}, "abcdef1234", forge.Finding{}); err != nil || replies != 1 {
+		t.Errorf("ours: %v, %d replies", err, replies)
 	}
 }
