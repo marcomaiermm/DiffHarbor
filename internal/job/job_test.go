@@ -166,6 +166,12 @@ func TestReviewAuthorsPerForge(t *testing.T) {
 	if ReviewAuthors = ReviewAuthors[:1]; CheckAuthors([]string{"forgejo", "github"}) != nil {
 		t.Error("forge:login with two forges")
 	}
+	// review.json's authors take no forge prefix: github:marco there lists nobody.
+	ReviewAuthors = nil
+	pr := &skipPR{cfg: `{"authors":["github:marco"]}`}
+	if err := reviewOn(t, pr, "github", "opened", "marco"); err != nil || pr.status != "success Skipped: author" {
+		t.Errorf("prefixed authors: %v %q", err, pr.status)
+	}
 }
 
 // reviewAs reviews an open PR into main by login; past the gates it panics on panicForge.

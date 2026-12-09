@@ -120,7 +120,7 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	switch {
 	case !listed(ReviewAuthors, on, login):
 		list = "the server's `REVIEW_AUTHORS`"
-	case !listed(cfg.ReviewAuthors, on, login):
+	case !listed(cfg.ReviewAuthors, "", login): // a repo is on one forge: its authors are bare logins
 		list = "`authors`"
 	}
 	if list != "" && !manual {
