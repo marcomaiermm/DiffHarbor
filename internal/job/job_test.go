@@ -129,9 +129,53 @@ func TestReviewSkipsServerAuthor(t *testing.T) {
 	}
 }
 
+// forgejo:marco lists Forgejo's marco, not a GitHub user of that name; a bare login counts on both.
+func TestReviewAuthorsPerForge(t *testing.T) {
+	t.Cleanup(func() { ReviewAuthors = nil })
+	for _, c := range []struct {
+		authors, on string
+		reviews     bool
+	}{
+		{"forgejo:marco", "forgejo", true},
+		{"Forgejo:Marco", "forgejo", true},
+		{"forgejo:marco", "github", false},
+		{"marco", "forgejo", true},
+		{"marco", "github", true},
+		{"github:marcomaiermm,forgejo:marco", "gitlab", false},
+	} {
+		var err error
+		if ReviewAuthors, err = ParseAuthors(c.authors); err != nil {
+			t.Fatal(err)
+		}
+		pr := &skipPR{cfg: `{}`}
+		err = reviewOn(t, pr, c.on, "opened", "marco")
+		if passed(err) != c.reviews || !c.reviews && (err != nil || pr.status != "success Skipped: author") {
+			t.Errorf("%s on %s: %v %q", c.authors, c.on, err, pr.status)
+		}
+	}
+	for _, v := range []string{" , ", "forgjeo:marco", "forgejo:", "marco,gitlab:"} {
+		if _, err := ParseAuthors(v); err == nil {
+			t.Errorf("%q: no error", v)
+		}
+	}
+	// A bare login only while one forge takes PRs: on two it would let in a stranger of that name on the other.
+	ReviewAuthors = []string{"github:marcomaiermm", "marco"}
+	if CheckAuthors([]string{"github"}) != nil || CheckAuthors([]string{"forgejo", "github"}) == nil {
+		t.Error("bare login with two forges")
+	}
+	if ReviewAuthors = ReviewAuthors[:1]; CheckAuthors([]string{"forgejo", "github"}) != nil {
+		t.Error("forge:login with two forges")
+	}
+}
+
 // reviewAs reviews an open PR into main by login; past the gates it panics on panicForge.
 func reviewAs(t *testing.T, pr *skipPR, action, login string) error {
-	e := &forge.Event{Action: action}
+	return reviewOn(t, pr, "", action, login)
+}
+
+// reviewOn is reviewAs on forge f, "" GitHub.
+func reviewOn(t *testing.T, pr *skipPR, f, action, login string) error {
+	e := &forge.Event{Action: action, Forge: f}
 	e.Repository.ID, e.Repository.DefaultBranch = 1, "main"
 	e.PullRequest.State, e.PullRequest.Head.SHA, e.PullRequest.Base.Ref = "open", strings.Repeat("a", 40), "main"
 	e.PullRequest.User.Login = login
@@ -602,11 +646,23 @@ func TestOtherMention(t *testing.T) {
 
 func TestNewer(t *testing.T) {
 	bot := regexp.MustCompile(`@bot\b`)
-	ours := []forge.Note{{ID: 1, Login: "bot", Ours: true}, {ID: 2, Login: "ann", Body: "why?"}, {ID: 3, Login: "bob", Body: "hm"},
-		{ID: 4, Login: "ann", Body: "and line 9?"}, {ID: 5, Login: "ann", Body: "@bob what do you think?"}, {ID: 6, Login: "ann", Body: "thanks"}}
+	ours := []forge.Note{
+		{ID: 1, Login: "bot", Ours: true},
+		{ID: 2, Login: "ann", Body: "why?"},
+		{ID: 3, Login: "bob", Body: "hm"},
+		{ID: 4, Login: "ann", Body: "and line 9?"},
+		{ID: 5, Login: "ann", Body: "@bob what do you think?"},
+		{ID: 6, Login: "ann", Body: "thanks"},
+	}
 	humans := []forge.Note{{ID: 1, Login: "bob"}, {ID: 2, Login: "ann", Body: "@bot why?"}, {ID: 3, Login: "ann", Body: "also line 9?"}}
-	capped := []forge.Note{{ID: 1, Login: "bot", Ours: true}, {ID: 2, Login: "ann", Body: "why?"},
-		{ID: 3, Ours: true}, {ID: 4, Ours: true}, {ID: 5, Ours: true}, {ID: 6, Login: "ann", Body: "and now?"}}
+	capped := []forge.Note{
+		{ID: 1, Login: "bot", Ours: true},
+		{ID: 2, Login: "ann", Body: "why?"},
+		{ID: 3, Ours: true},
+		{ID: 4, Ours: true},
+		{ID: 5, Ours: true},
+		{ID: 6, Login: "ann", Body: "and now?"},
+	}
 	edited := []forge.Note{{ID: 1, Login: "bot", Ours: true}, {ID: 2, Login: "ann", Body: "why?"}, {ID: 3, Login: "ann", Body: "also why?", Edited: true}}
 	for _, c := range []struct {
 		d     forge.Discussion
@@ -632,8 +688,10 @@ func TestNewer(t *testing.T) {
 
 func TestCommand(t *testing.T) {
 	bot := regexp.MustCompile(`(?i)(^|[^\w.+-])@(bot)\.*([^\w.-]|$)`)
-	for body, want := range map[string]string{"@bot review": "review", "(@bot) review": "review", "(@bot review)": "review)",
-		"@bot, Review all!": "review all!", "@bot thanks": "thanks", "@bot forget foo.": "forget foo.", "@bot agreed?": "agreed?"} {
+	for body, want := range map[string]string{
+		"@bot review": "review", "(@bot) review": "review", "(@bot review)": "review)",
+		"@bot, Review all!": "review all!", "@bot thanks": "thanks", "@bot forget foo.": "forget foo.", "@bot agreed?": "agreed?",
+	} {
 		if got := command(bot, body); got != want {
 			t.Errorf("%q: got %q, want %q", body, got, want)
 		}

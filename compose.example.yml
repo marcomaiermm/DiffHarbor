@@ -61,7 +61,7 @@ services:
       ITSAPLAN_API_KEY: ${ITSAPLAN_API_KEY:-}
       LINEAR_API_KEY: ${LINEAR_API_KEY:-}
       TICKET_PROVIDER: ${TICKET_PROVIDER:-}
-      # Optional: the logins whose PRs get reviewed without asking, on every repo, by commas. Anyone else's runs nothing until a maintainer comments @<bot> review.
+      # Optional: the logins whose PRs get reviewed without asking, on every repo, by commas; forge:login (github:alice,forgejo:al) when the server takes more than one forge. Anyone else's runs nothing until a maintainer comments @<bot> review.
       REVIEW_AUTHORS: ${REVIEW_AUTHORS:-}
       # Optional: PR reports under /r/, at links only the PR's comment has. They hold the PR's code: an SSO in front is still best. Empty = no reports.
       REPORT_URL: ${REPORT_URL:-}

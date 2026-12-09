@@ -89,8 +89,9 @@ func configure() server.Config {
 	ticket.LinearKey, ticket.Provider = os.Getenv("LINEAR_API_KEY"), os.Getenv("TICKET_PROVIDER")
 	job.ReportURL = strings.TrimSuffix(os.Getenv("REPORT_URL"), "/")
 	if v := os.Getenv("REVIEW_AUTHORS"); v != "" {
-		if job.ReviewAuthors = strings.Fields(strings.ReplaceAll(v, ",", " ")); len(job.ReviewAuthors) == 0 {
-			log.Fatal("REVIEW_AUTHORS: no login in it")
+		var err error
+		if job.ReviewAuthors, err = job.ParseAuthors(v); err != nil {
+			log.Fatal("REVIEW_AUTHORS: ", err)
 		}
 	}
 	if u := os.Getenv("REPORT_S3_URL"); u != "" {
