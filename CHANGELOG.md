@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.0](https://github.com/marcomaiermm/DiffHarbor/compare/v0.17.0...v0.18.0) (2026-12-09)
+
+
+### Features
+
+* per-forge entries in REVIEW_AUTHORS ([#175](https://github.com/marcomaiermm/DiffHarbor/issues/175)) ([a11c3af](https://github.com/marcomaiermm/DiffHarbor/commit/a11c3afd1099dcf7bc50ea1fedeb0ab1d1428480))
+
 ## [0.17.0](https://github.com/marcomaiermm/DiffHarbor/compare/v0.16.0...v0.17.0) (2026-12-08)
 
 
