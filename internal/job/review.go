@@ -116,11 +116,11 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	}
 	// Someone else's PR runs none of its code until a maintainer asks: only they can (trusted comments). Both lists
 	// hold where set, so a repo's review.json narrows the server's, never widens it.
-	login, list := pr.User.Login, ""
+	login, on, list := pr.User.Login, cmp.Or(e.Forge, "github"), ""
 	switch {
-	case !listed(ReviewAuthors, login):
+	case !listed(ReviewAuthors, on, login):
 		list = "the server's `REVIEW_AUTHORS`"
-	case !listed(cfg.ReviewAuthors, login):
+	case !listed(cfg.ReviewAuthors, "", login): // a repo is on one forge: its authors are bare logins
 		list = "`authors`"
 	}
 	if list != "" && !manual {
@@ -604,12 +604,56 @@ func again(f forge.Forge) string {
 	return fmt.Sprintf("comment `@%s review`", f.Bot())
 }
 
-// ReviewAuthors is REVIEW_AUTHORS: the logins whose PRs get reviewed without asking on every repo; nil = everyone's.
+// ReviewAuthors is REVIEW_AUTHORS: the logins whose PRs get reviewed without asking on every repo, each forge:login
+// for one forge's PRs or a bare login for any forge's (ParseAuthors, CheckAuthors); nil = everyone's.
 var ReviewAuthors []string
 
-// listed reports whether login is in authors, in any case. A nil list (unset) lists everyone, an empty one nobody.
-func listed(authors []string, login string) bool {
-	return authors == nil || slices.ContainsFunc(authors, func(a string) bool { return strings.EqualFold(a, login) })
+// forgeNames are the values of an Event's Forge: the prefixes REVIEW_AUTHORS takes.
+var forgeNames = []string{"github", "gitlab", "forgejo"}
+
+// ParseAuthors reads REVIEW_AUTHORS, logins by commas or spaces. A prefix that is no forge (a typo) or a prefix
+// without a login is an error: it would list nobody, or someone else.
+func ParseAuthors(v string) ([]string, error) {
+	authors := strings.Fields(strings.ReplaceAll(v, ",", " "))
+	if len(authors) == 0 {
+		return nil, errors.New("no login in it")
+	}
+	for _, a := range authors {
+		f, login, ok := strings.Cut(a, ":")
+		switch {
+		case ok && !slices.Contains(forgeNames, strings.ToLower(f)):
+			return nil, fmt.Errorf("%q: %q is no forge, want one of %s", a, f, strings.Join(forgeNames, ", "))
+		case ok && login == "":
+			return nil, fmt.Errorf("%q: no login after the forge", a)
+		}
+	}
+	return authors, nil
+}
+
+// CheckAuthors fails when the server takes PRs of more than one forge and REVIEW_AUTHORS has a bare login: it would
+// let in that name on each of them, also whoever registers it later on a forge where it is still free.
+func CheckAuthors(forges []string) error {
+	if len(forges) < 2 {
+		return nil
+	}
+	for _, a := range ReviewAuthors {
+		if !strings.Contains(a, ":") {
+			return fmt.Errorf("REVIEW_AUTHORS: %q names no forge, and this server takes %s: write forge:login, e.g. %s:%s",
+				a, strings.Join(forges, " and "), forges[0], a)
+		}
+	}
+	return nil
+}
+
+// listed reports whether the login on forge f is in authors, in any case: a forge:login entry for f or a bare login.
+// f "" takes bare logins only, each entry whole. A nil list (unset) lists everyone, an empty one nobody.
+func listed(authors []string, f, login string) bool {
+	return authors == nil || slices.ContainsFunc(authors, func(a string) bool {
+		if af, al, ok := strings.Cut(a, ":"); ok && f != "" {
+			return strings.EqualFold(af, f) && strings.EqualFold(al, login)
+		}
+		return strings.EqualFold(a, login)
+	})
 }
 
 // botBranch is the branch of a dependency bump, Renovate's or Dependabot's default prefix; botBody is the

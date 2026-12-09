@@ -11,7 +11,7 @@ A repo's own settings, its [`review.json`](../per-repo/), come from the PR's bas
 
 | Variable | |
 |---|---|
-| `REVIEW_AUTHORS` | Optional. The logins whose PRs get reviewed without asking, on every repo, by commas: `alice,bob`, in any case. Anyone else's PR, a fork's too, is skipped with a green status and none of its code runs, until a maintainer comments `@<bot> review`. A repo's [`authors`](../per-repo/#reviewjson-reference) can narrow the list, not widen it. Unlike `authors`, it holds even when a repo's `review.json` is broken or can't be read. A value without a login stops the server. Set it on a server that reviews public repos. |
+| `REVIEW_AUTHORS` | Optional. The logins whose PRs get reviewed without asking, on every repo, by commas: `alice,bob`, in any case. On a server that takes more than one forge, give each its forge, `forge:login`: `github:alice,forgejo:al`. A bare login there would also let in a stranger of that name on the other forge, so it stops the server. The forges are `github`, `gitlab` and `forgejo`; another prefix or one without a login stops the server too. Anyone else's PR, a fork's too, is skipped with a green status and none of its code runs, until a maintainer comments `@<bot> review`. A repo's [`authors`](../per-repo/#reviewjson-reference) can narrow the list, not widen it. Unlike `authors`, it holds even when a repo's `review.json` is broken or can't be read. A value without a login stops the server. Set it on a server that reviews public repos. |
 
 ### GitHub
 
@@ -86,6 +86,8 @@ Add a webhook on the repo or organization: `https://<host>/webhook/forgejo`, typ
 | `FORGEJO_TOKEN` | A bot user's access token with `write:repository`, `write:issue` and `read:user`, the user a collaborator with write access. Its login is the bot: `@<login> review`. Make it a repo admin: Forgejo shows another user's permission only to admins. Without that, on a user's repo everyone with write access counts as a collaborator and only the owner as more; on an organization's repo nobody but its owner is recognised, so nobody else's `@<bot>` gets an answer. |
 | `FORGEJO_READ_TOKEN` | Optional. A token with only `read:repository` for git's fetches. Without it they use the bot's token. Both stay in the server: git fetches through its proxy. |
 | `FORGEJO_WEBHOOK_SECRET` | The webhook's secret. |
+
+With GitHub or GitLab on the same server, [`REVIEW_AUTHORS`](#forges) needs `forgejo:login` for Forgejo's authors.
 
 Differences to GitHub:
 

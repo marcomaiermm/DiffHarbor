@@ -21,6 +21,7 @@ import (
 	"io"
 	"io/fs"
 	"log"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -28,6 +29,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -379,6 +381,9 @@ func Serve(cfg Config) {
 	}
 	if on {
 		forges["forgejo"] = fj
+	}
+	if err := job.CheckAuthors(slices.Sorted(maps.Keys(forges))); err != nil {
+		log.Fatal(err)
 	}
 	for name, f := range forges {
 		handles := []string{f.Bot()}
