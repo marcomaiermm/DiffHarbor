@@ -646,14 +646,13 @@ func CheckAuthors(forges []string) error {
 }
 
 // listed reports whether the login on forge f is in authors, in any case: a forge:login entry for f or a bare login.
-// A nil list (unset) lists everyone, an empty one nobody.
+// f "" takes bare logins only, each entry whole. A nil list (unset) lists everyone, an empty one nobody.
 func listed(authors []string, f, login string) bool {
 	return authors == nil || slices.ContainsFunc(authors, func(a string) bool {
-		af, al, ok := strings.Cut(a, ":")
-		if !ok {
-			af, al = f, a
+		if af, al, ok := strings.Cut(a, ":"); ok && f != "" {
+			return strings.EqualFold(af, f) && strings.EqualFold(al, login)
 		}
-		return strings.EqualFold(af, f) && strings.EqualFold(al, login)
+		return strings.EqualFold(a, login)
 	})
 }
 
