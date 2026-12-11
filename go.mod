@@ -4,7 +4,7 @@ go 1.26.0
 
 // go fetches this toolchain or newer (GOTOOLCHAIN=auto, the default; with local, install it): older ones carry
 // fixed stdlib CVEs (x509, net/http).
-toolchain go1.27.4
+toolchain go1.27.5
 
 require golang.org/x/tools v0.53.0
 
