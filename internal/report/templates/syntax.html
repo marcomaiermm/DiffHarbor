@@ -34,9 +34,9 @@ let hl = null;
 // Shiki loads beside the page: what waits for colors awaits this, the rest draws now
 const ready = (async () => {
   try {
-    const { createHighlighter } = await import("https://cdn.jsdelivr.net/npm/shiki@4.6.0/+esm");
+    const { createHighlighter } = await import("https://cdn.jsdelivr.net/npm/shiki@4.6.1/+esm");
     // the JavaScript engine: Shiki's default is WebAssembly, which the page's CSP blocks
-    const { createJavaScriptRegexEngine } = await import("https://cdn.jsdelivr.net/npm/shiki@4.6.0/dist/engine-javascript.mjs/+esm");
+    const { createJavaScriptRegexEngine } = await import("https://cdn.jsdelivr.net/npm/shiki@4.6.1/dist/engine-javascript.mjs/+esm");
     hl = await createHighlighter({ themes: [], langs: [], engine: createJavaScriptRegexEngine() });
     try {
       await hl.loadTheme(theme === day.name ? day : theme);
