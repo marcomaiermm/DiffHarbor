@@ -2,11 +2,11 @@ FROM golang:1.27-alpine@sha256:cf2fc05a29c7c40e7e14c6528ed5ca016d2b82daa1104c800
 # Pinned so a release tag rebuilds the same checks.
 # actionlint and osv-scanner too: built here on current Go, not Alpine's stale builds.
 RUN CGO_ENABLED=0 go install honnef.co/go/tools/cmd/staticcheck@v0.8.2 \
-    && CGO_ENABLED=0 go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0 && CGO_ENABLED=0 go install golang.org/x/tools/cmd/deadcode@v0.53.0 \
-    && CGO_ENABLED=0 go install golang.org/x/vuln/cmd/govulncheck@v1.10.0 && CGO_ENABLED=0 go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 \
+    && CGO_ENABLED=0 go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0 && CGO_ENABLED=0 go install golang.org/x/tools/cmd/deadcode@v0.54.0 \
+    && CGO_ENABLED=0 go install golang.org/x/vuln/cmd/govulncheck@v1.11.0 && CGO_ENABLED=0 go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 \
     && CGO_ENABLED=0 go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.7.1
 # gitleaks' release pins decompressors with known CVEs (x/crypto too): built in a throwaway module with them bumped.
-RUN mkdir /tmp/gl && cd /tmp/gl && go mod init gl && go get github.com/zricethezav/gitleaks/v8@v8.30.1 golang.org/x/crypto@v0.60.0 \
+RUN mkdir /tmp/gl && cd /tmp/gl && go mod init gl && go get github.com/zricethezav/gitleaks/v8@v8.30.1 golang.org/x/crypto@v0.61.0 \
     github.com/klauspost/compress@v1.20.5 github.com/andybalholm/brotli@v1.3.0 github.com/ulikunitz/xz@v0.5.18 github.com/nwaples/rardecode/v2@v2.4.6 \
     && CGO_ENABLED=0 go build -trimpath -o /go/bin/gitleaks github.com/zricethezav/gitleaks/v8 && rm -rf /tmp/gl
 # Tests run as a user: as root the code drops its children to a repo's uid, which can't write root's temp dirs.
@@ -32,8 +32,8 @@ RUN tailwindcss -i internal/report/styles.css -o /tmp/styles.css --minify && { c
 
 FROM node:26-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e
 # fallow's musl binary needs a CPU with AVX2. apk upgrade: the node image lags Alpine's security fixes (zlib, openssl).
-RUN apk upgrade --no-cache && apk add --no-cache curl git ripgrep fd bash ast-grep shellcheck luacheck zizmor && npm install -g --ignore-scripts --no-audit --no-fund @earendil-works/pi-coding-agent@1.8.0 \
-    squawk-cli@2.74.0 oxlint@1.96.0 oxlint-tsgolint@7.0.2009 oxlint-plugin-react-doctor@0.9.23 fallow@3.54.0 corepack@0.37.0 && npm cache clean --force && corepack enable && mkdir -p /cache /data && chmod 755 /cache && chmod 700 /data
+RUN apk upgrade --no-cache && apk add --no-cache curl git ripgrep fd bash ast-grep shellcheck luacheck zizmor && npm install -g --ignore-scripts --no-audit --no-fund @earendil-works/pi-coding-agent@1.9.1 \
+    squawk-cli@2.75.0 oxlint@1.97.0 oxlint-tsgolint@7.0.2009 oxlint-plugin-react-doctor@0.9.23 fallow@3.56.0 corepack@0.37.0 && npm cache clean --force && corepack enable && mkdir -p /cache /data && chmod 755 /cache && chmod 700 /data
 # codegraph bundles a glibc Node; run its JS on Alpine's Node 26 instead (gcompat for the native kernel).
 # Its Node >=25 guard is for a turboshaft WASM bug; --liftoff-only never tiers up to turboshaft.
 RUN apk add --no-cache gcompat libgcc libstdc++ && npm install -g --ignore-scripts --no-audit --no-fund @colbymchenry/codegraph@1.6.7 && npm cache clean --force \
