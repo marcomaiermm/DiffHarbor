@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.1](https://github.com/marcomaiermm/DiffHarbor/compare/v0.18.0...v0.18.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* **deps:** update all non-major dependencies ([#183](https://github.com/marcomaiermm/DiffHarbor/issues/183)) ([fda530e](https://github.com/marcomaiermm/DiffHarbor/commit/fda530ee7c92a0b6e48cad32b5287a307e892be2))
+
 ## [0.18.0](https://github.com/marcomaiermm/DiffHarbor/compare/v0.17.0...v0.18.0) (2026-12-09)
 
 
