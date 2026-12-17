@@ -32,8 +32,8 @@ RUN tailwindcss -i internal/report/styles.css -o /tmp/styles.css --minify && { c
 
 FROM node:26-alpine@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3
 # fallow's musl binary needs a CPU with AVX2. apk upgrade: the node image lags Alpine's security fixes (zlib, openssl).
-RUN apk upgrade --no-cache && apk add --no-cache curl git ripgrep fd bash ast-grep shellcheck luacheck zizmor && npm install -g --ignore-scripts --no-audit --no-fund @earendil-works/pi-coding-agent@1.9.1 \
-    squawk-cli@2.75.0 oxlint@1.97.0 oxlint-tsgolint@7.0.2009 oxlint-plugin-react-doctor@0.9.23 fallow@3.56.0 corepack@0.37.0 && npm cache clean --force && corepack enable && mkdir -p /cache /data && chmod 755 /cache && chmod 700 /data
+RUN apk upgrade --no-cache && apk add --no-cache curl git ripgrep fd bash ast-grep shellcheck luacheck zizmor && npm install -g --ignore-scripts --no-audit --no-fund @earendil-works/pi-coding-agent@1.10.0 \
+    squawk-cli@2.75.0 oxlint@1.97.0 oxlint-tsgolint@7.0.2009 oxlint-plugin-react-doctor@0.9.23 fallow@3.58.0 corepack@0.37.0 && npm cache clean --force && corepack enable && mkdir -p /cache /data && chmod 755 /cache && chmod 700 /data
 # codegraph bundles a glibc Node; run its JS on Alpine's Node 26 instead (gcompat for the native kernel).
 # Its Node >=25 guard is for a turboshaft WASM bug; --liftoff-only never tiers up to turboshaft.
 RUN apk add --no-cache gcompat libgcc libstdc++ && npm install -g --ignore-scripts --no-audit --no-fund @colbymchenry/codegraph@1.6.7 && npm cache clean --force \
@@ -45,7 +45,7 @@ RUN apk add --no-cache gcompat libgcc libstdc++ && npm install -g --ignore-scrip
 RUN npm install -g --ignore-scripts --no-audit --no-fund typescript@7.1.0-beta && npm cache clean --force && rm -f /usr/local/bin/tsc \
     && find /usr/local/lib/node_modules/typescript/dist \( -name '*.map' -o -name '*.d.ts' \) -delete
 USER node
-RUN pi install npm:@ff-labs/pi-fff@0.11.0 && rm -rf /home/node/.npm
+RUN pi install npm:@ff-labs/pi-fff@0.12.0 && rm -rf /home/node/.npm
 USER root
 COPY --from=build /usr/local/go /usr/local/go
 COPY --from=build /go/bin/staticcheck /go/bin/gitleaks /go/bin/golangci-lint /go/bin/deadcode /go/bin/actionlint /go/bin/osv-scanner /usr/local/bin/tailwindcss /usr/local/bin/
