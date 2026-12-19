@@ -369,7 +369,7 @@ func (r repo) snapshot(ctx context.Context, base string) (string, int, error) {
 		return "", 0, err
 	}
 	// The checkout's own core.excludesFile, which r's git dir doesn't read (the global one it does). -z keeps a
-	// path that ends in a newline; only exit 1, unset, may pass: a config git can't read stops the snapshot, not the rules.
+	// path that ends in a newline. Only exit 1, unset, may pass: any other config error stops the snapshot.
 	ex, err := r.git(ctx, nil, "config", "-z", "--path", "core.excludesFile")
 	var unset *exec.ExitError
 	if err != nil && (!errors.As(err, &unset) || unset.ExitCode() != 1) {
