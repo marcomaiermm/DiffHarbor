@@ -117,6 +117,9 @@ func TestCLIReview(t *testing.T) {
 			t.Fatalf("%s: %d", q, code)
 		}
 	}
+	if code := post(t, srv, "secret", "repo=local/app..backup&base="+sha+"&head="+sha); code == http.StatusBadRequest {
+		t.Fatal("a dir named app..backup is a valid repo name")
+	}
 	evs := events(t, srv, ok)
 	if len(evs) != 3 || evs[0].Status != "queued" || evs[1].Status != "checkout" || evs[2].Type != "error" || evs[2].Need != "history" {
 		t.Fatalf("events %+v", evs)

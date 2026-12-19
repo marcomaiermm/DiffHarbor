@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -100,12 +101,13 @@ func runCLI(ctx context.Context, e *forge.Event) error {
 
 // cliEvent is a line of POST /cli/review's answer.
 type cliEvent struct {
-	Type   string `json:"type"` // status, heartbeat, result or error
-	Status string `json:"status,omitempty"`
-	Result any    `json:"result,omitempty"` // a review.Result
-	Stats  string `json:"stats,omitempty"`
-	Error  string `json:"error,omitempty"`
-	Need   string `json:"need,omitempty"` // "history": send the bundle again with all of it
+	Type   string   `json:"type"` // status, heartbeat, result or error
+	Status string   `json:"status,omitempty"`
+	Result any      `json:"result,omitempty"` // a review.Result
+	Stats  string   `json:"stats,omitempty"`
+	Error  string   `json:"error,omitempty"`
+	Need   string   `json:"need,omitempty"`   // "history": send the bundle again with all of it
+	Failed []string `json:"failed,omitempty"` // the result's files whose review failed
 }
 
 // serveCLIReview is POST /cli/review?repo=&base=&head= with the bundle as the body. The review stops when the CLI
@@ -117,7 +119,7 @@ func serveCLIReview(add func(*forge.Event) bool) http.HandlerFunc {
 		}
 		q := r.URL.Query()
 		repo, base, snap := q.Get("repo"), q.Get("base"), q.Get("head")
-		if !cliRepo.MatchString(repo) || strings.Contains(repo, "..") || !head.MatchString(base) || !head.MatchString(snap) {
+		if !cliRepo.MatchString(repo) || slices.ContainsFunc(strings.Split(repo, "/"), func(p string) bool { return p == "." || p == ".." }) || !head.MatchString(base) || !head.MatchString(snap) {
 			http.Error(w, "want repo=host/path, base= and head= full commit SHAs", http.StatusBadRequest)
 			return
 		}
@@ -161,7 +163,7 @@ func serveCLIReview(add func(*forge.Event) bool) http.HandlerFunc {
 				send(cliEvent{Type: "error", Error: err.Error()})
 				return fmt.Errorf("cli review of %s: %w", repo, err)
 			default:
-				send(cliEvent{Type: "result", Result: res, Stats: stats})
+				send(cliEvent{Type: "result", Result: res, Stats: stats, Failed: res.Failed})
 			}
 			return nil
 		})

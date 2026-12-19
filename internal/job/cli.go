@@ -3,12 +3,12 @@ package job
 import (
 	"context"
 	"diffharbor/internal/agent"
-	"diffharbor/internal/diff"
 	"diffharbor/internal/proc"
 	"diffharbor/internal/review"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // ErrNeedHistory is review.ErrNeedHistory, for the server.
@@ -43,11 +43,11 @@ func ReviewCLI(ctx context.Context, c CLI, progress func(string)) (review.Result
 	if err != nil {
 		return review.Result{}, "", err
 	}
-	d, err := review.Unbundle(ctx, sb, filepath.Join(sb.Cache(), "cli.git"), bundle, c.Base, c.Head)
+	d, err := review.Unbundle(ctx, sb, filepath.Join(sb.Cache(), "cli", c.ID+".git"), bundle, c.Base, c.Head)
 	if err != nil {
 		return review.Result{}, "", err
 	}
-	n := len(diff.Paths(d))
+	n := strings.Count("\n"+d, "\ndiff --git ") // files, deletions too
 	if n == 0 {
 		return review.Result{Comments: []review.Comment{}}, "", nil
 	}

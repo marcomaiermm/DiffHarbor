@@ -186,6 +186,7 @@ git clone -q up src; cd src
 git checkout -q -b feat; echo 1 > b.txt; git add b.txt; git commit -q -m b
 git worktree add -q -b wt ../wt
 echo 2 >> a.txt; echo 1 > c.txt; echo secret > .env; echo staged > e.txt; git add e.txt
+echo 'loc*' > ../excl; git config core.excludesFile "$PWD/../excl"; echo x > local.txt # the checkout's own ignore file
 cd ../wt; echo 1 > d.txt
 chmod -R a-w ../up ../src ../wt`)
 	c.Dir = dir

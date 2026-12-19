@@ -33,7 +33,7 @@ The [quick start](../quick-start/)'s `compose.example.yml` works for this, with 
 ```
 
 ```sh
-docker compose up -d
+docker compose up -d # its dind service needs Sysbox on the host; drop dind and DOCKER_HOST if your tests don't need Docker
 diffharbor connect http://localhost:3000 --token "$(docker compose exec -T diffharbor cat /data/cli-token)"
 ```
 
@@ -61,7 +61,7 @@ This installs the `diffharbor` skill for Claude Code (`~/.claude/skills`), and i
 
 ## What the server gets
 
-- The CLI commits your work tree as it is, in a git dir of its own. Your checkout, its index and its refs stay untouched. Files `.gitignore` excludes stay out.
+- The CLI commits your work tree as it is, in a git dir of its own. Your checkout, its index and its refs stay untouched. Untracked files that `.gitignore` excludes stay out. A tracked file stays in, and so does whatever the history holds.
 - That commit goes up as a git bundle with what came after the base. The first review of a repo sends the whole history, because the server has no copy yet. The server keeps it per repo in its cache, so later reviews send only the new commits.
 - The server names the repo after its `origin`, for example `github.com/acme/api`. Without an origin it uses `local/<dir>`.
 

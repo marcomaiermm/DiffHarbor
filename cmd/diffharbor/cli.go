@@ -288,6 +288,7 @@ func (r repo) git(ctx context.Context, env []string, args ...string) (string, er
 	c := exec.CommandContext(ctx, "git", args...)
 	c.Dir = r.top
 	c.Env = append(os.Environ(), append([]string{"GIT_OPTIONAL_LOCKS=0"}, env...)...)
+	c.WaitDelay = 5 * time.Second // a filter git started can hold the pipes after ctx kills git
 	var out, stderr bytes.Buffer
 	c.Stdout, c.Stderr = &out, &stderr
 	if err := c.Run(); err != nil {
@@ -358,11 +359,20 @@ func (r repo) snapshot(ctx context.Context, base string) (string, int, error) {
 	if _, err := r.git(ctx, nil, "init", "-q", "--bare", gd); err != nil {
 		return "", 0, err
 	}
-	err = errors.Join(
-		os.WriteFile(filepath.Join(gd, "objects", "info", "alternates"), []byte(filepath.Join(r.common, "objects")+"\n"), 0o600),
-		copyFile(filepath.Join(r.common, "info", "exclude"), filepath.Join(gd, "info", "exclude")))
+	exclude := copyFile(filepath.Join(r.common, "info", "exclude"), filepath.Join(gd, "info", "exclude"))
+	if errors.Is(exclude, os.ErrNotExist) {
+		exclude = nil
+	}
+	err = errors.Join(exclude,
+		os.WriteFile(filepath.Join(gd, "objects", "info", "alternates"), []byte(filepath.Join(r.common, "objects")+"\n"), 0o600))
 	if err != nil {
 		return "", 0, err
+	}
+	// The checkout's own core.excludesFile, which r's git dir doesn't read (the global one it does).
+	if ex, _ := r.git(ctx, nil, "config", "--path", "core.excludesFile"); ex != "" {
+		if _, err := r.git(ctx, r.env(), "config", "core.excludesFile", ex); err != nil {
+			return "", 0, err
+		}
 	}
 	// The checkout's index for its stat data: add hashes only what changed. Else, or when git can't use it, HEAD's.
 	idx, _ := r.git(ctx, nil, "rev-parse", "--path-format=absolute", "--git-path", "index")
@@ -405,9 +415,6 @@ func (r repo) writeTree(ctx context.Context, reset bool, head string) (string, e
 
 func copyFile(from, to string) error {
 	b, err := os.ReadFile(from) //nolint:gosec // the checkout's
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
 	if err != nil {
 		return err
 	}
@@ -471,6 +478,7 @@ func readEvents(body io.Reader) (review.Result, string, error) {
 		var ev struct {
 			Type, Status, Stats, Error, Need string
 			Result                           *review.Result
+			Failed                           []string
 		}
 		if err := dec.Decode(&ev); err != nil {
 			if errors.Is(err, io.EOF) {
@@ -485,6 +493,7 @@ func readEvents(body io.Reader) (review.Result, string, error) {
 			if ev.Result == nil {
 				return review.Result{}, "", errors.New("the server's result is empty")
 			}
+			ev.Result.Failed = ev.Failed // review.Result doesn't carry it in JSON
 			return *ev.Result, ev.Stats, nil
 		case "error":
 			if ev.Need == "history" {
