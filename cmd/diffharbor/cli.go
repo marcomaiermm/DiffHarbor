@@ -307,7 +307,8 @@ func openRepo(ctx context.Context, dir string) (repo, error) {
 	if r.common, err = r.git(ctx, nil, "rev-parse", "--path-format=absolute", "--git-common-dir"); err != nil {
 		return r, err
 	}
-	r.origin, _ = r.git(ctx, nil, "remote", "get-url", "origin")
+	origin, _ := r.git(ctx, nil, "remote", "get-url", "origin")
+	r.origin = strings.TrimSpace(origin) // a name for the server, not a path: trimmed as before
 	r.tmp, err = os.MkdirTemp("", "diffharbor-")
 	return r, err
 }
