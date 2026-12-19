@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.19.0](https://github.com/marcomaiermm/DiffHarbor/compare/v0.18.1...v0.19.0) (2026-12-19)
+
+
+### Features
+
+* **cli:** review local changes on a DiffHarbor server ([#189](https://github.com/marcomaiermm/DiffHarbor/issues/189)) ([e58434e](https://github.com/marcomaiermm/DiffHarbor/commit/e58434e16a6f0a1f17b089b3099af183f736b2b7))
+
+
+### Bug Fixes
+
+* **cli:** exclude file path kept exact, unreadable config stops the upload ([#191](https://github.com/marcomaiermm/DiffHarbor/issues/191)) ([be24333](https://github.com/marcomaiermm/DiffHarbor/commit/be2433340386314e68d2e6994d7b537249a06362))
+
 ## [0.18.1](https://github.com/marcomaiermm/DiffHarbor/compare/v0.18.0...v0.18.1) (2026-12-17)
 
 
