@@ -283,7 +283,7 @@ type repo struct {
 	top, common, tmp, origin string
 }
 
-// git runs git in r's checkout with env, its trimmed stdout; nothing it does writes there (no index refresh).
+// git runs git in r's checkout with env, its stdout less the last newline (paths may end in spaces); nothing it does writes there (no index refresh).
 func (r repo) git(ctx context.Context, env []string, args ...string) (string, error) {
 	c := exec.CommandContext(ctx, "git", args...)
 	c.Dir = r.top
@@ -294,7 +294,7 @@ func (r repo) git(ctx context.Context, env []string, args ...string) (string, er
 	if err := c.Run(); err != nil {
 		return "", fmt.Errorf("git %s: %w: %s", args[0], err, strings.TrimSpace(stderr.String()))
 	}
-	return strings.TrimSpace(out.String()), nil
+	return strings.TrimSuffix(out.String(), "\n"), nil
 }
 
 func openRepo(ctx context.Context, dir string) (repo, error) {
@@ -307,7 +307,8 @@ func openRepo(ctx context.Context, dir string) (repo, error) {
 	if r.common, err = r.git(ctx, nil, "rev-parse", "--path-format=absolute", "--git-common-dir"); err != nil {
 		return r, err
 	}
-	r.origin, _ = r.git(ctx, nil, "remote", "get-url", "origin")
+	origin, _ := r.git(ctx, nil, "remote", "get-url", "origin")
+	r.origin = strings.TrimSpace(origin) // a name for the server, not a path: trimmed as before
 	r.tmp, err = os.MkdirTemp("", "diffharbor-")
 	return r, err
 }
@@ -368,8 +369,14 @@ func (r repo) snapshot(ctx context.Context, base string) (string, int, error) {
 	if err != nil {
 		return "", 0, err
 	}
-	// The checkout's own core.excludesFile, which r's git dir doesn't read (the global one it does).
-	if ex, _ := r.git(ctx, nil, "config", "--path", "core.excludesFile"); ex != "" {
+	// The checkout's own core.excludesFile, which r's git dir doesn't read (the global one it does). -z keeps a
+	// path that ends in a newline. Only exit 1, unset, may pass: any other config error stops the snapshot.
+	ex, err := r.git(ctx, nil, "config", "-z", "--path", "core.excludesFile")
+	var unset *exec.ExitError
+	if err != nil && (!errors.As(err, &unset) || unset.ExitCode() != 1) {
+		return "", 0, err
+	}
+	if ex = strings.TrimSuffix(ex, "\x00"); ex != "" {
 		if _, err := r.git(ctx, r.env(), "config", "core.excludesFile", ex); err != nil {
 			return "", 0, err
 		}
