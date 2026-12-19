@@ -66,14 +66,25 @@ func (s *scheduler) add(repo string, e *forge.Event) bool {
 
 // next takes the job to start and its lane, if a slot is free and a lane without a running job has one waiting
 // whose name and PR run nothing; the lane is busy until free. A job of a PR that runs one waits, the lane's others
-// may go first. A repo's answers go before its reviews, as when they shared a queue: a human waits for them.
+// may go first. A repo's answers go before its reviews, as when they shared a queue: a human waits for them. The
+// CLI's reviews go after the forges' jobs: a PR's review is the team's, a CLI's one person's draft.
 func (s *scheduler) next() (string, *forge.Event, bool) {
 	if len(s.busy) >= s.limit {
 		return "", nil, false
 	}
+	for _, cli := range []bool{false, true} {
+		if repo, e, ok := s.take(cli); ok {
+			return repo, e, true
+		}
+	}
+	return "", nil, false
+}
+
+// take is next of the lanes of CLI reviews (cli) or of the others.
+func (s *scheduler) take(cli bool) (string, *forge.Event, bool) {
 	for i, repo := range s.turns {
 		j := s.first(repo)
-		if j < 0 || isReview(s.waiting[repo][j]) && s.first(repo+job.AnswersUID) >= 0 {
+		if j < 0 || isCLI(s.waiting[repo][j]) != cli || isReview(s.waiting[repo][j]) && s.first(repo+job.AnswersUID) >= 0 {
 			continue // keeps its place: its turn comes once its job is done
 		}
 		q := s.waiting[repo]

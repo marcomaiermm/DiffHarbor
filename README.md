@@ -93,6 +93,18 @@ jobs:
 
 [CI job](https://marcomaiermm.github.io/DiffHarbor/ci/): GitLab CI, the report as an artifact, statuses, security. Answers to comments and learnings need the server.
 
+### From your terminal
+
+`diffharbor review` reviews your local changes before you push, on your server or on one on your own machine. It also works for coding agents (`--agent`, `diffharbor skill install`).
+
+```sh
+curl -fsSL https://marcomaiermm.github.io/DiffHarbor/install.sh | sh
+diffharbor connect https://<host> --token <the server's DATA_DIR/cli-token>
+diffharbor review
+```
+
+[CLI](https://marcomaiermm.github.io/DiffHarbor/cli/): a server on localhost, scopes, output, what the server gets.
+
 ## Usage
 
 Reviews run when a PR opens and on every push. Drafts, bot PRs and PRs into other base branches are [skipped](https://marcomaiermm.github.io/DiffHarbor/how-it-works/#drafts-and-skipped-prs). Or ask in a comment:

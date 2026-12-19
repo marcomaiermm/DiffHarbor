@@ -125,6 +125,8 @@ func review(e *forge.Event, giveUp, reviewJob func() error) (err error) {
 func runJob(ctx context.Context, e *forge.Event) error {
 	f := forges[e.Forge]
 	switch {
+	case isCLI(e):
+		return runCLI(ctx, e)
 	case closing(e):
 		return drop(ctx, e)
 	case e.Kind != "pull_request":
@@ -393,7 +395,7 @@ func Serve(cfg Config) {
 		mentions[name] = forge.MentionOf(handles...)
 		log.Printf("%s as @%s on POST /webhook/%s", name, f.Bot(), name)
 	}
-	if err := proc.Clean(); err != nil { // before any job: a crash's work dirs and leftovers, the cache all repos shared before
+	if err := errors.Join(proc.Clean(), loadCLIToken()); err != nil { // Clean before any job: a crash's work dirs and leftovers, the cache all repos shared before
 		log.Fatal(err)
 	}
 	jobs := newPool(cfg.MaxJobs, runJob)
@@ -405,6 +407,8 @@ func Serve(cfg Config) {
 	http.HandleFunc("GET /install/github", in.Page)
 	http.HandleFunc("GET /install/github/callback", in.Callback)
 	http.HandleFunc("GET /healthz", func(http.ResponseWriter, *http.Request) {}) // up: the image's HEALTHCHECK
+	http.HandleFunc("GET /cli", serveCLIInfo)
+	http.HandleFunc("POST /cli/review", serveCLIReview(jobs.add))
 	http.HandleFunc("POST /webhook/{forge}", func(w http.ResponseWriter, r *http.Request) {
 		f := forges[r.PathValue("forge")]
 		if f == nil {

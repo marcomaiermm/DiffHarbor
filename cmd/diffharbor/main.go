@@ -6,6 +6,7 @@
 //	diffharbor stats [repo] print what became of the findings of closed PRs, per repo: owner/repo, gitlab/group/project
 //	diffharbor ci    review the PR of the GitHub Actions or GitLab CI job it runs in
 //	diffharbor vta   the calls VTA resolves in the Go module of cwd (report runs it)
+//	diffharbor review|skill|update|version  the CLI for the dev loop, see cli.go
 //	go test         self-check
 package main
 
@@ -132,6 +133,9 @@ func main() {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
+		return
+	}
+	if len(os.Args) > 1 && cli(os.Args[1], os.Args[2:]) { // the CLI's: review, skill, update, version
 		return
 	}
 	log.Printf("diffharbor %s", version)

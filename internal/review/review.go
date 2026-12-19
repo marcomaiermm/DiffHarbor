@@ -418,6 +418,7 @@ func Analyze(ctx context.Context, in Input) (Result, string, error) {
 	}
 	head := fmt.Sprintf("# %s\n\n%s\n\n%s%s%s%s", in.Title, text.Truncate(in.Body, 2000), commits, in.Ticket, docsBlock(in.Docs), hints.String())
 	vm := cmp.Or(verify, agent.PassModel(rm, cmp.Or(map[string]string{"high": "high"}[lvl], "medium")))
+	log.Printf("review: %d part(s) with %s, verified by %s", len(in.Parts), m, vm)
 	sem := make(chan struct{}, partsAtOnce)
 	in.repros, in.reproSlot = new(atomic.Int32), make(chan struct{}, 1)
 	ps := make([]part, len(in.Parts))
@@ -603,6 +604,7 @@ func runPart(ctx context.Context, in Input, name string, prompt func(d string) s
 		}
 		return !in.Settings.Keep(c)
 	})
+	log.Printf("review%s: %d finding(s) to verify", name, len(r.Comments)) // progress: a run takes minutes
 	if len(r.Comments) == 0 && len(r.Fixed) == 0 {
 		return part{r: r}
 	}
@@ -693,6 +695,7 @@ func runPart(ctx context.Context, in Input, name string, prompt func(d string) s
 	if len(rejected) > 0 && len(kept) > 0 {
 		kept, dropped = repeats(ctx, in, name, vm, sys, sem, kept, dropped, rejected)
 	}
+	log.Printf("verify%s: kept %d of %d", name, len(kept), len(r.Comments))
 	p := part{r: r, found: len(r.Comments), kept: len(kept), verified: true, rechecked: rechecked}
 	p.r.Fixed, p.r.Comments, p.r.Dropped = fixed, kept, dropped
 	return p

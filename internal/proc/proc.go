@@ -65,19 +65,19 @@ func owner(fi os.FileInfo) int { return int(fi.Sys().(*syscall.Stat_t).Uid) }
 
 func workDir() string { return filepath.Join(CacheDir, "work") }
 
-// cacheDir is the tool caches; as root the user's own: a PR's code can't change what another repo's jobs run (a
+// Cache is the tool caches, and the CLI's repo (review.Unbundle); as root the user's own: a PR's code can't change what another repo's jobs run (a
 // GOCACHE entry, a package in the pnpm store, corepack's pnpm).
-func (s *Sandbox) cacheDir() string {
+func (s *Sandbox) Cache() string {
 	if !AsPi {
 		return CacheDir
 	}
 	return filepath.Join(CacheDir, strconv.Itoa(int(s.uid)))
 }
 
-// ToolEnv points the caches for installs and builds the checks and Pi's bash run at cacheDir (pnpm store and work
+// ToolEnv points the caches for installs and builds the checks and Pi's bash run at Cache (pnpm store and work
 // dirs share a volume: hardlinks).
 func (s *Sandbox) ToolEnv() []string {
-	c := s.cacheDir()
+	c := s.Cache()
 	return []string{
 		"CI=1", "XDG_CACHE_HOME=" + c, "npm_config_cache=" + c + "/npm",
 		"npm_config_store_dir=" + c + "/pnpm-store", "pnpm_config_store_dir=" + c + "/pnpm-store",
@@ -187,7 +187,7 @@ func Workspace(repo string) (*Sandbox, error) {
 	s := &Sandbox{uid: uid, home: "/nonexistent"}
 	// Each job: its code may have closed its cache to itself or opened it to the other users. Chmod follows a
 	// symlink, but only root writes CacheDir (Clean): none can stand in for the dir.
-	c := s.cacheDir()
+	c := s.Cache()
 	if err := errors.Join(os.MkdirAll(c, 0o700), os.Lchown(c, int(uid), int(uid)), os.Chmod(c, 0o700)); err != nil {
 		return nil, err
 	}
