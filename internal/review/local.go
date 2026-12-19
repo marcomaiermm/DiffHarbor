@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -28,43 +29,135 @@ func Tree(ctx context.Context, sb *proc.Sandbox, cwd, title string, closed []Com
 	if err != nil {
 		return Result{}, "", err
 	}
-	b, _ := os.ReadFile(filepath.Join(cwd, "review.json")) //nolint:gosec // the local run reads your own tree
+	read := func(n string) ([]byte, error) { return os.ReadFile(filepath.Join(cwd, n)) } //nolint:gosec // the local run reads your own tree
+	return local(ctx, Input{Sandbox: sb, Title: title, Closed: closed}, cwd, diff.Unquote(string(out)), read, large, nil)
+}
+
+// Local reviews d, the diff Unbundle made in sb, like a PR of its commits. learnings gives the learnings and decline
+// lines of the repo for review.json's settings: the server's, as for its PRs.
+func Local(ctx context.Context, sb *proc.Sandbox, d string, learnings func(Learnings) (string, string)) (Result, string, error) {
+	if err := sb.Pin(); err != nil {
+		return Result{}, "", err
+	}
+	root, err := sb.Pinned() // as root, in the clone: its symlinks don't reach out of it
+	if err != nil {
+		return Result{}, "", err
+	}
+	defer root.Close()
+	return local(ctx, Input{Sandbox: sb, Commits: Messages(ctx, sb)}, sb.Repo(), d, root.ReadFile, false, learnings)
+}
+
+// local reviews raw, the diff of the checkout dir, with in's Sandbox, Title, Commits and Closed and the review.json,
+// rules, skills and check scripts of dir; read reads its files. learnings, if not nil, gives the learnings and decline
+// lines to follow.
+func local(ctx context.Context, in Input, dir, raw string, read func(string) ([]byte, error), large bool, learnings func(Learnings) (string, string)) (Result, string, error) {
+	sb := in.Sandbox
+	b, _ := read("review.json")
 	cfg, err := LoadSettings(string(b))
 	if err != nil {
 		return Result{}, "", fmt.Errorf("review.json: %w", err)
 	}
 	rules := cfg.ReadRules(func(names ...string) string {
 		for _, n := range names {
-			if b, err := os.ReadFile(filepath.Join(cwd, n)); err == nil { //nolint:gosec // your own tree
+			if b, err := read(n); err == nil {
 				return string(b)
 			}
 		}
 		return ""
 	})
 	for _, d := range cfg.SkillPaths() {
-		if rd := filepath.Join(cwd, d); proc.Exists(rd) { // -L: symlinked dev skills become real copies, as from the API
-			if err := os.MkdirAll(filepath.Join(sb.Dir, "skills"), 0o755); err != nil {
+		if rd := filepath.Join(dir, d); proc.Exists(rd) { // -L: symlinked dev skills become real copies, as from the API
+			skills := filepath.Join(sb.Dir, "skills") // the job's user's, as is the copy
+			if _, err := proc.Run(sb.Command(ctx, dir, nil, "mkdir", "-p", skills)); err != nil {
 				return Result{}, "", err
 			}
-			if _, err := proc.Run(sb.Command(ctx, cwd, nil, "cp", "-rL", rd, filepath.Join(sb.Dir, "skills", "repo"))); err != nil {
+			if _, err := proc.Run(sb.Command(ctx, dir, nil, "cp", "-rL", rd, filepath.Join(skills, "repo"))); err != nil {
 				return Result{}, "", err
 			}
 			break
 		}
 	}
-	var scripts []checks.Script
 	for _, p := range cfg.CheckPaths() {
-		if f := filepath.Join(cwd, p); proc.Exists(f) {
-			scripts = append(scripts, checks.Script{Name: p, File: f})
+		if f := filepath.Join(dir, p); proc.Exists(f) {
+			in.Checks = append(in.Checks, checks.Script{Name: p, File: f})
 		}
 	}
-	raw := diff.Unquote(string(out))
-	skip, note := diff.Analyze(raw).Unread(cwd, func(p string) bool { return !cfg.Ignored(p) })
-	parts, _ := diff.Filter(raw, cwd, nil, func(p string) bool { return skip[p] || cfg.Ignored(p) }, cfg.Parts(large))
+	skip, note := diff.Analyze(raw).Unread(dir, func(p string) bool { return !cfg.Ignored(p) })
+	parts, _ := diff.Filter(raw, dir, nil, func(p string) bool { return skip[p] || cfg.Ignored(p) }, cfg.Parts(large))
 	if len(parts) > 0 {
 		parts[len(parts)-1] += note
 	}
-	return Analyze(ctx, Input{Agent: agent.Pi{}, Sandbox: sb, Title: title, Parts: parts, Deleted: diff.Deleted(raw), Trusted: TrustedContext(rules, "", ""), Checks: scripts, Closed: closed, Settings: cfg})
+	var learned, declined string
+	if learnings != nil {
+		learned, declined = learnings(cfg.Learnings)
+	}
+	in.Agent, in.Parts, in.Deleted, in.Trusted, in.Settings = agent.Pi{}, parts, diff.Deleted(raw), TrustedContext(rules, learned, declined), cfg
+	return Analyze(ctx, in)
+}
+
+// gitEnv lets git read a repo of another owner and keeps it from starting what the repo's config names (fsmonitor)
+// and from refreshing an index it only reads.
+var gitEnv = []string{
+	"GIT_OPTIONAL_LOCKS=0", "GIT_CONFIG_COUNT=2", "GIT_CONFIG_KEY_0=safe.directory", "GIT_CONFIG_VALUE_0=*",
+	"GIT_CONFIG_KEY_1=core.fsmonitor", "GIT_CONFIG_VALUE_1=false",
+}
+
+// gitIn is git's trimmed stdout in dir, as sb's user, with gitEnv and env.
+func gitIn(ctx context.Context, sb *proc.Sandbox, dir string, env []string, args ...string) (string, error) {
+	out, err := proc.Run(sb.Command(ctx, dir, append(slices.Clone(gitEnv), env...), "git", args...))
+	if err != nil {
+		return "", fmt.Errorf("git %s: %w", args[0], err)
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
+// ErrNeedHistory is a bundle whose base the cache lacks: the CLI sends the whole history then.
+var ErrNeedHistory = errors.New("the server lacks the base commit: send the history")
+
+// cliRef is the ref a CLI's bundle holds its snapshot commit in.
+const cliRef = "refs/heads/diffharbor"
+
+// Unbundle fetches bundle, the CLI's git bundle of its snapshot commit head (cliRef) with the history since base or
+// all of it, into cache, a bare repo of sb's user that it makes if missing and that keeps what came for the next
+// review. It makes sb's Repo a checkout of head that shares cache's objects and returns the diff from base.
+// ErrNeedHistory when cache lacks base or a commit the bundle builds on.
+func Unbundle(ctx context.Context, sb *proc.Sandbox, cache, bundle, base, head string) (string, error) {
+	git := func(dir string, args ...string) (string, error) { return gitIn(ctx, sb, dir, nil, args...) }
+	if !proc.Exists(filepath.Join(cache, "HEAD")) {
+		if _, err := git(sb.Dir, "init", "-q", "--bare", cache); err != nil {
+			return "", err
+		}
+	}
+	if _, err := git(cache, "bundle", "verify", bundle); err != nil { // -q would leave out why
+		if strings.Contains(err.Error(), "prerequisite") {
+			return "", ErrNeedHistory
+		}
+		return "", err
+	}
+	if _, err := git(cache, "fetch", "-q", "--no-tags", bundle, "+"+cliRef+":"+cliRef); err != nil {
+		return "", err
+	}
+	if got, err := git(cache, "rev-parse", "--verify", cliRef+"^{commit}"); err != nil || got != head {
+		return "", fmt.Errorf("the bundle holds %q, not the commit %s", got, head)
+	}
+	if _, err := git(cache, "cat-file", "-e", base+"^{commit}"); err != nil {
+		return "", ErrNeedHistory
+	}
+	repo := sb.Repo()
+	if _, err := git(sb.Dir, "clone", "-q", "--shared", "--no-checkout", cache, repo); err != nil {
+		return "", err
+	}
+	for _, args := range [][]string{{"checkout", "-q", "--detach", head}, {"update-ref", "refs/base", base}} {
+		if _, err := git(repo, args...); err != nil {
+			return "", err
+		}
+	}
+	out, err := proc.Run(sb.Command(ctx, repo, gitEnv, "git", "diff", "-M", "--no-color", "--no-ext-diff", "--no-textconv",
+		"--no-relative", "--src-prefix=a/", "--dst-prefix=b/", base, head))
+	if err != nil {
+		return "", fmt.Errorf("git diff: %w", err)
+	}
+	return diff.Unquote(string(out)), nil
 }
 
 // Checkout fetches the PR head and base into sb's Repo with history but without old file contents (blob:none) for
