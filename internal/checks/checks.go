@@ -911,18 +911,21 @@ func CITests(ctx context.Context, sb *proc.Sandbox) string {
 	for _, d := range workflowDirs {
 		in, _ := filepath.Glob(filepath.Join(repo, d, "*.y*ml"))
 		for _, f := range in {
-			f, _ = filepath.Rel(repo, f)
-			fs = append(fs, f)
+			if f, _ = filepath.Rel(repo, f); ciWorkflow.MatchString(f) { // the glob takes ci.y-old.ml too
+				fs = append(fs, f)
+			}
 		}
 	}
-	return ciTests(fs, func(f string) string {
+	f := ciTests(fs, func(f string) string {
 		b, _ := sb.ReadFile(ctx, filepath.Join(repo, f))
 		return string(b)
 	})
+	return f[strings.LastIndex(f, "/")+1:] // its name, "" stays ""
 }
 
 // BaseCI is CITests on the base branch, the refs/base of review.Checkout, read with git: the PR can't change it.
-// files are the CI files there: the workflows and .gitlab-ci.yml.
+// tests is the file's path, not its name: a repo may have a workflow of that name in two of the dirs. files are the
+// CI files there: the workflows and .gitlab-ci.yml.
 func BaseCI(ctx context.Context, sb *proc.Sandbox) (tests string, files []string) {
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
@@ -940,10 +943,12 @@ func BaseCI(ctx context.Context, sb *proc.Sandbox) (tests string, files []string
 	}), files
 }
 
-// workflowDirs are where GitHub, Forgejo and Gitea read workflows.
-var workflowDirs = []string{".github/workflows", ".forgejo/workflows", ".gitea/workflows"}
+// workflowDirs are where GitHub, Forgejo and Gitea read workflows, in git's order: the head's first workflow that
+// runs the tests is the base's (BaseCI lists with ls-tree).
+var workflowDirs = []string{".forgejo/workflows", ".gitea/workflows", ".github/workflows"}
 
-// ciTests is CITests over workflows, the paths of the workflowDirs' *.yml, with read reading a path of the repo.
+// ciTests is the path of the CI file that runs the tests, of workflows, paths in the workflowDirs, and
+// .gitlab-ci.yml; read reads a path of the repo.
 func ciTests(workflows []string, read func(string) string) string {
 	clean := func(f string) string { return yamlComment.ReplaceAllString(read(f), "") }
 	if ciTest.MatchString(clean(".gitlab-ci.yml")) {
@@ -958,7 +963,7 @@ func ciTests(workflows []string, read func(string) string) string {
 			w += clean(c[1] + "/" + path.Base(c[2]))
 		}
 		if ciTest.MatchString(w) {
-			return path.Base(f)
+			return f
 		}
 	}
 	return ""

@@ -224,6 +224,11 @@ func TestCITests(t *testing.T) {
 	if got := CITests(t.Context(), fsb); got != "ci.yaml" {
 		t.Fatalf("a Forgejo workflow runs the tests: %q", got)
 	}
+	os.Remove(filepath.Join(fwf, "ci.yaml"))
+	os.WriteFile(filepath.Join(fwf, "ci.y-old.ml"), []byte("on: pull_request\njobs:\n  t:\n    steps:\n      - run: go test ./...\n"), 0o644)
+	if got := CITests(t.Context(), fsb); got != "" {
+		t.Fatalf("no workflow file: %q", got)
+	}
 	for _, run := range []string{"pnpm run test", "pnpm -r test", "pnpm --filter web run test:unit", "npm test -- --run", "turbo run test", "nx affected -t test"} {
 		if !ciTest.MatchString("run: " + run) {
 			t.Error(run)
@@ -357,7 +362,7 @@ func TestBaseCI(t *testing.T) {
 	git("add", ".")
 	git("commit", "-qm", "head")
 	tests, files := BaseCI(t.Context(), sb)
-	if tests != "test.yml" || !slices.Equal(files, []string{".gitea/workflows/build.yml", ".github/workflows/lint.yml", ".github/workflows/test.yml"}) {
+	if tests != ".github/workflows/test.yml" || !slices.Equal(files, []string{".gitea/workflows/build.yml", ".github/workflows/lint.yml", ".github/workflows/test.yml"}) {
 		t.Errorf("tests %q, files %q", tests, files)
 	}
 	if got := CITests(t.Context(), sb); got != "added.yml" {

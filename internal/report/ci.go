@@ -34,17 +34,13 @@ type Check struct {
 // Failed is a check that blocks the merge: only a failed run does (spec 4).
 func (c Check) Failed() bool { return c.Conclusion == "failure" || c.Conclusion == "timed_out" }
 
-// Edits reports whether files, the PR's paths, change the workflow that runs the tests: tests, the one on the base
-// (checks.CITests), else the workflow file of any check, else, when the forge names none, any CI file.
+// Edits reports whether files, the PR's paths, change the workflow that runs the tests: tests, the path of the one
+// on the base (checks.BaseCI), else the workflow file of any check, else, when the forge names none, any CI file.
 func Edits(files []string, checks []Check, tests string) bool {
 	var want []string
 	switch {
-	case tests == ".gitlab-ci.yml":
-		want = []string{tests}
 	case tests != "":
-		for _, d := range []string{".github", ".forgejo", ".gitea"} {
-			want = append(want, d+"/workflows/"+tests)
-		}
+		want = []string{tests}
 	default:
 		for _, c := range checks {
 			if c.Path != "" {
