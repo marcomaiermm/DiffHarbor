@@ -26,9 +26,11 @@ const day = { name: "tokyo-night-day", type: "light", colors: { "editor.backgrou
     { scope: ["markup.deleted", "invalid"], settings: { foreground: "#c64343" } },
   ] };
 const langs = {{langs}}; // report.Langs: a CI report carries these grammars (Offline)
+// the longest ending counts, x.blade.php before .php; a Dockerfile's and an .env's may be anything
 const lang = path => {
-  const name = path.split("/").pop().toLowerCase();
-  return langs[name === "dockerfile" ? "dockerfile" : name.split(".").pop()];
+  const parts = path.split("/").pop().toLowerCase().replace(/^\./, "").split(".");
+  const end = parts.map((_, i) => parts.slice(i).join(".")).find(e => Object.hasOwn(langs, e));
+  return langs[end ?? (["dockerfile", "env"].includes(parts[0]) ? parts[0] : "")];
 };
 let hl = null;
 // Shiki loads beside the page: what waits for colors awaits this, the rest draws now

@@ -109,3 +109,27 @@ console.log(JSON.stringify({ Pairs: input.map(([d, a]) => mates(d, a)), Chars: c
 		t.Errorf("an emoji cut in two: %v", got.Emoji)
 	}
 }
+
+// The page and a CI report's Offline agree on a file's language.
+func TestLang(t *testing.T) {
+	files := map[string]string{
+		"cmd/main.go": "go", "a/types.d.ts": "typescript", "x.mts": "typescript", "src/a.hpp": "cpp", "Dockerfile": "dockerfile",
+		"deploy/Dockerfile.prod": "dockerfile", ".env": "dotenv", "app/.env.local": "dotenv", "Makefile": "make", "rules.mk": "make",
+		"CMakeLists.txt": "cmake", "notes.txt": "", "views/home.blade.php": "blade", "index.php": "php", "show.html.erb": "erb",
+		"lib/a.ex": "elixir", "Main.scala": "scala", "etc/nginx.conf": "nginx", "app.conf": "", ".editorconfig": "ini", "LICENSE": "",
+		"go.sum": "", "constructor": "", "R/fit.R": "r", "Gemfile": "ruby", "Gemfile.lock": "",
+	}
+	var got map[string]string
+	table, err := json.Marshal(Langs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runJS(t, "const langs = "+string(table)+";\nconst lang = path => {"+script(t, "syntax.html", "const lang = path => {", "\n};")+`
+};
+console.log(JSON.stringify(Object.fromEntries(Object.keys(input).map(f => [f, lang(f) ?? ""]))));`, files, &got)
+	for f, want := range files {
+		if l := lang(f); l != want || got[f] != want {
+			t.Errorf("%s: %q in Go, %q on the page, want %q", f, l, got[f], want)
+		}
+	}
+}
