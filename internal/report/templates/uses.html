@@ -304,7 +304,7 @@ const line2 = j => {
   const s = el("span", "pa-j2", el("i", "", String(j.l)));
   s.translate = false;
   const m = j.mk && new RegExp(`(?<![\\w$])${esc(j.mk)}(?![\\w$])`).exec(j.x);
-  if (m) s.append(el("span", "pa-ja", el("span", "", j.x.slice(0, m.index).replace(/ +$/, s => "\u00a0".repeat(s.length)))), el("span", "pa-jm", el("mark", "cs-um", j.mk)), el("span", "pa-jz", "​" + j.x.slice(m.index + j.mk.length)));
+  if (m) s.append(el("span", "pa-ja", el("span", "", j.x.slice(0, m.index).replace(/ +$/, s => "\u00a0".repeat(s.length)))), el("span", "pa-jm", el("mark", "cs-um", j.mk)), el("span", "pa-jz", "\u200b" + j.x.slice(m.index + j.mk.length)));
   else s.append(el("span", "pa-jz", j.x));
   tintIn(s, j.p);
   return s;
