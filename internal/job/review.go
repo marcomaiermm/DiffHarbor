@@ -204,6 +204,9 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 		}
 	}
 	outline := diff.Analyze(raw)
+	class := diff.Classify(raw) // the whole diff: review.json's ignore list hides no file from it
+	sp.Risk = &class
+	log.Printf("%s %s risk %s", key, sha[:7], class)
 	s.Outline = &outline
 	guide := writesReports() && cfg.Reports(len(prFiles)) // a large PR: a reading order and a report
 	// A diff past diff.Max: in parts once someone asked for them on this PR, else code first up to diff.Max.
@@ -340,7 +343,7 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	sp.stage("analyze")
 	r, stats, err := review.Analyze(ctx, review.Input{
 		Agent: agent.Pi{}, Sandbox: sb, Title: forge.Redact(pr.Title), Body: forge.Redact(pr.Body), Commits: commits, Ticket: tk, Docs: docs, Parts: parts, Deleted: diff.Deleted(raw),
-		Trusted: review.TrustedContext(rules, readLearnings(e.Owner(), e.Repo(), cfg.Learnings), readDeclined(e.Repo(), cfg.Learnings)), Checks: scripts, Registries: regs, Prior: prior, Addressed: addressed, Closed: closed, Near: near, Settings: cfg,
+		Trusted: review.TrustedContext(rules, readLearnings(e.Owner(), e.Repo(), cfg.Learnings), readDeclined(e.Repo(), cfg.Learnings)), Checks: scripts, Registries: regs, Prior: prior, Addressed: addressed, Closed: closed, Near: near, Settings: cfg, Risk: class,
 		Guide: guide && only == nil, // an incremental review sees a few files: the last full one's reading order stays
 	})
 	if err == nil {
@@ -475,7 +478,7 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 			Repo: e.Repository.FullName, Number: pr.Number, Title: pr.Title, URL: pr.HTMLURL, SHA: pr.Head.SHA,
 			Summary: st.Summary, Diagram: st.Diagram, Effort: st.Effort, Decisions: st.Decisions, Story: st.Story, Flow: st.Flow,
 			Brief:       st.Brief,
-			Walkthrough: st.Files, Commits: review.Commits(ctx, sb, read), Outline: outline, Findings: openFindings(threads, open, r),
+			Walkthrough: st.Files, Commits: review.Commits(ctx, sb, read), Outline: outline, Risk: class, Findings: openFindings(threads, open, r),
 			Diff: raw, Routine: r.Routine, Themes: cfg.SyntaxTheme,
 			Others: others(p, e.Key(), raw), Behind: review.Behind(ctx, sb),
 			Conflicts: pr.Mergeable != nil && !*pr.Mergeable, Forge: p.Links(),

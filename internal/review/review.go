@@ -333,6 +333,7 @@ type Input struct {
 	Closed      []Comment         // the other resolved ones: declined, or settled in their thread
 	Near        map[string]bool   // a push's review: the "path:line" it touched. Fresh's drop then runs before verify too, on the reviewer's line and severity
 	Settings    Settings
+	Risk        diff.Risk // the host's class of the whole PR diff: a pass with when "risky" runs on a risky one only
 	Guide       bool          // ask for Result.Flow and Decisions
 	repros      *atomic.Int32 // the repro tests this review ran, of maxRepros
 	reproSlot   chan struct{} // one repro runs at a time: parts share the checkout
@@ -348,7 +349,7 @@ func Analyze(ctx context.Context, in Input) (Result, string, error) {
 	lvl := Level(whole, files)
 	rm, verify := in.Settings.Models()
 	lines := diff.Changed(whole)
-	fs := in.Settings.Finders(lines, append(slices.Clone(in.Deleted), files...))
+	fs := in.Settings.Finders(lines, append(slices.Clone(in.Deleted), files...), in.Risk.Class == "risky")
 	in.split = in.Settings.SuggestsSplit(whole)
 	models := make([]string, len(fs))
 	for k := range fs {

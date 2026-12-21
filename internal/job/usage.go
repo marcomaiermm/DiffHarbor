@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"diffharbor/internal/agent"
+	"diffharbor/internal/diff"
 	"diffharbor/internal/proc"
 	"encoding/json"
 	"log"
@@ -32,6 +33,7 @@ type Spend struct {
 	Dropped      int                `json:"dropped,omitempty"`        // what verify dropped
 	OffPush      int                `json:"off_push,omitempty"`       // kept, then dropped as off a push's lines
 	OffPushEarly int                `json:"off_push_early,omitempty"` // dropped as off a push's lines before verify: not in Findings or Dropped
+	Risk         *diff.Risk         `json:"risk,omitempty"`           // a review's class of its PR, from the diff alone
 	Cost         float64            `json:"cost"`
 	Unread       int                `json:"unread,omitempty"` // sessions that couldn't be read: cost and passes are a floor
 	Passes       []agent.Pass       `json:"passes"`
