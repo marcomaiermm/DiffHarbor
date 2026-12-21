@@ -224,8 +224,8 @@ func (p *pr) Note(id int64, body string) (int64, error) {
 	return c.ID, err
 }
 
-// Threads are our findings' threads. Forgejo's API can't resolve one: our "Addressed in" reply counts as resolved,
-// as a person's resolving does.
+// Threads are our findings' threads. Before Forgejo 18 the API can't resolve one: our "Addressed in" reply counts as
+// resolved, as resolving on the page does.
 func (p *pr) Threads() ([]forge.Thread, error) {
 	cs, err := conversations(p.repo, p.n)
 	if err != nil {
@@ -249,9 +249,9 @@ func (p *pr) Threads() ([]forge.Thread, error) {
 	return ts, nil
 }
 
-// resolved reports whether a thread is resolved. A person's resolving on the page always counts: Reopen leaves such a
-// thread alone, so no "Back in" follows it. Otherwise our answers stand for it, the API can't resolve one: "Addressed
-// in" and chat's resolving answer resolve it, "Back in" reopens it, anyone else's reply leaves it as it was.
+// resolved reports whether a thread is resolved. Resolving on the page always counts: Reopen reopens it there first or
+// leaves it alone, so no "Back in" follows it. Otherwise our answers stand for it, an older Forgejo can't resolve one:
+// "Addressed in" and chat's resolving answer resolve it, "Back in" reopens it, anyone else's reply leaves it as it was.
 func resolved(first comment, rs []forge.Note) bool {
 	if first.Resolver != nil {
 		return true
@@ -320,27 +320,48 @@ func (*pr) Configure(review.Settings) {}
 // Publish has nothing to send: Resolve answers at once.
 func (*pr) Publish() {}
 
-// Resolve answers the thread, which resolves it for Threads: the API can't resolve it on the page.
+// mark resolves the thread of comment id on the page, or with "unresolve" reopens it. Forgejo before 18 has no API
+// for it and answers errNotFound: there our answers alone stand for it in Threads.
+func (p *pr) mark(id int64, action string) error {
+	return call("POST", fmt.Sprintf("%s/pulls/comments/%d/%s", p.repo, id, action), nil, nil)
+}
+
+// Resolve answers the thread, which resolves it for Threads, and resolves it on the page where Forgejo can.
 func (p *pr) Resolve(t forge.Thread, sha string) {
 	if err := p.reply(t.ID, forge.AddressedIn(sha)); err != nil {
+		log.Println("resolve:", err)
+		return
+	}
+	if err := p.mark(t.Comment, "resolve"); err != nil && !errors.Is(err, errNotFound) {
 		log.Println("resolve:", err)
 	}
 }
 
-// Reopen answers the thread with the finding a commit brought back, which reopens it for Threads. One a person
-// resolved it refuses: the API can't reopen it on the page, so the finding is posted anew.
+// Reopen answers the thread with the finding a commit brought back, which reopens it for Threads. One resolved on the
+// page it reopens there first; where Forgejo can't, it refuses, and the finding is posted anew. A failed answer
+// resolves it again: the finding is posted anew, the thread stays as it was.
 func (p *pr) Reopen(t forge.Thread, sha string, c forge.Finding) error {
 	review, _, _ := strings.Cut(t.ID, ":")
 	var cs []comment
 	if err := call("GET", fmt.Sprintf("%s/pulls/%d/reviews/%s/comments", p.repo, p.n, review), nil, &cs); err != nil {
 		return err
 	}
+	reopened := false
 	for _, x := range cs {
 		if x.ID == t.Comment && x.Resolver != nil {
-			return fmt.Errorf("thread %s: resolved on the page, which the API can't undo", t.ID)
+			if err := p.mark(t.Comment, "unresolve"); err != nil {
+				return fmt.Errorf("thread %s: resolved on the page, reopening it: %w", t.ID, err)
+			}
+			reopened = true
 		}
 	}
-	return p.reply(t.ID, forge.BackIn(sha, c, func(c forge.Finding) string { return forge.Format(c, "") }))
+	err := p.reply(t.ID, forge.BackIn(sha, c, func(c forge.Finding) string { return forge.Format(c, "") }))
+	if err != nil && reopened {
+		if e := p.mark(t.Comment, "resolve"); e != nil {
+			log.Println("reopen: resolving again:", e)
+		}
+	}
+	return err
 }
 
 // Post sends one review: findings on diff lines inline, the rest in its body. Forgejo has no suggestion ranges: a
@@ -433,9 +454,18 @@ func (p *pr) Reply(body string) error {
 	return p.reply(p.e.Comment.Discussion, body)
 }
 
-// ResolveDiscussion has nothing to do: the API can't resolve a conversation, chat's answer ending in
+// ResolveDiscussion resolves the thread on the page. Before Forgejo 18 it can't: chat's answer ending in
 // forge.ThreadResolved resolves it for Threads.
-func (*pr) ResolveDiscussion() error { return nil }
+func (p *pr) ResolveDiscussion() error {
+	t, err := p.thread()
+	if err != nil {
+		return err
+	}
+	if err := p.mark(t.comments[0].ID, "resolve"); err != nil && !errors.Is(err, errNotFound) {
+		return err
+	}
+	return nil
+}
 
 func (p *pr) React() {
 	if err := call("POST", fmt.Sprintf("%s/issues/comments/%d/reactions", p.repo, p.e.Comment.ID), map[string]string{"content": "eyes"}, nil); err != nil {
