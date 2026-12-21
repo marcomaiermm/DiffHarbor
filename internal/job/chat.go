@@ -93,7 +93,7 @@ func Slot(n int) string {
 	return "#" + strconv.Itoa(n+1)
 }
 
-// started is what the server knows of a job it starts: its review slot and how long it waited in the queue.
+// started is what the server knows of a job it starts: its review slot and how long it waited for its start.
 type started struct {
 	slot   int
 	waited time.Duration
@@ -101,7 +101,7 @@ type started struct {
 
 type startedKey struct{}
 
-// Started is ctx for a job in review slot n that waited in the queue: its workspace is the slot's, the wait goes in
+// Started is ctx for a job in review slot n that waited for its start: its workspace is the slot's, the wait goes in
 // the usage log.
 func Started(ctx context.Context, n int, waited time.Duration) context.Context {
 	return context.WithValue(ctx, startedKey{}, started{n, waited})

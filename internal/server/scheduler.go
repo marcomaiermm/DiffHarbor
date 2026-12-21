@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"diffharbor/internal/forge"
 	"diffharbor/internal/job"
 	"slices"
@@ -22,7 +23,7 @@ type scheduler struct {
 	waiting map[string][]*forge.Event  // by lane: comments before reviews, a human waits for them; else in order
 	turns   []string                   // the lanes with waiting jobs, the next turn first
 	busy    map[string]busy            // the running jobs, by lane and slot (slotKey)
-	since   map[*forge.Event]time.Time // when each waiting job was queued
+	since   map[*forge.Event]time.Time // when each waiting job's webhook came, or when it was queued without one
 }
 
 // busy is a running job: its lane, its repo's name with the lane's kind, its PR (prKey), and whether it runs beside
@@ -91,11 +92,12 @@ func (s *scheduler) add(repo string, e *forge.Event) bool {
 	for e.Kind != "pull_request" && i > 0 && isReview(q[i-1]) { // after the answers and closes queued before it
 		i--
 	}
-	s.waiting[repo], s.since[e] = slices.Insert(q, i, e), time.Now()
+	s.waiting[repo], s.since[e] = slices.Insert(q, i, e), cmp.Or(e.Received, time.Now())
 	return true
 }
 
-// waited is how long e, a job next just returned, was queued.
+// waited is how long e, a job next just returned, waited: from its webhook (Event.Received), so with what Parse and
+// the handler took before it was queued; a job without one (resumed, the CLI's) from when it was queued.
 func (s *scheduler) waited(e *forge.Event) time.Duration {
 	t, ok := s.since[e]
 	delete(s.since, e)

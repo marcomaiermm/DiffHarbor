@@ -410,6 +410,7 @@ func Serve(cfg Config) {
 	http.HandleFunc("GET /cli", serveCLIInfo)
 	http.HandleFunc("POST /cli/review", serveCLIReview(jobs.add))
 	http.HandleFunc("POST /webhook/{forge}", func(w http.ResponseWriter, r *http.Request) {
+		received := time.Now() // before the body and Parse: Forgejo's and GitLab's make API calls
 		f := forges[r.PathValue("forge")]
 		if f == nil {
 			http.NotFound(w, r)
@@ -438,6 +439,7 @@ func Serve(cfg Config) {
 		if e == nil {
 			return
 		}
+		e.Received = received
 		c, mention := e.Comment, mentions[e.Forge]
 		human := e.Action == "created" && c.User.Type != "Bot" && !c.Ours && trusted[c.AuthorAssociation]
 		switch {
