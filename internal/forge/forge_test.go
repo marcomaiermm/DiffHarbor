@@ -7,8 +7,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -667,5 +669,30 @@ func TestPrune(t *testing.T) {
 	Prune(p, []Thread{thread("a", a, true), thread("b", b, true)}, nil)
 	if got := p.revised[1]; strings.Contains(got, allPromptsFold) || !strings.Contains(got, "**Actionable comments posted: 2**\n\n<h6>") {
 		t.Errorf("all resolved:\n%s", got)
+	}
+}
+
+// Each retry logs host and path, never the query: it may carry a token.
+func TestSendLogsRetry(t *testing.T) {
+	var buf strings.Builder
+	log.SetOutput(&buf)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	calls := 0
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if calls++; calls == 1 {
+			w.Header().Set("Retry-After", "0")
+			w.WriteHeader(http.StatusBadGateway)
+		}
+	}))
+	defer s.Close()
+	get, _ := http.NewRequest(http.MethodGet, s.URL+"/repos/a?token=secret", nil)
+	res, err := Send(s.Client(), get)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	got := buf.String()
+	if !strings.Contains(got, "retrying GET "+get.URL.Host+"/repos/a in 0s: 502 Bad Gateway") || strings.Contains(got, "secret") {
+		t.Fatalf("log: %q", got)
 	}
 }

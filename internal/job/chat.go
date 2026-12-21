@@ -473,6 +473,7 @@ func Chat(ctx context.Context, f forge.Forge, mention *regexp.Regexp, e *forge.E
 	}
 	c := e.Comment
 	if thanks(mention, c.Body) {
+		log.Printf("%s not answered %s comment %d: thanks", e.Key(), c.User.Login, c.ID)
 		return nil
 	}
 	var about, convo strings.Builder
@@ -531,8 +532,13 @@ func Chat(ctx context.Context, f forge.Forge, mention *regexp.Regexp, e *forge.E
 			maintainer = false // a value beside an error is no proof
 		}
 		heard := maintainer || !known
-		if !answers(mention, d, c.Body, heard) || newer(mention, d, c.ID, c.User.Login, heard) {
-			return nil // between humans, for someone else, we said our piece (@us to go on), or they wrote again
+		if !answers(mention, d, c.Body, heard) { // between humans, for someone else, we said our piece (@us to go on)
+			log.Printf("%s not answered %s comment %d: our thread %t, write access %t", e.Key(), c.User.Login, c.ID, d.Ours, heard)
+			return nil
+		}
+		if newer(mention, d, c.ID, c.User.Login, heard) {
+			log.Printf("%s not answered %s comment %d: their newer one answers both", e.Key(), c.User.Login, c.ID)
+			return nil
 		}
 		if !mention.MatchString(c.Body) {
 			key := e.Key()

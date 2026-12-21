@@ -914,3 +914,13 @@ func TestStepClaims(t *testing.T) {
 		t.Errorf("a step inside another's words: %q", kept[0].unshown)
 	}
 }
+
+// moves reads a finding's reported place and severity whole, a space in the path too.
+func TestMoves(t *testing.T) {
+	cs := []Comment{{Path: "my file.go", Line: 12, Severity: "minor"}, {Path: "a.go", Line: 3, Severity: "major"}, {Path: "b.go", Line: 1, Severity: "minor"}}
+	reported(cs)
+	cs[1].Line, cs[2].Severity = 4, "major"
+	if moved, regraded := moves(cs); moved != 1 || regraded != 1 {
+		t.Fatalf("moved %d, regraded %d", moved, regraded)
+	}
+}

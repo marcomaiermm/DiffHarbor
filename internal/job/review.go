@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"log"
 	"maps"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -263,9 +264,10 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 		}
 	}
 
+	base := baseFiles{ctx: ctx, p: p, sb: sb, sha: pr.Base.SHA, token: read, capped: e.Forge != "github"}
 	var scripts []checks.Script
 	for i, path := range cfg.CheckPaths() {
-		if c := p.File(pr.Base.SHA, path); c != "" {
+		if c := base.File(path); c != "" {
 			f := filepath.Join(sb.Dir, fmt.Sprintf("checks-%d.sh", i))
 			if err := sb.WriteFile(ctx, f, []byte(c)); err != nil {
 				return err
@@ -277,7 +279,7 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	var ruled [][2]string // the rules files read: name, text
 	rules := text.Truncate(cfg.ReadRules(func(n ...string) string {
 		for _, name := range n {
-			if t := p.File(pr.Base.SHA, name); t != "" {
+			if t := base.File(name); t != "" {
 				ruled = append(ruled, [2]string{name, t})
 				return t
 			}
@@ -285,8 +287,8 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 		return ""
 	}), 12_100)
 	ruleSet := report.ReadRules(pr.Base.SHA, rules, ruled)
-	rules += p.NestedRules(pr.Base.SHA, files)
-	p.Skills(pr.Base.SHA, cfg.SkillPaths(), filepath.Join(sb.Dir, "skills"))
+	rules += base.NestedRules(files)
+	base.Skills(cfg.SkillPaths(), filepath.Join(sb.Dir, "skills"))
 
 	started := time.Now()
 	var tid, tk string
@@ -314,10 +316,31 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 			}, picks)
 		}
 	}
+	var gates func() (string, error) // the report's gates pass reads the description and tickets only: beside the review
+	if guide {
+		gctx, stop := context.WithCancel(ctx)
+		gates = review.StartGates(gctx, review.TermsInput{Agent: agent.Pi{}, Sandbox: sb, Settings: cfg, Body: forge.Redact(pr.Body), Tickets: tickets.Tickets})
+		defer func() { // a failed or stopped review stops it too; before logUsage reads its session, and sb.Close
+			stop()
+			if gates != nil {
+				_, _ = gates()
+			}
+		}()
+	}
+	var near map[string]bool // a push: minor findings only on what it changed, else every push finds new edge cases
+	if only != nil {
+		since, err := review.Since(ctx, sb, s.State.SHA, read)
+		if err = cmp.Or(ctx.Err(), err); err != nil { // cancelled or git failed, not a force push: review nothing
+			return err
+		}
+		if since != "" {
+			near = diff.RightLines(since, true)
+		}
+	}
 	sp.stage("analyze")
 	r, stats, err := review.Analyze(ctx, review.Input{
 		Agent: agent.Pi{}, Sandbox: sb, Title: forge.Redact(pr.Title), Body: forge.Redact(pr.Body), Commits: commits, Ticket: tk, Docs: docs, Parts: parts, Deleted: diff.Deleted(raw),
-		Trusted: review.TrustedContext(rules, readLearnings(e.Owner(), e.Repo(), cfg.Learnings), readDeclined(e.Repo(), cfg.Learnings)), Checks: scripts, Registries: regs, Prior: prior, Addressed: addressed, Closed: closed, Settings: cfg,
+		Trusted: review.TrustedContext(rules, readLearnings(e.Owner(), e.Repo(), cfg.Learnings), readDeclined(e.Repo(), cfg.Learnings)), Checks: scripts, Registries: regs, Prior: prior, Addressed: addressed, Closed: closed, Near: near, Settings: cfg,
 		Guide: guide && only == nil, // an incremental review sees a few files: the last full one's reading order stays
 	})
 	if err == nil {
@@ -328,16 +351,12 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	}
 	sp.stage("post")
 	sp.Findings, sp.Dropped = len(r.Comments), len(r.Dropped)
-	if only != nil { // a push: minor findings only on what it changed, else every push finds new edge cases
-		since, err := review.Since(ctx, sb, s.State.SHA, read)
-		if err = cmp.Or(ctx.Err(), err); err != nil { // cancelled or git failed, not a force push: post and resolve nothing
-			return err
-		}
-		if since != "" {
+	if only != nil {
+		if near != nil { // again after verify: it lowers severities and moves findings
 			n := len(r.Comments)
-			if r.Comments = review.Fresh(r.Comments, diff.RightLines(since, true)); n > len(r.Comments) {
-				sp.OffPush = n - len(r.Comments)
-				log.Println(key, sp.OffPush, "minor findings and nits off the push dropped")
+			r.Comments = review.Fresh(r.Comments, near)
+			if sp.OffPush, sp.OffPushEarly = n-len(r.Comments), r.OffPush; sp.OffPush+sp.OffPushEarly > 0 {
+				log.Printf("%s minor findings and nits off the push dropped: %d before verify, %d after", key, sp.OffPushEarly, sp.OffPush)
 			}
 		}
 		for i := range r.Comments {
@@ -441,12 +460,13 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	s.Write(banner, reviewed)
 	merge := false // the report's merge status set the commit status
 	if guide {
+		sp.stage("report")
 		st := s.State
 		d := report.Data{
 			Repo: e.Repository.FullName, Number: pr.Number, Title: pr.Title, URL: pr.HTMLURL, SHA: pr.Head.SHA,
 			Summary: st.Summary, Diagram: st.Diagram, Effort: st.Effort, Decisions: st.Decisions, Story: st.Story, Flow: st.Flow,
 			Brief:       st.Brief,
-			Walkthrough: st.Files, Commits: review.Commits(ctx, sb), Outline: outline, Findings: openFindings(threads, open, r),
+			Walkthrough: st.Files, Commits: review.Commits(ctx, sb, read), Outline: outline, Findings: openFindings(threads, open, r),
 			Diff: raw, Routine: r.Routine, Themes: cfg.SyntaxTheme,
 			Others: others(p, e.Key(), raw), Behind: review.Behind(ctx, sb),
 			Conflicts: pr.Mergeable != nil && !*pr.Mergeable, Forge: p.Links(),
@@ -481,7 +501,7 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 		slices.Sort(decls)
 		d.Terms = review.ReadTerms(ctx, review.TermsInput{
 			Agent: agent.Pi{}, Sandbox: sb, Settings: cfg, Body: forge.Redact(pr.Body),
-			Tickets: d.Tickets, Summary: st.Summary, Flow: st.Flow, Walk: st.Files, Findings: d.Findings, Decls: decls,
+			Tickets: d.Tickets, Summary: st.Summary, Flow: st.Flow, Walk: st.Files, Findings: d.Findings, Decls: decls, Gates: gates,
 		})
 		s.State.Secret = reportSecret(s.State.Secret)
 		var now report.Version
@@ -502,6 +522,89 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 		sp.Result = "partial"
 	}
 	return nil
+}
+
+// baseFiles reads the base's files for the trusted context from the checkout, where git has the base commit: on
+// some forges each file or dir is an API call of seconds. The commit's, never the head's or the work tree's: the
+// PR's author writes those. Each read the checkout can't answer goes to the forge, as before: no commit, a git error,
+// a name git spells otherwise, a symlink or submodule (the forges follow links, each its own way).
+type baseFiles struct {
+	ctx        context.Context
+	p          forge.PR
+	sb         *proc.Sandbox
+	sha, token string
+	capped     bool // NestedRules reads 40 dirs: the forges that list each dir, all but GitHub's one tree
+}
+
+// regular is a file's mode, not a symlink's, a dir's or a submodule's.
+func regular(mode string) bool { return mode == "100644" || mode == "100755" }
+
+// entries lists names at the base, ok false where the forge must answer: one isn't spelled as git spells it.
+func (b baseFiles) entries(names ...string) (map[string]review.Entry, bool) {
+	for _, n := range names {
+		if path.Clean(n) != n {
+			return nil, false
+		}
+	}
+	es, err := review.Entries(b.ctx, b.sb, b.sha, names...)
+	return es, err == nil
+}
+
+// File is forge.PR's File at the base: the first of names that exists.
+func (b baseFiles) File(names ...string) string {
+	if es, ok := b.entries(names...); ok {
+		for _, n := range names {
+			e, there := es[n]
+			if !there {
+				continue
+			}
+			if regular(e.Mode) {
+				if s, err := review.Blob(b.ctx, b.sb, e.ID, b.token); err == nil {
+					return s
+				}
+			}
+			return b.p.File(b.sha, names...)
+		}
+		return ""
+	}
+	return b.p.File(b.sha, names...)
+}
+
+// NestedRules is forge.PR's NestedRules at the base: AGENTS.md, else CLAUDE.md, in each dir above files.
+func (b baseFiles) NestedRules(files []string) string {
+	dirs := forge.RuleDirs(files)
+	if b.capped {
+		dirs = dirs[:min(len(dirs), 40)]
+	}
+	ls := make([]string, len(dirs))
+	for i, d := range dirs {
+		ls[i] = d + "/"
+	}
+	es, err := review.Entries(b.ctx, b.sb, b.sha, ls...) // the diff's dirs, as git spells them
+	if err != nil {
+		return b.p.NestedRules(b.sha, files)
+	}
+	pick := map[string]string{}
+	for _, d := range dirs {
+		for _, n := range []string{"CLAUDE.md", "AGENTS.md"} { // AGENTS.md last: it wins
+			if e, there := es[d+"/"+n]; there {
+				if !regular(e.Mode) {
+					return b.p.NestedRules(b.sha, files)
+				}
+				pick[d] = d + "/" + n
+			}
+		}
+	}
+	return forge.Rules(pick, func(f string) string { return b.File(f) })
+}
+
+// Skills is forge.PR's Skills at the base, asked only for the dirs that exist there: a missing one costs the forge a
+// call that fails. The copy stays the forge's, which follows a skill's symlinks.
+func (b baseFiles) Skills(dirs []string, dst string) {
+	if es, ok := b.entries(dirs...); ok {
+		dirs = slices.DeleteFunc(slices.Clone(dirs), func(d string) bool { _, there := es[d]; return !there })
+	}
+	b.p.Skills(b.sha, dirs, dst)
 }
 
 // configNote is the walkthrough's note on a PR whose diff (raw) adds, changes or deletes review.json: the review read

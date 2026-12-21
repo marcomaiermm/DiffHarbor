@@ -1005,3 +1005,15 @@ func TestShutdownPauses(t *testing.T) {
 		t.Fatalf("the paused chat: %s", b)
 	}
 }
+
+// A payload that isn't JSON stays a 200: sent again it fails again. A forge call Parse made gets a 503, to be sent again.
+func TestMalformed(t *testing.T) {
+	var v any
+	syntaxErr, typeErr := json.Unmarshal([]byte("{"), &v), json.Unmarshal([]byte(`{"action":1}`), &forge.Event{})
+	if !malformed(syntaxErr) || !malformed(typeErr) || !malformed(fmt.Errorf("note: %w", syntaxErr)) {
+		t.Errorf("malformed JSON: %v, %v", syntaxErr, typeErr)
+	}
+	if malformed(errors.New("GET /repos/o/r/issues/comments/7: 500 Internal Server Error")) {
+		t.Error("an API failure counts as a bad payload")
+	}
+}

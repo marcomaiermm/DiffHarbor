@@ -13,9 +13,14 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path"
+	"reflect"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func serve(t *testing.T, h http.HandlerFunc) {
@@ -451,5 +456,95 @@ func TestSummaries(t *testing.T) {
 	}
 	if err := p.Revise(2, "second"); err != nil || patched != `{"body":"second"}` {
 		t.Fatalf("%v %q", err, patched)
+	}
+}
+
+// Others lists the open PRs from the issues API, skips this one and keeps the list's order however the diffs finish.
+func TestOthers(t *testing.T) {
+	serve(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/repos/owner/demo/issues" && r.URL.Query().Get("type") == "pulls" && r.URL.Query().Get("sort") == "recentupdate":
+			fmt.Fprint(w, `[{"number":7,"title":"B","html_url":"http://fj/owner/demo/pulls/7","user":{"login":"bo"},"pull_request":{"draft":true}},
+{"number":3,"title":"self","html_url":"x","user":{"login":"dev"},"pull_request":{"draft":false}},
+{"number":5,"title":"A","html_url":"http://fj/owner/demo/pulls/5","user":{"login":"al"},"pull_request":{"draft":false}}]`)
+		case strings.HasSuffix(r.URL.Path, ".diff"):
+			n := strings.TrimSuffix(path.Base(r.URL.Path), ".diff")
+			fmt.Fprintf(w, "diff --git a/f%[1]s.go b/f%[1]s.go\n--- a/f%[1]s.go\n+++ b/f%[1]s.go\n@@ -1 +1 @@\n-x\n+y\n", n)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	p := &pr{repo: "/repos/owner/demo", n: 3}
+	got, err := p.Others()
+	want := []report.Other{
+		{Number: 7, Title: "B", URL: "http://fj/owner/demo/pulls/7", Author: "bo", Draft: true, Files: []string{"f7.go"}},
+		{Number: 5, Title: "A", URL: "http://fj/owner/demo/pulls/5", Author: "al", Files: []string{"f5.go"}},
+	}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if ps, _ := p.Patches(5); ps["f5.go"] == "" {
+		t.Errorf("patches not kept: %v", ps)
+	}
+}
+
+// conversations loads the reviews' comments a few at a time, its threads still in review order, and fails as one call
+// after the other would: with the first failing review's error.
+func TestConversationsAtOnce(t *testing.T) {
+	var (
+		mu        sync.Mutex
+		now, most int // calls at once, under mu
+	)
+	var failing atomic.Bool // then reviews 4 and 9 fail
+	serve(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/repos/owner/demo/pulls/3/reviews" {
+			var rs []string
+			for id := 1; id <= 12; id++ {
+				rs = append(rs, fmt.Sprintf(`{"id":%d,"comments_count":%d}`, id, min(id%6, 1))) // 6 and 12 have none
+			}
+			fmt.Fprint(w, "["+strings.Join(rs, ",")+"]")
+			return
+		}
+		mu.Lock()
+		now++
+		most = max(most, now)
+		mu.Unlock()
+		defer func() { mu.Lock(); now--; mu.Unlock() }()
+		time.Sleep(20 * time.Millisecond)
+		id := strings.Split(r.URL.Path, "/")[7]
+		if failing.Load() && (id == "4" || id == "9") {
+			http.NotFound(w, r)
+			return
+		}
+		fmt.Fprintf(w, `[{"id":%s,"user":{"login":"dev"},"path":"a.go","position":1,"pull_request_review_id":%s}]`, id, id)
+	})
+	ts, err := conversations("/repos/owner/demo", 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []int64
+	for _, c := range ts {
+		got = append(got, c.review)
+	}
+	if want := []int64{1, 2, 3, 4, 5, 7, 8, 9, 10, 11}; !slices.Equal(got, want) {
+		t.Errorf("order: %v, want %v", got, want)
+	}
+	if m := most; m < 2 || m > fetches {
+		t.Errorf("%d at once, want 2 to %d", m, fetches)
+	}
+	failing.Store(true)
+	if _, err := conversations("/repos/owner/demo", 3); err == nil || !strings.Contains(err.Error(), "reviews/4/comments") {
+		t.Errorf("error: %v", err)
+	}
+}
+
+// An answer of the API in broken JSON isn't a JSON error to the caller: the server takes those for a broken payload.
+func TestCallBrokenAnswer(t *testing.T) {
+	serve(t, func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "<html>") })
+	var out struct{}
+	err := call("GET", "/x", nil, &out)
+	var syntax *json.SyntaxError
+	if err == nil || errors.As(err, &syntax) {
+		t.Fatalf("err = %v", err)
 	}
 }

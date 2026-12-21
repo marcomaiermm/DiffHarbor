@@ -428,6 +428,11 @@ func Serve(cfg Config) {
 		}
 		if err != nil {
 			log.Println("bad payload:", err)
+			// A forge API call Parse made failed: the delivery shows as failed and can be sent again. Forgejo only:
+			// GitLab disables a webhook that fails a few times in a row.
+			if r.PathValue("forge") == "forgejo" && !malformed(err) {
+				w.WriteHeader(http.StatusServiceUnavailable)
+			}
 			return
 		}
 		if e == nil {
@@ -456,6 +461,10 @@ func Serve(cfg Config) {
 			e.PullRequest.Number = e.Issue.Number // the walkthrough's box: chat starts a review in parts
 		case e.Kind == "pull_request_review_comment" && human && (c.InReplyTo != 0 || mention.MatchString(c.Body)):
 		default:
+			// a person's reply or mention that gets no answer: say why, the forge shows nothing
+			if e.Action == "created" && c.User.Type != "Bot" && !c.Ours && (c.InReplyTo != 0 || mention.MatchString(c.Body)) {
+				log.Printf("%s#%d comment %d by %s skipped: access %q", e.Repo(), cmp.Or(e.PullRequest.Number, e.Issue.Number), c.ID, c.User.Login, c.AuthorAssociation)
+			}
 			return
 		}
 		seen := *e // the job changes e (Refresh, Chat's review): Seen reads its own
@@ -833,4 +842,12 @@ func retryDrops(add func(*forge.Event) bool) {
 			return // stays for the next round
 		}
 	}
+}
+
+// malformed reports whether Parse's err is the payload's own, broken JSON: sent again it fails again. Any other error
+// is a forge API call Parse made (Forgejo, GitLab), which may work on the next delivery.
+func malformed(err error) bool {
+	var syntax *json.SyntaxError
+	var typ *json.UnmarshalTypeError
+	return errors.As(err, &syntax) || errors.As(err, &typ)
 }

@@ -22,6 +22,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // pr is a pull request; the bot's token reaches every repo its user may write to.
@@ -501,32 +502,48 @@ func (p *pr) CanWrite(login string) (bool, error) {
 	return perm == "owner" || perm == "admin" || perm == "write", err
 }
 
-// Others reads each PR's diff for its files, Forgejo's list has none; Patches reuses them.
+// Others reads each PR's diff for its files, Forgejo's list has none; Patches reuses them. The list comes from the
+// issues API: the pulls list touches git for every PR and took minutes on a busy host, the issues one reads the
+// database only. fetches diffs at a time keep a slow host's 2-4 s each from adding up.
 func (p *pr) Others() ([]report.Other, error) {
 	var ps []struct {
 		Number  int    `json:"number"`
 		Title   string `json:"title"`
 		HTMLURL string `json:"html_url"`
-		Draft   bool   `json:"draft"`
 		User    struct {
 			Login string `json:"login"`
 		} `json:"user"`
+		PR struct {
+			Draft bool `json:"draft"`
+		} `json:"pull_request"`
 	}
-	if err := call("GET", p.repo+"/pulls?state=open&sort=recentupdate&limit=50", nil, &ps); err != nil {
+	if err := call("GET", p.repo+"/issues?type=pulls&state=open&sort=recentupdate&limit=50", nil, &ps); err != nil {
 		return nil, err
+	}
+	fs, errs := make([]map[string]string, len(ps)), make([]error, len(ps))
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, fetches)
+	for i, o := range ps {
+		if o.Number != p.n {
+			wg.Go(func() {
+				slots <- struct{}{}
+				defer func() { <-slots }()
+				fs[i], errs[i] = p.diffs(o.Number)
+			})
+		}
+	}
+	wg.Wait()
+	if i := slices.IndexFunc(errs, func(e error) bool { return e != nil }); i >= 0 {
+		return nil, errs[i]
 	}
 	p.patches = map[int]map[string]string{}
 	var out []report.Other
-	for _, o := range ps {
+	for i, o := range ps {
 		if o.Number == p.n {
 			continue
 		}
-		fs, err := p.diffs(o.Number)
-		if err != nil {
-			return nil, err
-		}
-		p.patches[o.Number] = fs
-		out = append(out, report.Other{Number: o.Number, Title: o.Title, URL: o.HTMLURL, Author: o.User.Login, Draft: o.Draft, Files: slices.Sorted(maps.Keys(fs))})
+		p.patches[o.Number] = fs[i]
+		out = append(out, report.Other{Number: o.Number, Title: o.Title, URL: o.HTMLURL, Author: o.User.Login, Draft: o.PR.Draft, Files: slices.Sorted(maps.Keys(fs[i]))})
 	}
 	return out, nil
 }
