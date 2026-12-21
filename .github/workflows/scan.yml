@@ -28,7 +28,7 @@ jobs:
         run: |
           docker pull "$IMAGE" && docker save "$IMAGE" -o image.tar
           docker run --rm -v "$PWD:/w" --entrypoint osv-scanner "$IMAGE" scan image --archive /w/image.tar --format sarif --output-file /w/osv.sarif || [ $? -eq 1 ]
-      - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+      - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: osv.sarif
           category: osv-scanner-image

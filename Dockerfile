@@ -4,10 +4,10 @@ FROM golang:1.27-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f
 RUN CGO_ENABLED=0 go install honnef.co/go/tools/cmd/staticcheck@v0.8.2 \
     && CGO_ENABLED=0 go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0 && CGO_ENABLED=0 go install golang.org/x/tools/cmd/deadcode@v0.54.0 \
     && CGO_ENABLED=0 go install golang.org/x/vuln/cmd/govulncheck@v1.11.0 && CGO_ENABLED=0 go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 \
-    && CGO_ENABLED=0 go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.7.1
+    && CGO_ENABLED=0 go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.8.0
 # gitleaks' release pins decompressors with known CVEs (x/crypto too): built in a throwaway module with them bumped.
-RUN mkdir /tmp/gl && cd /tmp/gl && go mod init gl && go get github.com/zricethezav/gitleaks/v8@v8.30.1 golang.org/x/crypto@v0.61.0 \
-    github.com/klauspost/compress@v1.20.5 github.com/andybalholm/brotli@v1.3.0 github.com/ulikunitz/xz@v0.5.18 github.com/nwaples/rardecode/v2@v2.4.6 \
+RUN mkdir /tmp/gl && cd /tmp/gl && go mod init gl && go get github.com/zricethezav/gitleaks/v8@v8.30.1 golang.org/x/crypto@v0.62.0 \
+    github.com/klauspost/compress@v1.21.0 github.com/andybalholm/brotli@v1.3.0 github.com/ulikunitz/xz@v0.5.18 github.com/nwaples/rardecode/v2@v2.4.6 \
     && CGO_ENABLED=0 go build -trimpath -o /go/bin/gitleaks github.com/zricethezav/gitleaks/v8 && rm -rf /tmp/gl
 # Tests run as a user: as root the code drops its children to a repo's uid, which can't write root's temp dirs.
 RUN apk add --no-cache git && adduser -D -u 1000 node
@@ -33,7 +33,7 @@ RUN tailwindcss -i internal/report/styles.css -o /tmp/styles.css --minify && { c
 FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
 # fallow's musl binary needs a CPU with AVX2. apk upgrade: the node image lags Alpine's security fixes (zlib, openssl).
 RUN apk upgrade --no-cache && apk add --no-cache curl git ripgrep fd bash ast-grep shellcheck luacheck zizmor && npm install -g --ignore-scripts --no-audit --no-fund @earendil-works/pi-coding-agent@1.10.0 \
-    squawk-cli@2.75.0 oxlint@1.97.0 oxlint-tsgolint@7.0.2009 oxlint-plugin-react-doctor@0.9.23 fallow@3.58.0 corepack@0.37.0 && npm cache clean --force && corepack enable && mkdir -p /cache /data && chmod 755 /cache && chmod 700 /data
+    squawk-cli@2.75.0 oxlint@1.98.0 oxlint-tsgolint@7.1.2000 oxlint-plugin-react-doctor@0.9.23 fallow@3.59.0 corepack@0.37.0 && npm cache clean --force && corepack enable && mkdir -p /cache /data && chmod 755 /cache && chmod 700 /data
 # codegraph bundles a glibc Node; run its JS on Alpine's Node 26 instead (gcompat for the native kernel).
 # Its Node >=25 guard is for a turboshaft WASM bug; --liftoff-only never tiers up to turboshaft.
 RUN apk add --no-cache gcompat libgcc libstdc++ && npm install -g --ignore-scripts --no-audit --no-fund @colbymchenry/codegraph@1.6.7 && npm cache clean --force \
@@ -45,7 +45,7 @@ RUN apk add --no-cache gcompat libgcc libstdc++ && npm install -g --ignore-scrip
 RUN npm install -g --ignore-scripts --no-audit --no-fund typescript@7.1.2 && npm cache clean --force && rm -f /usr/local/bin/tsc \
     && find /usr/local/lib/node_modules/typescript/dist \( -name '*.map' -o -name '*.d.ts' \) -delete
 USER node
-RUN pi install npm:@ff-labs/pi-fff@0.12.0 && rm -rf /home/node/.npm
+RUN pi install npm:@ff-labs/pi-fff@0.12.1 && rm -rf /home/node/.npm
 USER root
 COPY --from=build /usr/local/go /usr/local/go
 COPY --from=build /go/bin/staticcheck /go/bin/gitleaks /go/bin/golangci-lint /go/bin/deadcode /go/bin/actionlint /go/bin/osv-scanner /usr/local/bin/tailwindcss /usr/local/bin/
