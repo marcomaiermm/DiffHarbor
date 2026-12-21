@@ -208,7 +208,80 @@ const linear = (table, rows) => el("table", "vh", table.tHead.cloneNode(true), e
   c.removeAttribute("id");
   return c;
 })));
+// In the Guide the two sides line up instead, row by row (Guide stack spec 4): a removed line beside the added one it
+// pairs with, the side without a line hatched, a wrapped line as tall as it needs on both sides.
+const pairs = table => {
+  const box = el("div", "split sx");
+  box.dataset.path = table.dataset.path;
+  const grip = el("span", "sx-grip");
+  grip.title = "Drag to resize the sides";
+  box.append(grip);
+  let rows = [], dels = [], adds = [];
+  const cell = (side, row, no, k) => {
+    const c = el("div", `sx-c sx-${side} ${k}`, el("span", "no", no || ""), el("span", "code", ...(row ? clone(row.cells[2]) : [])));
+    if (row) lineOf.set(row, c);
+    return c;
+  };
+  const flush = () => {
+    for (let i = 0; i < Math.max(dels.length, adds.length); i++) {
+      const d = dels[i], a = adds[i];
+      box.append(d ? cell("l", d, d.dataset.old, "del") : cell("l", null, "", "e"), a ? cell("r", a, a.cells[0].textContent, "add") : cell("r", null, "", "e"));
+    }
+    dels = []; adds = [];
+  };
+  const bar = (b, row) => { flush(); b.classList.add("sx-bar"); box.append(b); lineOf.set(row, b); };
+  for (const row of [...table.tBodies].flatMap(b => [...b.rows])) {
+    const fold = row.closest("tbody.fold");
+    if (row.matches("tr.gone, tr.gout") || fold && !fold.classList.contains("open") && !row.matches("tr.fold-head")) continue;
+    if (row.matches("tr.fold-head")) {
+      const b = el("button", "split-fold" + (fold.classList.contains("open") ? " open" : ""), ...clone(row.querySelector(".fold-toggle")));
+      b.type = "button";
+      b.addEventListener("click", () => { row.querySelector(".fold-toggle").click(); split(table); });
+      bar(b, row);
+    } else if (row.matches("tr.gap")) {
+      const g = el("div", "gap-bar split-gap", ...clone(row.querySelector(".gap-bar")));
+      g.addEventListener("click", e => {
+        const i = [...g.querySelectorAll("button")].indexOf(e.target.closest("button"));
+        if (i >= 0) keep = { table, row, i, prev: row.previousElementSibling, body: row.parentElement };
+        (i < 0 ? row.querySelector(".gap-bar") : row.querySelectorAll("button")[i]).click();
+      });
+      bar(g, row);
+    } else if (row.matches("tr.hunk")) {
+      const orig = row.querySelector(".hunk-seen"), b = orig.cloneNode(true);
+      b.addEventListener("click", e => { e.stopPropagation(); orig.click(); split(table); });
+      bar(el("div", "split-bar", ...[...row.querySelector(".hunk-in").children].map(c => c === orig ? b : c.cloneNode(true))), row);
+    } else if (row.matches("tr.ctx")) {
+      flush();
+      rows.push(row);
+      box.append(cell("l", row, row.dataset.old, "ctx"));
+      const r = cell("r", row, row.cells[0].textContent, "ctx");
+      box.append(r);
+      lineOf.set(row, r);
+    } else if (row.matches("tr.del")) {
+      if (adds.length) flush(); // removed after added: the next change
+      rows.push(row); dels.push(row);
+    } else if (row.matches("tr.add")) {
+      rows.push(row); adds.push(row);
+    } else { // a finding, a declaration's chip
+      const n = el("div", row.matches(".gx-ent") ? "sx-ent" : "split-note", ...clone(row.cells[0]));
+      for (const x of n.querySelectorAll("[id]")) x.removeAttribute("id");
+      bar(n, row);
+    }
+  }
+  flush();
+  for (const c of box.children) c.setAttribute("aria-hidden", "true"); // the copy of the rows reads
+  box.append(linear(table, rows));
+  built.add(table);
+  table.parentElement.querySelector(":scope > .split")?.remove();
+  table.after(box);
+  if (keep?.table === table) {
+    const bs = keep.row.isConnected ? [...lineOf.get(keep.row)?.querySelectorAll("button") || []] : [];
+    (bs[keep.i]?.hidden ? bs.findLast(b => !b.hidden) : bs[keep.i])?.focus();
+    keep = null;
+  }
+};
 const split = table => {
+  if (table.closest(".gv")) return pairs(table);
   if (!table.querySelector("tr.ctx") && !(table.querySelector("tr.del") && table.querySelector("tr.add"))) return; // a new or a deleted file: one side, read whole
   const box = el("div", "split");
   box.dataset.path = table.dataset.path;
