@@ -314,15 +314,17 @@ func TestBares(t *testing.T) {
 		"diff --git a/q.png b/q.png\nnew file mode 100644\nindex 0..2\nBinary files /dev/null and b/q.png differ\n" +
 		"diff --git a/e b/e\ndeleted file mode 100644\nindex 1..0\n" +
 		"diff --git a/big.go b/big.go\nindex 1..2 100644\n" +
+		"diff --git a/c.go b/d.go\nsimilarity index 100%\ncopy from c.go\ncopy to d.go\n" +
 		"diff --git a/r.go b/s.go\nsimilarity index 90%\nrename from r.go\nrename to s.go\n--- a/r.go\n+++ b/s.go\n@@ -1 +1 @@\n-a\n+Binary files x and y differ\n"
 	want := []Bare{
-		{"a b/x.go", "mode 100644 is now 100755"},
-		{"new.go", "renamed from `old.go`"},
-		{"p.png", "binary file, changed"},
-		{"n.png", "renamed from `o.png`; binary file, changed"},
-		{"q.png", "binary file, added"},
-		{"e", "empty file, deleted"},
-		{"big.go", "the diff leaves its lines out"},
+		{"a b/x.go", "modified", "mode 100644 is now 100755"},
+		{"new.go", "renamed", "renamed from `old.go`"},
+		{"p.png", "modified", "binary file, changed"},
+		{"n.png", "renamed", "renamed from `o.png`; binary file, changed"},
+		{"q.png", "added", "binary file, added"},
+		{"e", "deleted", "empty file, deleted"},
+		{"big.go", "modified", "the diff leaves its lines out"},
+		{"d.go", "added", "copied from `c.go`"},
 	}
 	if got := Bares(d); !slices.Equal(got, want) {
 		t.Errorf("got %q", got)

@@ -445,8 +445,12 @@ func Overlap(a, b [][2]int) bool {
 	return false
 }
 
-// Bare is a changed file with no lines in the diff, and what the diff says of it instead, both for a sentence.
-type Bare struct{ Path, What string }
+// Bare is a changed file with no lines in the diff.
+type Bare struct {
+	Path   string
+	Change string // "added" (a copy too), "deleted", "renamed", "modified"
+	What   string // what the diff says of it instead of lines, for a sentence
+}
 
 var (
 	samePaths = regexp.MustCompile(`^diff --git a/(.+)`)
@@ -464,13 +468,13 @@ func Bares(diff string) []Bare {
 		if strings.Contains(f, "\n+++ ") {
 			return
 		}
-		b := Bare{Path: both[:max(len(both)-len(" b/"), 0)/2]} // "x b/x": the two names are one
+		b := Bare{Path: both[:max(len(both)-len(" b/"), 0)/2], Change: "modified"} // "x b/x": the two names are one
 		var what []string
 		if m := bareMoved.FindStringSubmatch(f); m != nil {
-			b.Path = m[3]
+			b.Path, b.Change = m[3], "renamed"
 			verb := "renamed"
 			if m[1] == "copy" {
-				verb = "copied"
+				b.Change, verb = "added", "copied"
 			}
 			what = append(what, verb+" from `"+m[2]+"`")
 		}
@@ -480,8 +484,10 @@ func Bares(diff string) []Bare {
 		}
 		switch m := bareNew.FindStringSubmatch(f); {
 		case m != nil && m[1] == "new":
+			b.Change = "added"
 			what = append(what, kind+", added")
 		case m != nil:
+			b.Change = "deleted"
 			what = append(what, kind+", deleted")
 		case kind == "binary file":
 			what = append(what, kind+", changed")

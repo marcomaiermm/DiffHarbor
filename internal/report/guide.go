@@ -106,6 +106,8 @@ type gfile struct {
 	Open      string    // the hunks the stop shows, their indexes in the file's diff; "" all of them
 	First     bool      // the file of the stop's first picked hunk: its Stop N mark
 	New, Gone bool      // added, deleted
+	Renamed   bool      // and nothing else to show
+	Bare      string    // what the diff says of a file with no lines to show (diff.Bare)
 	Layers    int       // the stops that show it
 	Found     int       // the findings on it the page lists
 	Entities  []gentity // the declarations its shown hunks change
@@ -263,6 +265,10 @@ func (v *view) allFiles(ents map[string][]gentity, moves map[string][]gmove) gst
 	}
 	v.countFound(&st)
 	st.Cards = v.stopCards(&st)
+	for _, b := range v.Bares() {
+		st.Files = append(st.Files, gfile{Path: b.Path, Bare: b.What, New: b.Change == "added", Gone: b.Change == "deleted", Renamed: b.Change == "renamed"})
+	}
+	slices.SortStableFunc(st.Files, func(a, b gfile) int { return byTree(a.Path, b.Path) })
 	return st
 }
 

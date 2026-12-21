@@ -409,13 +409,15 @@ func TestGuideCardsActivity(t *testing.T) {
 }
 
 // The page of all files has each changed file once with all its hunks, a stop's or not, in the file tree's order:
-// folders before files.
+// folders before files, one without lines in its place with what the diff says of it.
 func TestGuideAllFiles(t *testing.T) {
 	paths := []string{"main.go", "svc/z.go", "svc/sub/b.go", "svc/a.go"}
 	var diff strings.Builder
 	for _, p := range paths {
 		diff.WriteString(newFile(p, "package x\n"))
 	}
+	diff.WriteString("diff --git a/old.go b/svc/m.go\nsimilarity index 100%\nrename from old.go\nrename to svc/m.go\n" +
+		"diff --git a/svc/sub/logo.png b/svc/sub/logo.png\nnew file mode 100644\nindex 0..2\nBinary files /dev/null and b/svc/sub/logo.png differ\n")
 	v := prepare(Data{
 		Diff:     diff.String(),
 		Flow:     []review.Step{{Title: "a", Files: []string{"svc/a.go"}}, {Title: "z", Files: []string{"svc/z.go"}}},
@@ -425,9 +427,9 @@ func TestGuideAllFiles(t *testing.T) {
 	g := v.Page.Guide
 	var got []string
 	for _, f := range g.All.Files {
-		got = append(got, fmt.Sprintf("%s %d %d", f.Path, f.Layers, f.Found))
+		got = append(got, strings.TrimSpace(fmt.Sprintf("%s %d %d %s", f.Path, f.Layers, f.Found, f.Bare)))
 	}
-	if want := []string{"svc/sub/b.go 0 0", "svc/a.go 1 0", "svc/z.go 1 0", "main.go 0 1"}; !slices.Equal(got, want) {
+	if want := []string{"svc/sub/b.go 0 0", "svc/sub/logo.png 0 0 binary file, added", "svc/a.go 1 0", "svc/m.go 0 0 renamed from `old.go`", "svc/z.go 1 0", "main.go 0 1"}; !slices.Equal(got, want) {
 		t.Errorf("files %q, want %q", got, want)
 	}
 	if ps := g.Pages(); len(ps) != len(g.Stops)+1 || ps[len(ps)-1].N != 0 || len(g.All.Cards) != len(paths) {

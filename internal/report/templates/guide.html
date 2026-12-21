@@ -13,7 +13,7 @@ shows, one after the other. */}}
 
 
 {{define "gxdd"}}<span class="gx-dd">{{if .Del}}<span class="gx-d">-{{.Del}}</span>{{end}}{{if and .Del .Add}} {{end}}{{if .Add}}<span class="gx-a">+{{.Add}}</span>{{end}}</span>{{end}}
-{{define "gxstat"}}{{if .New}}<span class="gx-dot gx-new" title="Added file"></span>{{else if .Gone}}<span class="gx-dot gx-gone" title="Deleted file"></span>{{else}}<span class="gx-dot gx-mod" title="Modified file"></span>{{end}}{{end}}
+{{define "gxstat"}}{{if .New}}<span class="gx-dot gx-new" title="Added file"></span>{{else if .Gone}}<span class="gx-dot gx-gone" title="Deleted file"></span>{{else if .Renamed}}<span class="gx-dot gx-mod" title="Renamed file"></span>{{else}}<span class="gx-dot gx-mod" title="Modified file"></span>{{end}}{{end}}
 
 {{/* The Guide as an app: a head over a left bar (Stops | Files, the pages, Review tools), the page in a panel, a context
 panel and a rail on the right. Each page scrolls in its own [data-gscroll]. */}}
@@ -105,12 +105,11 @@ panel and a rail on the right. Each page scrolls in its own [data-gscroll]. */}}
     {{range .Files}}<div class="gx-sec gx-fs"><div class="gx-sech gfile" data-file="{{.Path}}"{{with .Open}} data-hunks="{{.}}"{{end}}{{if .First}} data-first="{{$st.N}}"{{end}}{{with .Entities}} data-entities="{{json .}}"{{end}}{{with .Found}} data-found="{{.}}"{{end}}>
       <button type="button" class="gx-ib gx-chv" data-gx="filefold" aria-expanded="true" aria-label="Fold {{.Path}}">{{ico "chevron-down" 16}}</button>{{template "fic" .Path}}{{template "gxstat" .}}<span class="gx-path" title="{{.Path}}"><span class="gx-pd">{{dir .Path}}</span><span class="gx-pn">{{base .Path}}</span></span><button type="button" class="gx-ib gx-xs" data-copy="{{.Path}}" aria-label="Copy the path" title="Copy the path">{{ico "copy" 14}}</button>
       <span class="gx-sp"></span>{{if .Since}}<span class="gx-chip gx-since" title="Changed since the last report"><i class="gx-sdot"></i><span>since last report</span></span>{{end}}{{with .Moved}}<span class="gx-chip">{{plural (len .) "block moved" "blocks moved"}}</span>{{end}}{{template "gxdd" .}}
-      <button type="button" class="gx-ib gx-fb" data-gx="findings" title="Show the findings"><span class="vh">Show the findings</span>{{ico "message-square" 16}}{{with .Found}}<b>{{.}}<span class="vh"> on this file</span></b>{{end}}</button>
+      {{if not .Bare}}<button type="button" class="gx-ib gx-fb" data-gx="findings" title="Show the findings"><span class="vh">Show the findings</span>{{ico "message-square" 16}}{{with .Found}}<b>{{.}}<span class="vh"> on this file</span></b>{{end}}</button>
       {{if gt .Layers 1}}<button type="button" class="gx-chip gx-lay gx-lay0" popovertarget="gx-out" data-gx="instops" title="Shown at {{.Layers}} stops">{{ico "layers" 14}}{{.Layers}} stops</button>{{end}}{{with .Entities}}<button type="button" class="gx-chip gx-lay" popovertarget="gx-out" data-gx="outline" title="Go to a declaration" aria-label="{{plural (len .) "changed declaration" "changed declarations"}}">{{ico "code-xml" 14}}{{len .}}</button>{{end}}
       <span class="gx-uv" role="group" aria-label="Diff view"><button type="button" class="gx-ib" data-diff="unified" aria-pressed="true" aria-label="Unified" title="Unified">{{ico "rows-2" 16}}</button><button type="button" class="gx-ib" data-diff="split" aria-pressed="false" aria-label="Split" title="Split">{{ico "columns-2" 16}}</button></span>
-      <button type="button" class="gx-mv" data-gx="mark" aria-pressed="false">{{ico "circle-check" 16}}<span>Mark viewed</span></button>
-    </div><p class="gx-ws0">Whitespace changes only<button type="button" class="gx-btn" data-gx="showws">Show whitespace</button></p></div>{{end}}
-    {{if not .N}}{{with $.Bares}}<div class="gpanel gbare"><h3>Changed files with no lines to show</h3>{{template "bares" .}}</div>{{end}}{{end}}
+      <button type="button" class="gx-mv" data-gx="mark" aria-pressed="false">{{ico "circle-check" 16}}<span>Mark viewed</span></button>{{end}}
+    </div>{{with .Bare}}<p class="gx-bare">{{md .}}</p>{{else}}<p class="gx-ws0">Whitespace changes only<button type="button" class="gx-btn" data-gx="showws">Show whitespace</button></p>{{end}}</div>{{end}}
     {{range .Elsewhere}}<p class="gelse"><span class="path">{{template "fic" .Path}}{{wb .Path}}</span> is shown at <a class="lnk" href="#stop-{{.Stop}}">stop {{.Stop}}</a></p>{{end}}
     {{if .N}}{{if and (eq .N $n) $g.Left}}<div class="gpanel gleft"><h3>What the stops leave out</h3><p>No stop shows {{$g.NLeft}} of the {{plural $g.NFiles "file" "files"}}: {{template "gleft" $g.Left}}.</p><p><a class="gbtn gprim" href="#covered">Open Review scope</a></p></div>{{end}}
     <p class="gnav">{{if gt .N 1}}<a class="gbtn" href="#stop-{{add .N -1}}">← Stop {{add .N -1}}</a>{{else}}<a class="gbtn" href="#guide">← Overview</a>{{end}}<span class="ghint gkeys"><kbd>j</kbd> <kbd>k</kbd> also move between stops</span>{{if lt .N $n}}<a class="gbtn gprim" href="#stop-{{add .N 1}}">Stop {{add .N 1}} →</a>{{else}}<a class="gbtn{{if not $g.Left}} gprim{{end}}" href="#guide">Back to the overview</a>{{end}}</p>{{end}}
@@ -188,7 +187,7 @@ html[data-view="changes"] .lay { grid-template-columns: minmax(0, 1fr) } /* the 
 .gsi { display: inline-flex; padding-top: 2px; color: var(--ink2) } .gs-blocked .gsi, .gs-blocked .gsh { color: var(--critical) } .gsb { display: flex; flex-direction: column; gap: 4px; min-width: 0 } .gsb p { margin: 0; overflow-wrap: anywhere }
 .gpanel { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 13.5px }
 .gpanel h3, .gstate h2 { margin: 0; font: 500 13px var(--sans); color: var(--ink3) } .gpanel p { margin: 0; overflow-wrap: anywhere }
-.gpanel ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px } .gpanel .bares { list-style: none; padding-left: 0 } .gpanel li { overflow-wrap: anywhere }
+.gpanel ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px } .gpanel li { overflow-wrap: anywhere }
 .gsb p.gsn { color: var(--ink2) }
 .gcalls-t :is(td, th):first-child { white-space: nowrap } .gstate .ln { margin: 0 } .gsh { color: var(--inkhi); font-weight: 500 }
 .grhead h2 { margin: 0; font: 600 20px/1.3 var(--sans); color: var(--inkhi) } .ghint { font-size: 12.5px; color: var(--ink3) } .ghint kbd { font: 11px var(--mono); padding: 0 4px; border: 1px solid var(--line3); border-radius: 4px } @media (hover: none) { .gkeys { display: none } }
@@ -588,7 +587,7 @@ html[data-cb] .gv .diff :is(tr.add, tr.del) > td:nth-child(2) { color: var(--ink
 .gv .diff tr.add .chg, .gv .sx .add .chg { background: color-mix(in oklab, var(--gadd) 22%, transparent); border-radius: 3px } .gv .diff tr.del .chg, .gv .sx .del .chg { background: color-mix(in oklab, var(--gdel) 22%, transparent); border-radius: 3px }
 .gv .diff .chg { color: inherit !important }
 html[data-chg="none"] .gv .diff .chg, html[data-chg="char"] .gv .diff .chg:not(.chc) { background: none !important }
-html[data-ws] .gv .diff tr.ws, html[data-ws] .gx-wso > .file, .gx-ws0 { display: none } html[data-ws] .gx-wso:not(.folded) > .gx-ws0 { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 0; padding: 20px; font: 14px/20px var(--sans); color: var(--ink2) }
+html[data-ws] .gv .diff tr.ws, html[data-ws] .gx-wso > .file, .gx-ws0 { display: none } .gx-bare { margin: 0; padding: 12px 16px; font: 13px/20px var(--sans); color: var(--ink2); overflow-wrap: anywhere } .gx-bare::first-letter { text-transform: uppercase } html[data-ws] .gx-wso:not(.folded) > .gx-ws0 { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 0; padding: 20px; font: 14px/20px var(--sans); color: var(--ink2) }
 .gv :is(.gap-bar, .gother) { min-height: 32px; padding-block: 0; border-top: 0; background: color-mix(in oklab, var(--ink) 14%, var(--diff-bg)); color: var(--ink2); font: 13px/20px var(--sans) }
 .gv .gap-bar:hover, .gv .gother:hover { background: color-mix(in oklab, var(--ink) 18%, var(--diff-bg)) }
 .gv :is(.hunk-in, .split-bar) { min-height: 32px; padding-block: 0; font: 12px/20px var(--mono); background: color-mix(in oklab, var(--ink) 6%, var(--diff-bg)) }
@@ -1283,9 +1282,9 @@ cards, the minimap, search and the keys. Runs inside guidejs: $, $$, gv, root, g
   const fileOf = s => $(".gfile", s).dataset.file;
   const boxOf = s => $("input[data-key]", s);
   const syncViewed = s => {
-    const b = boxOf(s), v = !!b?.checked;
+    const b = boxOf(s), v = !!b?.checked, m = $('[data-gx="mark"]', s);
+    if (!m) return; // no lines, nothing to view
     s.classList.toggle("gx-vw", v);
-    const m = $('[data-gx="mark"]', s);
     m.setAttribute("aria-pressed", v);
     $("span", m).textContent = v ? "Viewed" : "Mark viewed";
     m.hidden = !b;
@@ -1521,7 +1520,7 @@ cards, the minimap, search and the keys. Runs inside guidejs: $, $$, gv, root, g
   const stopOf = new Map(); // a file's first stop
   for (const h of $$(".gpage[data-stop] .gfile", gv)) if (!stopOf.has(h.dataset.file)) stopOf.set(h.dataset.file, h.closest("[data-stop]").dataset.stop);
   const headOf = new Map($$("#g-files .gfile", gv).map(h => [h.dataset.file, h])), paths = [...headOf.keys()];
-  const change = p => { const c = $(".gx-dot", headOf.get(p))?.classList; return c?.contains("gx-new") ? "added" : c?.contains("gx-gone") ? "deleted" : "modified"; };
+  const change = p => $(".gx-dot", headOf.get(p)).title.split(" ")[0].toLowerCase(); // "Added file": added, deleted, renamed or modified
   const folders = paths => {
     const node = { d: new Map(), f: [] };
     for (const p of paths) { let n = node; for (const d of p.split("/").slice(0, -1)) { if (!n.d.has(d)) n.d.set(d, { d: new Map(), f: [] }); n = n.d.get(d); } n.f.push(p); }
@@ -1531,7 +1530,7 @@ cards, the minimap, search and the keys. Runs inside guidejs: $, $$, gv, root, g
     while (!m.f.length && m.d.size === 1) { const [d2, m2] = [...m.d][0]; d += "/" + d2; m = m2; }
     return `<li><button type="button" aria-expanded="true">${icon("chev")}<span class="gx-tt2">${esc(d)}</span></button><ul role="group">${grow(m, leaf)}</ul></li>`;
   }).join("") + n.f.map(p => `<li data-path="${esc(p)}">${leaf(p)}</li>`).join("");
-  const bar = p => ({ added: "ad", deleted: "rm", modified: "" })[change(p)];
+  const bar = p => ({ added: "ad", deleted: "rm", renamed: "rn", modified: "" })[change(p)];
   tree.innerHTML = grow(folders(paths), p => `<a href="#guide-files" data-tree="${esc(p)}" title="${esc(p)}" class="${bar(p)}"><span class="gx-tt2">${esc(baseOf(p))}</span>${bar(p) ? `<span class="gx-tl2" title="${change(p)}">${change(p)[0].toUpperCase()}</span>` : ""}</a>`) + `<li class="i3 gx-nof" hidden>No files match your search.<button type="button" class="gx-btn" data-fclear>Clear search</button></li>`;
   const picker = () => grow(folders($$(".gx-fs", on()).map(fileOf)), p => {
     const n = headOf.get(p)?.dataset.found, now = p === curFile;
@@ -1597,7 +1596,7 @@ cards, the minimap, search and the keys. Runs inside guidejs: $, $$, gv, root, g
     const at = a => /^(.+):(\d+)$/.exec(a || "") || [];
     const out = [
       ...$$("[data-gp]", gv).map(a => { const p = document.getElementById(a.dataset.gp); return { k: "Stops", t: a.dataset.full || a.textContent.trim(), go: a.getAttribute("href"), page: p, chip: p.dataset.stop && "Stop " + p.dataset.stop, sub: $(".gx-why", p)?.textContent || "" }; }),
-      ...paths.map(p => ({ k: "Files", t: p, path: p, chip: change(p), sub: $(".gx-dd", headOf.get(p))?.textContent || "" })),
+      ...paths.map(p => ({ k: "Files", t: p, path: p, chip: change(p), sub: ($(".gx-bare", headOf.get(p).parentElement) || $(".gx-dd", headOf.get(p)))?.textContent || "" })),
       ...$$('[data-ak="finding"]', gv).map(li => { const a = $("a", li), [, path, line] = at(li.dataset.at); return { k: "Findings", t: a.textContent.trim(), go: a.getAttribute("href"), path, line: +line || 0, chip: $(".sev", li)?.textContent.trim() }; }),
       ...Object.entries(SYM).flatMap(([n, ys]) => ys.map(y => ({ k: "Symbols", t: n, sym: n, path: y.path, line: y.line, sig: y.sig, doc: y.doc, chip: { new: "added", signature: "signature" }[y.state] || y.state || y.kind }))), // a name can be declared more than once
     ];
