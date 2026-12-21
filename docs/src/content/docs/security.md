@@ -37,7 +37,7 @@ Within that:
   - The loopback network, abstract unix sockets included: it could talk to a port or socket another job listens on.
   - The process list, arguments included. Tokens, prompts, rules and learnings stay out of it (git's token goes in a header from a file, npm's and the models' in the env, prompts in files and stdin), unless a repo's own scripts put them in a command's arguments. The changed files' paths, commit SHAs, test names and the bumped npm packages' names and versions are in it.
   - The container's memory, CPUs and processes: one PR's memory hog or fork bomb can starve the other jobs or get them killed. Raise `mem_limit`, `cpus` and `pids_limit` with `MAX_JOBS`.
-- From `MAX_JOBS=3` on that also holds between two PRs of one repo, unless one comes from a fork: a fork's PR is reviewed beside no other review of its repo, and so is a review a comment asks for. An answer or another repo's job may still run beside it.
+- From `MAX_JOBS=3` on that also holds between two PRs of one repo, unless one comes from a fork: a fork's PR is reviewed beside no other review of its repo, and so is a review a comment asks for when the comment's event doesn't name the PR's head repo (GitHub, Forgejo). An answer or another repo's job may still run beside it.
 - That's fine when all repos belong to one team. Keep `MAX_JOBS=1` (the default) when untrusted repos or forks of different owners are reviewed side by side.
 
 ## Each repo

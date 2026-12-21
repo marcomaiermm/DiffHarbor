@@ -32,11 +32,12 @@ type busy struct {
 	alone          bool
 }
 
-// busyOf is e's job on lane repo. Alone is a PR whose head isn't the repo's own, a fork's: its author needn't be the
-// team's, and jobs that run at once share /tmp, the loopback network and the process list. So is a comment's review,
-// whose payload doesn't say, and an event of a forge that names no head repo.
+// busyOf is e's job on lane repo. Alone is a review lane's job of a PR whose head isn't the repo's own, a fork's: its
+// author needn't be the team's, and jobs that run at once share /tmp, the loopback network and the process list. So
+// is one whose event doesn't name the head repo: a comment's review on GitHub and Forgejo.
 func busyOf(repo string, e *forge.Event) busy {
-	return busy{repo, lane(e.Repo(), e), prKey(e), e.PullRequest.Head.Repo.ID != e.Repository.ID}
+	alone := !strings.HasSuffix(repo, job.AnswersUID) && e.PullRequest.Head.Repo.ID != e.Repository.ID
+	return busy{repo, lane(e.Repo(), e), prKey(e), alone}
 }
 
 // slots is how many jobs of lane run at once: one answer, limit-1 reviews (one with a limit of 1).
@@ -148,8 +149,8 @@ func (s *scheduler) take(cli bool) (string, int, *forge.Event, bool) {
 
 // first is the index of the first job of lane repo that may start now, -1 for none: the lane has a slot free, and
 // neither the job's PR nor another repo of its name runs a job. A fork's job (alone) runs beside none of its lane.
-// Nothing passes a waiting close, later jobs don't hold up its delete, nor a waiting fork's job, which would never
-// find the lane empty.
+// Nothing passes a waiting close, later jobs don't hold up its delete, nor, where reviews run side by side, a
+// waiting fork's job: it would never find the lane empty, or its PR without an answer running.
 func (s *scheduler) first(repo string) int {
 	n := 0
 	for _, o := range s.busy {
@@ -162,17 +163,14 @@ func (s *scheduler) first(repo string) int {
 	}
 	for j, e := range s.waiting[repo] {
 		b := busyOf(repo, e)
-		if b.alone && n > 0 {
-			break
-		}
-		free := true
+		free := !b.alone || n == 0
 		for _, o := range s.busy {
 			free = free && o.pr != b.pr && (o.name != b.name || o.lane == b.lane)
 		}
 		if free {
 			return j
 		}
-		if closing(e) {
+		if closing(e) || b.alone && s.slots(repo) > 1 {
 			break
 		}
 	}

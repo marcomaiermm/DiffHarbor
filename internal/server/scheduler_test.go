@@ -125,6 +125,24 @@ func TestSchedulerForkAlone(t *testing.T) {
 	if a := started(s); a != "a#3" {
 		t.Fatal(a)
 	}
+	s.free("a")
+	// its own PR's answer runs: the fork's review waits for it, and the reviews behind it wait too
+	asked := ev("a", 2, "issue_comment")
+	asked.Comment.Body = "@bot why?"
+	queued(s, asked)
+	if a := started(s); a != "a#2" {
+		t.Fatal(a)
+	}
+	again := ev("a", 2, "")
+	again.PullRequest.Head.Repo.ID = 7
+	queued(s, again, ev("a", 4, ""))
+	if none := started(s); none != "" {
+		t.Fatal("past the waiting fork's:", none)
+	}
+	s.free("a" + job.AnswersUID)
+	if a, none := started(s), started(s); a != "a#2" || none != "" {
+		t.Fatal(a, none)
+	}
 }
 
 // With a limit of 2 a repo with a running review starts no second one: the other slot is an answer's.

@@ -24,7 +24,7 @@ type Spend struct {
 	Kind      string             `json:"kind,omitempty"` // a review's: full, incremental
 	Result    string             `json:"result"`         // ok, partial (files left unreviewed), stopped, failed
 	Secs      float64            `json:"secs"`
-	Waited    float64            `json:"waited,omitempty"`     // seconds in the queue before it started; not in secs
+	Waited    float64            `json:"waited"`               // seconds in the queue before it started; not in secs
 	Slot      int                `json:"slot,omitempty"`       // the repo's review slot it ran in, the first is 0
 	Stages    map[string]float64 `json:"stages,omitempty"`     // a review's seconds per stage: checkout, context, analyze, post
 	DiffChars int                `json:"diff_chars,omitempty"` // runes
