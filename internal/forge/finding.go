@@ -404,6 +404,9 @@ func promptOf(body string) string {
 // groupName is a group's head in allPrompts, alone when its last prompt went.
 var groupName = regexp.MustCompile(`^[A-Z][a-z]+(?: [a-z]+){1,3}:$`)
 
+// entryEnd is what follows a whole entry in allPrompts' block: the next entry, the next group or the block's end.
+var entryEnd = regexp.MustCompile(`^(?:\n\n(?:In .+ around line \d+: |---\n\n)|$)`)
+
 // openPrompts is a review's summary without the prompts done in its prompt for all issues: each a whole entry there,
 // as allPrompts wrote it. A group left empty goes too, and the block with its last. ok false when it holds none.
 func openPrompts(summary string, done []string) (string, bool) {
@@ -412,13 +415,21 @@ func openPrompts(summary string, done []string) (string, bool) {
 		return summary, false
 	}
 	block := summary[from:to]
-	left := block + "\n\n" // every entry between blank lines, the last too: one is never the start of a longer one
+	left := block
 	for _, p := range done {
-		if p != "" {
-			left = strings.Replace(left, "\n\n"+p+"\n\n", "\n\n", 1)
+		for at := 0; p != ""; at += 2 {
+			i := strings.Index(left[at:], "\n\n"+p)
+			if i < 0 {
+				break
+			}
+			at += i
+			if rest := left[at+2+len(p):]; entryEnd.MatchString(rest) { // the whole entry, not the start of a longer one
+				left = left[:at] + rest
+				break
+			}
 		}
 	}
-	if left = strings.TrimSuffix(left, "\n\n"); left == block {
+	if left == block {
 		return summary, false
 	}
 	intro, groups, _ := strings.Cut(left, "\n\n")

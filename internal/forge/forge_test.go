@@ -652,6 +652,16 @@ func TestPrune(t *testing.T) {
 	if len(p.revised) != 0 {
 		t.Errorf("revised again: %v", p.revised)
 	}
+	// an entry that starts like the resolved one and goes on stays whole, before it or after
+	short, long := f("e.go", 2, "Twin", ""), f("e.go", 2, "Twin", "")
+	long.Body += "\n\nAnd one more paragraph."
+	for _, order := range [][]Finding{{long, short, b}, {short, long}, {b, long, short}} {
+		p.notes, p.revised = []Note{{ID: 1, Body: Summary(order, nil, nil, "info"), Ours: true}}, map[int64]string{}
+		Prune(p, []Thread{thread("s", short, true), thread("l", long, false)}, nil)
+		if _, prompt, _ := strings.Cut(p.revised[1], allPromptsFold); !strings.Contains(prompt, long.Prompt()) || strings.Count(prompt, "Twin") != 1 {
+			t.Errorf("longer twin:\n%s", p.revised[1])
+		}
+	}
 	// every thread resolved and nothing else in it: the block goes
 	p.notes = []Note{{ID: 1, Body: Summary([]Finding{a, b}, nil, nil, "info"), Ours: true}}
 	Prune(p, []Thread{thread("a", a, true), thread("b", b, true)}, nil)
