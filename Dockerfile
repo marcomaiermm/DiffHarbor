@@ -42,7 +42,7 @@ RUN apk add --no-cache gcompat libgcc libstdc++ && npm install -g --ignore-scrip
     && chmod 755 /usr/local/bin/codegraph && DO_NOT_TRACK=1 codegraph version
 # report's tsedges.cjs: TypeScript's API (7.1+) over its native checker, a static Go binary; the JS client's source maps
 # and types aren't run (-3.4 MB). tsc stays off PATH: a repo's checks run its own.
-RUN npm install -g --ignore-scripts --no-audit --no-fund typescript@7.1.0-beta && npm cache clean --force && rm -f /usr/local/bin/tsc \
+RUN npm install -g --ignore-scripts --no-audit --no-fund typescript@7.1.2 && npm cache clean --force && rm -f /usr/local/bin/tsc \
     && find /usr/local/lib/node_modules/typescript/dist \( -name '*.map' -o -name '*.d.ts' \) -delete
 USER node
 RUN pi install npm:@ff-labs/pi-fff@0.12.0 && rm -rf /home/node/.npm
