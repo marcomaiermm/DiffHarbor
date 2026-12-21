@@ -1263,7 +1263,7 @@ cards, the minimap, search and the keys. Runs inside guidejs: $, $$, gv, root, g
     const c = cp(); if (!c || !$("[data-cseen]", c)) return;
     $("[data-cseen]", c).textContent = cards().filter(w => w.classList.contains("seen")).length;
   };
-  const rowOf = href => { const m = /^#(.+):(\d+)$/.exec(href), r = m && lineRow(document.getElementById(m[1]), +m[2]); return r && (window.inSplit?.(r) || r); };
+  const rowOf = (href, draw) => { const m = /^#(.+):(\d+)$/.exec(href), r = m && lineRow(document.getElementById(m[1]), +m[2]); return r && ((draw ? window.inSplit : window.splitAt)?.(r) || r); }; // draw only on a click: track runs per scroll frame
   let follow = true, here = null;
   const track = () => {
     const c = cp(), s = sc();
@@ -1304,7 +1304,7 @@ cards, the minimap, search and the keys. Runs inside guidejs: $, $$, gv, root, g
     for (const s of $$(".gx-fs", p)) syncViewed(s);
     for (const r of $$(".diff tr.add, .diff tr.del", p)) if (!r.cells[2]?.textContent.trim()) r.classList.add("ws"); // only blank lines count as whitespace-only
     entities(p);
-    for (const a of $$(".gx-path", p)) a.style.minWidth = $(".gx-pn", a).scrollWidth + "px"; // the name never shrinks
+    for (const a of $$(".gx-path", p)) a.style.minWidth = `min(${$(".gx-pn", a).scrollWidth}px, 60%)`; // the name never shrinks, unless it is very long
     for (const d of $$(".diff", p)) if (!d.style.getPropertyValue("--gd")) { // the gutter as wide as the file's widest number
       const t = $("table", d), m = Math.max(0, ...[...(t?.rows || [])].flatMap(r => [+r.dataset.old || 0, +r.cells[0]?.textContent || 0]));
       d.style.setProperty("--gd", Math.max(2, String(m).length));
@@ -1415,7 +1415,7 @@ cards, the minimap, search and the keys. Runs inside guidejs: $, $$, gv, root, g
     const gt = e.target.closest("[data-goto]");
     if (gt) { gt.closest("[popover]")?.hidePopover(); goFile(gt.dataset.goto); return; }
     const rl = e.target.closest(".gx-rl");
-    if (rl && !(e.ctrlKey || e.metaKey || e.shiftKey)) { e.preventDefault(); const r = rowOf(rl.getAttribute("href")); r?.scrollIntoView({ block: "center" }); return; }
+    if (rl && !(e.ctrlKey || e.metaKey || e.shiftKey)) { e.preventDefault(); const r = rowOf(rl.getAttribute("href"), true); r?.scrollIntoView({ block: "center" }); return; }
     const sh = e.target.closest(".gx-sh");
     if (sh && !e.target.closest("a, .sym, [data-gx='head']")) { $("[data-gx='head']", sh).click(); return; }
     const b = e.target.closest("[data-gx]");
@@ -1439,7 +1439,7 @@ cards, the minimap, search and the keys. Runs inside guidejs: $, $$, gv, root, g
       case "split": apply("split", !setting.split()); break;
       case "findings": ctx(true, true); $('[data-ct="fnd"]', cp())?.click(); break;
       case "follow": follow = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", follow); if (!follow) here?.classList.remove("here"); else { here = null; track(); } break;
-      case "cback": if (here) rowOf(here.dataset.href)?.scrollIntoView({ block: "center" }); break;
+      case "cback": if (here) rowOf(here.dataset.href, true)?.scrollIntoView({ block: "center" }); break;
       case "cfold": shut(w, !w.classList.contains("shut")); break;
       case "cfoldall": for (const x of cards()) shut(x, true); break;
       case "seen": { const v = !w.classList.contains("seen"); w.classList.toggle("seen", v); b.setAttribute("aria-pressed", v); set(seenKey(w), v ? "1" : "0"); tally(); break; }

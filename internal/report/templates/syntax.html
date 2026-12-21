@@ -400,6 +400,11 @@ window.inSplit = el => {
   const s = t.parentElement.querySelector(":scope > .split");
   return s && getComputedStyle(s).display !== "none" && lineOf.get(el.matches("tbody") ? el.rows[0] : el) || null;
 };
+// the side by side line of el as it is drawn now, without drawing it again: for what runs on every scroll frame
+window.splitAt = el => {
+  const t = el.closest?.("table[data-path]"), s = t && splitOn() && t.parentElement.querySelector(":scope > .split");
+  return s && getComputedStyle(s).display !== "none" && lineOf.get(el) || null;
+};
 // Split is drawn near the viewport, like the colors: a table further off shows unified until it nears (perf report C)
 let built = new WeakSet();
 const near = new IntersectionObserver(es => {
