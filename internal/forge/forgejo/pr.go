@@ -234,7 +234,7 @@ func (p *pr) Threads() ([]forge.Thread, error) {
 	var ts []forge.Thread
 	for _, c := range cs {
 		first := c.comments[0]
-		if first.User.Login != Bot || !strings.Contains(first.Body, forge.Mark) {
+		if !ours(first.User.Login) || !strings.Contains(first.Body, forge.Mark) {
 			continue
 		}
 		var rs []forge.Note
@@ -441,7 +441,7 @@ func (p *pr) Discussion() (forge.Discussion, error) {
 	for _, c := range t.comments {
 		d.Notes = append(d.Notes, c.note())
 	}
-	d.Ours = first.User.Login == Bot && strings.Contains(first.Body, forge.Mark)
+	d.Ours = ours(first.User.Login) && strings.Contains(first.Body, forge.Mark)
 	d.Resolved = resolved(first, d.Notes[1:])
 	d.About = fmt.Sprintf("## `%s`\n\n```diff\n%s\n```\n\n", t.path, first.DiffHunk)
 	return d, nil
@@ -611,7 +611,7 @@ func (p *pr) Members() ([]string, error) {
 	}
 	var ls []string
 	for _, u := range us {
-		if u.Login != Bot {
+		if !ours(u.Login) {
 			ls = append(ls, u.Login)
 		}
 	}

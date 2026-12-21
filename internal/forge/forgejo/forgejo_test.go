@@ -308,6 +308,19 @@ func TestNotesUnpaged(t *testing.T) {
 	}
 }
 
+// The bot's login in another case is still ours: an admin renamed dhbot to DHBot while we ran, and its walkthrough
+// must not count as a stranger's (a new one each push, every review full).
+func TestNotesOursIgnoresCase(t *testing.T) {
+	serve(t, func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `[{"id":1,"body":"w","user":{"login":"DHBot"}},{"id":2,"body":"c","user":{"login":"dev"}}]`)
+	})
+	p := &pr{repo: "/repos/owner/demo", n: 3}
+	ns, err := p.Notes()
+	if err != nil || len(ns) != 2 || !ns[0].Ours || ns[1].Ours {
+		t.Fatalf("%+v %v", ns, err)
+	}
+}
+
 // A thread on the old side keys on its old line, negative, and is answered there.
 func TestOldSide(t *testing.T) {
 	var reply map[string]any
