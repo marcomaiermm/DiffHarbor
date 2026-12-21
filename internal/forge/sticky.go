@@ -383,7 +383,7 @@ func (st State) rows(rs []Row, n int, open bool) string {
 			if r.Line > 0 {
 				at += fmt.Sprintf(":%d", r.Line)
 			}
-			out = append(out, "`"+at+"`")
+			out = append(out, span(at))
 			if r.Tag != "" {
 				out = append(out, r.Tag)
 			}
@@ -398,6 +398,20 @@ func (st State) rows(rs []Row, n int, open bool) string {
 		l += fmt.Sprintf("\n- … %d more", n-len(rs))
 	}
 	return l
+}
+
+// span is s as a code span its own backticks can't close: a file's name is the PR author's. The delimiter is one
+// longer than any run in s, padded as markdown wants it around a backtick.
+func span(s string) string {
+	longest := 0
+	for _, run := range ticks.FindAllString(s, -1) {
+		longest = max(longest, len(run))
+	}
+	if longest == 0 {
+		return "`" + s + "`"
+	}
+	d := strings.Repeat("`", longest+1)
+	return d + " " + s + " " + d
 }
 
 var ticks = regexp.MustCompile("`+")

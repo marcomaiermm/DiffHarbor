@@ -349,6 +349,13 @@ func TestStickyRows(t *testing.T) {
 	if body := st.render("", "", "", nil); !strings.Contains(body, "**Open: 1**\n"+row+"\n") {
 		t.Fatalf("hostile:\n%s", body)
 	}
+	// a file's name with backticks stays inside its code span
+	if got := span("a.go:3"); got != "`a.go:3`" {
+		t.Fatalf("span: %q", got)
+	}
+	if got := span("a`](https://evil) ``b.go:3"); got != "``` a`](https://evil) ``b.go:3 ```" {
+		t.Fatalf("span: %q", got)
+	}
 	if got := linkText("`a[i]` and [b] ``c`` `d"); got != "a\\[i\\] and \\[b\\] c d" {
 		t.Errorf("odd backticks: %q", got)
 	}
