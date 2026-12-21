@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -82,6 +83,35 @@ func AsksReview(mention *regexp.Regexp, e *forge.Event) bool {
 // AnswersUID marks the repo id of the uid answers run as: their own, so they run beside the repo's reviews, whose
 // start and end clear the reviews' uid.
 const AnswersUID = "#answers"
+
+// Slot marks the repo id of the uid a repo's review slot n runs its jobs as, so its reviews run beside each other:
+// the first is the repo's own, each further one has its own uid and cache.
+func Slot(n int) string {
+	if n == 0 {
+		return ""
+	}
+	return "#" + strconv.Itoa(n+1)
+}
+
+// started is what the server knows of a job it starts: its review slot and how long it waited in the queue.
+type started struct {
+	slot   int
+	waited time.Duration
+}
+
+type startedKey struct{}
+
+// Started is ctx for a job in review slot n that waited in the queue: its workspace is the slot's, the wait goes in
+// the usage log.
+func Started(ctx context.Context, n int, waited time.Duration) context.Context {
+	return context.WithValue(ctx, startedKey{}, started{n, waited})
+}
+
+// slot is Slot of ctx's review slot, the first without one.
+func slot(ctx context.Context) string {
+	st, _ := ctx.Value(startedKey{}).(started)
+	return Slot(st.slot)
+}
 
 // thanks reports whether body is an ack to @bot. A ? anywhere asks, also where the mention took it: "agreed @bot?".
 func thanks(mention *regexp.Regexp, body string) bool {

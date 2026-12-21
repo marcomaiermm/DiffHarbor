@@ -103,7 +103,7 @@ func configure() server.Config {
 		}
 		job.ReportS3 = s
 	}
-	// MAX_JOBS>1 runs jobs of different repos at once: they share /tmp, /var/tmp, /dev/shm, the loopback network, the
+	// MAX_JOBS>1 runs jobs of different repos at once, from 3 on reviews of one repo's PRs too: they share /tmp, /var/tmp, /dev/shm, the loopback network, the
 	// process list and the container's limits. Fine when all repos are one team's; keep 1 when untrusted repos of
 	// different owners are reviewed side by side.
 	jobs, err := strconv.Atoi(cmp.Or(os.Getenv("MAX_JOBS"), "1"))

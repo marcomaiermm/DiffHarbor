@@ -176,7 +176,7 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	if err != nil {
 		return err
 	}
-	sb, err := agent.Workspace(ctx, id)
+	sb, err := agent.Workspace(ctx, id+slot(ctx))
 	if err != nil {
 		return err
 	}

@@ -45,7 +45,11 @@ func TestLogUsage(t *testing.T) {
 	writeSession(t, dir, "chat-1", turn("openai", "the diff, in a model name", 1, 0, 0, 1, 0))
 
 	start := time.Date(2026, 11, 14, 9, 0, 0, 0, time.UTC)
-	logUsage(context.Background(), sb, Spend{Time: start, Job: "review", Key: "o/r#1", Result: "ok", Findings: 2}, nil)
+	third := Started(context.Background(), 2, 90*time.Second) // the repo's third review slot, after 90 s in the queue
+	if slot(third) != "#3" || slot(context.Background()) != "" {
+		t.Errorf("slots %q %q", slot(third), slot(context.Background()))
+	}
+	logUsage(third, sb, Spend{Time: start, Job: "review", Key: "o/r#1", Result: "ok", Findings: 2}, nil)
 	logUsage(context.Background(), sb, Spend{Time: start, Job: "chat", Key: "o/r#1", Result: "ok"}, errors.New("reply failed"))
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -64,7 +68,7 @@ func TestLogUsage(t *testing.T) {
 	if err := json.Unmarshal([]byte(lines[0]), &s); err != nil {
 		t.Fatal(err)
 	}
-	if s.Result != "ok" || s.Findings != 2 || s.Cost != 0.02 || len(s.Passes) != 4 || s.Unread != 1 {
+	if s.Result != "ok" || s.Findings != 2 || s.Cost != 0.02 || len(s.Passes) != 4 || s.Unread != 1 || s.Waited != 90 || s.Slot != 2 {
 		t.Errorf("line: %+v", s)
 	}
 	byName := map[string]int{}
