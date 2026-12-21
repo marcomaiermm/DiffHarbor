@@ -31,17 +31,18 @@ Within that:
 
 ## Jobs at once
 
-- A repo's reviews run one after another, and so do its answers: they share a user, which could otherwise signal or read the other job's processes. With [`MAX_JOBS`](../configuration/#storage-and-docker) above `1`, an answer can run beside a review of another PR of the same repo, each as its own user. Both run that repo's PR code.
-- With [`MAX_JOBS`](../configuration/#storage-and-docker) above `1`, jobs of different repos run at the same time, and a repo's answer beside its review. Home, temp dir (`TMPDIR`), caches and uid stay per repo and lane. Shared while they run, also between a repo's answer and its review:
+- Jobs that share a user run one after another: one could otherwise signal or read the other's processes. A repo's answers have one user. Its reviews have one per slot, [`MAX_JOBS`](../configuration/#storage-and-docker) minus one of them, at least one. With `MAX_JOBS` above `1`, an answer can run beside a review of another PR of the same repo, and from `3` on reviews of its PRs beside each other, each as its own user. All run that repo's PR code.
+- With [`MAX_JOBS`](../configuration/#storage-and-docker) above `1`, jobs of different repos run at the same time, and a repo's answer beside its review. Home, temp dir (`TMPDIR`), caches and uid stay per repo, lane and slot. Shared while they run, also between a repo's answer and its reviews:
   - `/tmp`, `/var/tmp` and `/dev/shm`: a PR's code could leave a file for another job.
   - The loopback network, abstract unix sockets included: it could talk to a port or socket another job listens on.
   - The process list, arguments included. Tokens, prompts, rules and learnings stay out of it (git's token goes in a header from a file, npm's and the models' in the env, prompts in files and stdin), unless a repo's own scripts put them in a command's arguments. The changed files' paths, commit SHAs, test names and the bumped npm packages' names and versions are in it.
   - The container's memory, CPUs and processes: one PR's memory hog or fork bomb can starve the other jobs or get them killed. Raise `mem_limit`, `cpus` and `pids_limit` with `MAX_JOBS`.
+- From `MAX_JOBS=3` on that also holds between two PRs of one repo, unless one comes from a fork: a fork's PR is reviewed beside no other review of its repo, and so is a review a comment asks for. An answer or another repo's job may still run beside it.
 - That's fine when all repos belong to one team. Keep `MAX_JOBS=1` (the default) when untrusted repos or forks of different owners are reviewed side by side.
 
 ## Each repo
 
-- Each repo has its own cache (`/cache/<uid>`: Go build cache, module and pnpm stores). Other repos' users can't read or write it, so a PR can't change what another repo's jobs run.
+- Each repo has its own cache (`/cache/<uid>`: Go build cache, module and pnpm stores), one per review slot and one for its answers. Other repos' users can't read or write it, so a PR can't change what another repo's jobs run.
 - A PR can change what later jobs of its own repo run, its other PRs' too. The cache stays.
 - `diffharbor dry` runs as `node`.
 - A repo's uid is keyed by its forge, the forge's host and the repo's ID in `DATA_DIR/uids.json`, never its name. A renamed repo keeps its uid and cache. A new repo under an old name gets its own.

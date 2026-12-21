@@ -3,31 +3,55 @@ package server
 import (
 	"diffharbor/internal/forge"
 	"diffharbor/internal/job"
-	"maps"
 	"slices"
+	"strings"
+	"time"
 )
 
 // scheduler picks the queued job that runs next. Jobs of different repos run at once, up to limit. A repo has two
-// lanes, each one job at a time: its reviews (with closes and comments that ask for a review) and its answers. A
-// lane's jobs share its uid (job.AnswersUID), which is what fences a job's PR code off from another's. So do repos of one
-// name, a recreated one and the old one's, or an event without the repo's id: they share the learnings and the reports
-// from before the repo id, keyed by name. A PR runs one job at a time: running, pending and stop know one per PR.
-// Lanes take turns, so a repo with many PRs doesn't hold up the others. pool.mu guards it.
+// lanes: its reviews (with closes and comments that ask for a review) and its answers. The answers run one at a time,
+// the reviews in up to limit-1 slots, so one is left for an answer or another repo. A slot's jobs share its uid
+// (job.AnswersUID, job.Slot), which is what fences a job's PR code off from another's. A fork's PR is reviewed beside
+// no other review of its repo (busyOf). Repos of one name, a recreated
+// one and the old one's, or an event without the repo's id, never run at once: they share the learnings and the
+// reports from before the repo id, keyed by name. A PR runs one job at a time: running, pending and stop know one per
+// PR. Lanes take turns, so a repo with many PRs doesn't hold up the others. pool.mu guards it.
 type scheduler struct {
-	limit   int                       // jobs at once
-	room    int                       // jobs that may still wait: past it a webhook gets a 503, GitHub's is redelivered (Redeliver)
-	waiting map[string][]*forge.Event // by lane: comments before reviews, a human waits for them; else in order
-	turns   []string                  // the lanes with waiting jobs, the next turn first
-	busy    map[string]busy           // the lanes with a running job
+	limit   int                        // jobs at once
+	room    int                        // jobs that may still wait: past it a webhook gets a 503, GitHub's is redelivered (Redeliver)
+	waiting map[string][]*forge.Event  // by lane: comments before reviews, a human waits for them; else in order
+	turns   []string                   // the lanes with waiting jobs, the next turn first
+	busy    map[string]busy            // the running jobs, by lane and slot (slotKey)
+	since   map[*forge.Event]time.Time // when each waiting job was queued
 }
 
-// busy is a lane's running job: its repo's name with the lane, and its PR (prKey).
-type busy struct{ name, pr string }
+// busy is a running job: its lane, its repo's name with the lane's kind, its PR (prKey), and whether it runs beside
+// no other job of its lane.
+type busy struct {
+	lane, name, pr string
+	alone          bool
+}
 
-func busyOf(e *forge.Event) busy { return busy{lane(e.Repo(), e), prKey(e)} }
+// busyOf is e's job on lane repo. Alone is a PR whose head isn't the repo's own, a fork's: its author needn't be the
+// team's, and jobs that run at once share /tmp, the loopback network and the process list. So is a comment's review,
+// whose payload doesn't say, and an event of a forge that names no head repo.
+func busyOf(repo string, e *forge.Event) busy {
+	return busy{repo, lane(e.Repo(), e), prKey(e), e.PullRequest.Head.Repo.ID != e.Repository.ID}
+}
+
+// slots is how many jobs of lane run at once: one answer, limit-1 reviews (one with a limit of 1).
+func (s *scheduler) slots(lane string) int {
+	if strings.HasSuffix(lane, job.AnswersUID) {
+		return 1
+	}
+	return max(s.limit-1, 1)
+}
+
+// slotKey is lane's slot n in busy: the lane itself for the first, whose uid is the repo's.
+func slotKey(lane string, n int) string { return lane + job.Slot(n) }
 
 func newScheduler(limit, room int) *scheduler {
-	return &scheduler{limit: limit, room: room, waiting: map[string][]*forge.Event{}, busy: map[string]busy{}}
+	return &scheduler{limit: limit, room: room, waiting: map[string][]*forge.Event{}, busy: map[string]busy{}, since: map[*forge.Event]time.Time{}}
 }
 
 // lane is repo's lane for e: answers get their own, beside the reviews. An unknown forge's comment (no mention) stays
@@ -46,7 +70,13 @@ func (s *scheduler) add(repo string, e *forge.Event) bool {
 	q, ok := s.waiting[repo]
 	if isReview(e) {
 		n := len(q)
-		q = slices.DeleteFunc(q, func(o *forge.Event) bool { return isReview(o) && o.PullRequest.Number == e.PullRequest.Number })
+		q = slices.DeleteFunc(q, func(o *forge.Event) bool {
+			old := isReview(o) && o.PullRequest.Number == e.PullRequest.Number
+			if old {
+				delete(s.since, o)
+			}
+			return old
+		})
 		s.room += n - len(q)
 	}
 	if s.room == 0 { // none replaced: q is as it was
@@ -60,28 +90,38 @@ func (s *scheduler) add(repo string, e *forge.Event) bool {
 	for e.Kind != "pull_request" && i > 0 && isReview(q[i-1]) { // after the answers and closes queued before it
 		i--
 	}
-	s.waiting[repo] = slices.Insert(q, i, e)
+	s.waiting[repo], s.since[e] = slices.Insert(q, i, e), time.Now()
 	return true
 }
 
-// next takes the job to start and its lane, if a slot is free and a lane without a running job has one waiting
-// whose name and PR run nothing; the lane is busy until free. A job of a PR that runs one waits, the lane's others
-// may go first. A repo's answers go before its reviews, as when they shared a queue: a human waits for them. The
+// waited is how long e, a job next just returned, was queued.
+func (s *scheduler) waited(e *forge.Event) time.Duration {
+	t, ok := s.since[e]
+	delete(s.since, e)
+	if !ok {
+		return 0
+	}
+	return time.Since(t)
+}
+
+// next takes the job to start with its slot (slotKey, for free) and the slot's number, if the limit and its lane
+// leave one free and the lane has a job waiting whose PR runs nothing; the slot is busy until free. A job of a PR that
+// runs one waits, the lane's others may go first. A repo's answers go before its reviews, as when they shared a queue: a human waits for them. The
 // CLI's reviews go after the forges' jobs: a PR's review is the team's, a CLI's one person's draft.
-func (s *scheduler) next() (string, *forge.Event, bool) {
+func (s *scheduler) next() (string, int, *forge.Event, bool) {
 	if len(s.busy) >= s.limit {
-		return "", nil, false
+		return "", 0, nil, false
 	}
 	for _, cli := range []bool{false, true} {
-		if repo, e, ok := s.take(cli); ok {
-			return repo, e, true
+		if key, n, e, ok := s.take(cli); ok {
+			return key, n, e, true
 		}
 	}
-	return "", nil, false
+	return "", 0, nil, false
 }
 
 // take is next of the lanes of CLI reviews (cli) or of the others.
-func (s *scheduler) take(cli bool) (string, *forge.Event, bool) {
+func (s *scheduler) take(cli bool) (string, int, *forge.Event, bool) {
 	for i, repo := range s.turns {
 		j := s.first(repo)
 		if j < 0 || isCLI(s.waiting[repo][j]) != cli || isReview(s.waiting[repo][j]) && s.first(repo+job.AnswersUID) >= 0 {
@@ -95,23 +135,41 @@ func (s *scheduler) take(cli bool) (string, *forge.Event, bool) {
 		} else {
 			delete(s.waiting, repo)
 		}
-		s.busy[repo] = busyOf(e)
+		n := 0
+		for s.busy[slotKey(repo, n)] != (busy{}) {
+			n++
+		}
+		s.busy[slotKey(repo, n)] = busyOf(repo, e)
 		s.room++
-		return repo, e, true
+		return slotKey(repo, n), n, e, true
 	}
-	return "", nil, false
+	return "", 0, nil, false
 }
 
-// first is the index of the first job of lane repo that may start now, -1 for none: the lane runs nothing, nor do
-// the job's name and PR. Nothing passes a waiting close: later jobs don't hold up its delete.
+// first is the index of the first job of lane repo that may start now, -1 for none: the lane has a slot free, and
+// neither the job's PR nor another repo of its name runs a job. A fork's job (alone) runs beside none of its lane.
+// Nothing passes a waiting close, later jobs don't hold up its delete, nor a waiting fork's job, which would never
+// find the lane empty.
 func (s *scheduler) first(repo string) int {
-	if _, ok := s.busy[repo]; ok {
-		return -1
+	n := 0
+	for _, o := range s.busy {
+		if o.lane != repo {
+			continue
+		}
+		if n++; o.alone || n >= s.slots(repo) {
+			return -1
+		}
 	}
-	running := slices.Collect(maps.Values(s.busy))
 	for j, e := range s.waiting[repo] {
-		b := busyOf(e)
-		if !slices.ContainsFunc(running, func(o busy) bool { return o.name == b.name || o.pr == b.pr }) {
+		b := busyOf(repo, e)
+		if b.alone && n > 0 {
+			break
+		}
+		free := true
+		for _, o := range s.busy {
+			free = free && o.pr != b.pr && (o.name != b.name || o.lane == b.lane)
+		}
+		if free {
 			return j
 		}
 		if closing(e) {
@@ -124,5 +182,5 @@ func (s *scheduler) first(repo string) int {
 // isReview is a push's review, not a closed PR's delete or an answer.
 func isReview(e *forge.Event) bool { return e.Kind == "pull_request" && !closing(e) }
 
-// free ends the running job of lane repo, as next returned it.
-func (s *scheduler) free(repo string) { delete(s.busy, repo) }
+// free ends the running job of slot key, as next returned it.
+func (s *scheduler) free(key string) { delete(s.busy, key) }

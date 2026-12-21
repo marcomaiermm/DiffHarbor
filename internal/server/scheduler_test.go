@@ -2,6 +2,7 @@ package server
 
 import (
 	"diffharbor/internal/forge"
+	"diffharbor/internal/job"
 	"maps"
 	"slices"
 	"testing"
@@ -19,7 +20,7 @@ func ev(repo string, n int, kind string) *forge.Event {
 
 // started is the job s starts now, "" when none.
 func started(s *scheduler) string {
-	if _, e, ok := s.next(); ok {
+	if _, _, e, ok := s.next(); ok {
 		return e.Key()
 	}
 	return ""
@@ -53,9 +54,82 @@ func TestSchedulerLimit(t *testing.T) {
 	}
 }
 
-// A repo with a running job starts no second one, however many slots are free.
-func TestSchedulerRepoAtATime(t *testing.T) {
+// A repo's reviews run beside each other in limit-1 slots, each its own (its uid's), a PR in one at a time; a freed
+// slot is the next review's.
+func TestSchedulerSlots(t *testing.T) {
+	mentions[""] = forge.MentionOf("bot")
+	t.Cleanup(func() { delete(mentions, "") })
 	s := newScheduler(4, 100)
+	queued(s, ev("a", 1, ""), ev("a", 2, ""), ev("a", 3, ""), ev("a", 4, ""))
+	var keys []string
+	for i := range 3 {
+		key, n, e, ok := s.next()
+		if !ok || n != i || e.PullRequest.Number != i+1 {
+			t.Fatal(key, n, e.Key(), ok)
+		}
+		keys = append(keys, key)
+	}
+	if !slices.Equal(keys, []string{"a", "a#2", "a#3"}) {
+		t.Fatal(keys)
+	}
+	if none := started(s); none != "" {
+		t.Fatal("a fourth review:", none)
+	}
+	answer := ev("a", 4, "issue_comment")
+	answer.Comment.Body = "@bot why?"
+	queued(s, answer)
+	answers, n, e, _ := s.next() // the limit's last slot
+	if answers != "a"+job.AnswersUID || n != 0 || e != answer {
+		t.Fatal(answers, n, e.Key())
+	}
+	s.free("a#2")
+	if none := started(s); none != "" {
+		t.Fatal("a PR twice:", none)
+	}
+	s.free(answers)
+	key, n, e, _ := s.next()
+	if key != "a#2" || n != 1 || e.PullRequest.Number != 4 {
+		t.Fatal(key, n, e.Key())
+	}
+	if _, queued := s.since[e]; !queued || len(s.since) != 5 {
+		t.Fatal("queue times:", s.since)
+	}
+	for _, e := range slices.Collect(maps.Keys(s.since)) {
+		s.waited(e)
+	}
+	if s.waited(e) != 0 || len(s.since) != 0 {
+		t.Fatal("kept a started job's queue time")
+	}
+}
+
+// A fork's PR is reviewed beside no other review of its repo, and none passes it while it waits; an answer may run.
+func TestSchedulerForkAlone(t *testing.T) {
+	mentions[""] = forge.MentionOf("bot")
+	t.Cleanup(func() { delete(mentions, "") })
+	s := newScheduler(4, 100)
+	fork := ev("a", 2, "")
+	fork.PullRequest.Head.Repo.ID = 7
+	queued(s, ev("a", 1, ""), fork, ev("a", 3, ""))
+	if a, none := started(s), started(s); a != "a#1" || none != "" {
+		t.Fatal("beside the fork's, or past it:", a, none)
+	}
+	s.free("a")
+	answer := ev("a", 3, "issue_comment")
+	answer.Comment.Body = "@bot why?"
+	queued(s, answer)
+	if a, b, none := started(s), started(s), started(s); a != "a#3" || b != "a#2" || none != "" { // the answer, the fork's
+		t.Fatal(a, b, none)
+	}
+	s.free("a")
+	s.free("a" + job.AnswersUID)
+	if a := started(s); a != "a#3" {
+		t.Fatal(a)
+	}
+}
+
+// With a limit of 2 a repo with a running review starts no second one: the other slot is an answer's.
+func TestSchedulerRepoAtATime(t *testing.T) {
+	s := newScheduler(2, 100)
 	queued(s, ev("a", 1, ""), ev("a", 2, ""), ev("a", 1, "issue_comment"))
 	if a := started(s); a != "a#1" {
 		t.Fatal(a)
@@ -97,7 +171,7 @@ func TestSchedulerAnswersFirst(t *testing.T) {
 		ev("a", 2, "pull_request_review_comment"), ev("a", 4, "issue_comment"))
 	var got []string
 	for range 6 {
-		_, e, _ := s.next()
+		_, _, e, _ := s.next()
 		got = append(got, e.Kind+" "+e.Key())
 		s.free("a")
 	}
@@ -185,13 +259,13 @@ func TestSchedulerAnswersBeside(t *testing.T) {
 		e.Comment.Body = body
 		return e
 	}
-	s := newScheduler(4, 100)
+	s := newScheduler(2, 100)
 	queued(s, ev("a", 1, ""))
-	reviewLane, _, _ := s.next()
+	reviewLane, _, _, _ := s.next()
 	tick := say(4, "")
 	tick.Action = "edited"
 	queued(s, say(1, "@bot why?"), say(2, "@bot why?"), say(3, "@bot review all"), tick, say(5, "@bot why?"))
-	answerLane, e, _ := s.next()
+	answerLane, _, e, _ := s.next()
 	if e.Key() != "a#2" || answerLane == reviewLane { // a#1's answer waits for a#1's review
 		t.Fatal(answerLane, e.Key())
 	}
@@ -226,7 +300,7 @@ func TestSchedulerAnswersFirstOneSlot(t *testing.T) {
 	closed.Action = "closed"
 	s := newScheduler(1, 100)
 	queued(s, ev("b", 1, ""))
-	other, _, _ := s.next()
+	other, _, _, _ := s.next()
 	queued(s, ev("a", 1, ""), answer)
 	s.free(other)
 	if got := started(s); got != "a#2" {
@@ -249,7 +323,7 @@ func TestSchedulerCloseBarrier(t *testing.T) {
 	closed.Action = "closed"
 	s := newScheduler(4, 100)
 	queued(s, answer)
-	answers, _, _ := s.next()
+	answers, _, _, _ := s.next()
 	queued(s, closed, ev("a", 2, ""))
 	if got := started(s); got != "" {
 		t.Fatal("passed the close:", got)

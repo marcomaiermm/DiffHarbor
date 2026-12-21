@@ -91,7 +91,7 @@ Runners for both:
 ## The queue
 
 - Jobs run one at a time, or up to [`MAX_JOBS`](../configuration/#storage-and-docker) at once.
-- A repo's reviews never run at the same time, nor its answers, nor those of a repo recreated under its name. With `MAX_JOBS` above `1`, an answer runs beside a review of another PR, so a long review doesn't hold up answers. A comment that asks for a review (`@bot review`, the walkthrough's box) waits with the reviews.
+- A repo's answers never run at the same time, nor the jobs of a repo and of one recreated under its name. With `MAX_JOBS` above `1`, an answer runs beside a review of another PR, so a long review doesn't hold up answers. Up to `MAX_JOBS` minus one reviews of a repo's PRs run side by side, so from `3` on; the last slot is left for an answer or another repo. A fork's PR is reviewed beside no other review of its repo, see [Security](../security/#jobs-at-once). A comment that asks for a review (`@bot review`, the walkthrough's box) waits with the reviews.
 - A PR's jobs run one at a time.
 - Lanes take turns, not repos: a repo's reviews and its answers are two lanes, so a repo can take two free slots in a row. A repo with many PRs doesn't hold up the others.
 - Within a repo, answers and comments that ask for a review go before reviews, not before an earlier close.
@@ -204,7 +204,7 @@ PRs counted before findings were listed stay in the counts only: the decisions s
 Every review, chat answer and close that ran a model adds a line to `/data/usage/<yyyy-mm>.jsonl`:
 
 - the job (`review`, `chat`, `decide`), the PR and, for a review, its head commit and whether it was full or incremental,
-- the result (`ok`, `partial` with files left unreviewed, `stopped` by a newer push or a close, `failed`), the seconds in all and, for a review, per stage: checkout, context (threads, rules, ticket, docs), analyze (checks and the model passes), post. A failed review's stages end where it stopped,
+- the result (`ok`, `partial` with files left unreviewed, `stopped` by a newer push or a close, `failed`), the seconds in all, the seconds it `waited` in the queue before (not part of them), its repo's review `slot` when not the first, and, for a review, per stage: checkout, context (threads, rules, ticket, docs), analyze (checks and the model passes), post. A failed review's stages end where it stopped,
 - the characters of diff reviewed, the findings verify kept and dropped, and those dropped as off a push's lines,
 - per pass the model that answered, its turns, input, cache-read, cache-write, output and reasoning tokens, Pi's cost and the model time, with Pi's context compactions. `unread` counts sessions that couldn't be read: the cost is then a floor. A pass with tools the fallback took over from is listed apart as `<name>.failed`; one without tools lists both models joined by `+`.
 

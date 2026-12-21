@@ -231,9 +231,9 @@ func (p *pool) start() {
 	if p.closed { // the queued wait on disk for the next start
 		return
 	}
-	for repo, e, ok := p.s.next(); ok; repo, e, ok = p.s.next() {
+	for key, slot, e, ok := p.s.next(); ok; key, slot, e, ok = p.s.next() {
 		// One deadline for any job, a backstop for a hung call, not a budget
-		ctx, cancel := context.WithTimeout(p.base, jobDeadline)
+		ctx, cancel := context.WithTimeout(job.Started(p.base, slot, p.s.waited(e)), jobDeadline)
 		t := &task{review: e.Kind == "pull_request", cancel: cancel}
 		p.running[prKey(e)] = t
 		p.wg.Add(1)
@@ -242,7 +242,7 @@ func (p *pool) start() {
 			p.exec(ctx, e, t)
 			p.mu.Lock()
 			defer p.mu.Unlock()
-			p.s.free(repo)
+			p.s.free(key)
 			p.start()
 		}()
 	}
