@@ -25,7 +25,7 @@ func TestSchedulerCLILast(t *testing.T) {
 	}
 	s.free("b")
 	queued(s, ev("b", 2, ""))
-	s.busy["b"] = busy{"b", "b#9"} // b runs a job: its waiting one can't start
+	s.busy["b"] = busy{lane: "b", name: "b", pr: "b#9"} // b runs a job: its waiting one can't start
 	s.limit = 2
 	if got := started(s); got != cli.Key() {
 		t.Fatalf("started %q, want the CLI's", got)

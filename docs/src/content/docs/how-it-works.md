@@ -32,6 +32,7 @@ Your own go in [`.review/checks.sh`](../per-repo/).
 - Only files whose changed lines changed are reviewed. A rebase or a merge of main reviews nothing.
 - Minor findings only on the lines the push touched, folded into the summary unless the profile is `assertive`.
 - A push that finds only folded ones posts no review. A PR with a report still lists them there.
+- A finding whose thread is resolved leaves the "Prompt to fix all issues" of the earlier reviews: on the next review, or when the bot resolves the thread in a reply. Findings without a thread (folded, outside the diff) stay in it.
 
 ## Verification
 
@@ -90,7 +91,7 @@ Runners for both:
 ## The queue
 
 - Jobs run one at a time, or up to [`MAX_JOBS`](../configuration/#storage-and-docker) at once.
-- A repo's reviews never run at the same time, nor its answers, nor those of a repo recreated under its name. With `MAX_JOBS` above `1`, an answer runs beside a review of another PR, so a long review doesn't hold up answers. A comment that asks for a review (`@bot review`, the walkthrough's box) waits with the reviews.
+- A repo's answers never run at the same time, nor the jobs of a repo and of one recreated under its name. With `MAX_JOBS` above `1`, an answer runs beside a review of another PR, so a long review doesn't hold up answers. Up to `MAX_JOBS` minus one reviews of a repo's PRs run side by side, at least one, so side by side from `3` on; the last slot is left for an answer or another repo. A fork's PR is reviewed beside no other review of its repo, see [Security](../security/#jobs-at-once). A comment that asks for a review (`@bot review`, the walkthrough's box) waits with the reviews.
 - A PR's jobs run one at a time.
 - Lanes take turns, not repos: a repo's reviews and its answers are two lanes, so a repo can take two free slots in a row. A repo with many PRs doesn't hold up the others.
 - Within a repo, answers and comments that ask for a review go before reviews, not before an earlier close.
@@ -203,8 +204,8 @@ PRs counted before findings were listed stay in the counts only: the decisions s
 Every review, chat answer and close that ran a model adds a line to `/data/usage/<yyyy-mm>.jsonl`:
 
 - the job (`review`, `chat`, `decide`), the PR and, for a review, its head commit and whether it was full or incremental,
-- the result (`ok`, `partial` with files left unreviewed, `stopped` by a newer push or a close, `failed`), the seconds in all and, for a review, per stage: checkout, context (threads, rules, ticket, docs), analyze (checks and the model passes), post. A failed review's stages end where it stopped,
-- the characters of diff reviewed, the findings verify kept and dropped, and those dropped as off a push's lines,
+- the result (`ok`, `partial` with files left unreviewed, `stopped` by a newer push or a close, `failed`), the seconds in all, the seconds it `waited` from its webhook to its start (not part of them; a job without a webhook's time, one a restart resumed or a CLI review, waits from when it was queued), its repo's review `slot` when not the first, and, for a review, per stage: checkout, context (threads, rules, ticket, docs), analyze (checks and the model passes), post (the findings and the walkthrough), report (a report's page, with its contract pass and what is left of its gates pass, which starts beside the analysis). A failed review's stages end where it stopped,
+- the characters of diff reviewed, the findings verify kept and dropped, and those dropped as off a push's lines (before verify and after it),
 - per pass the model that answered, its turns, input, cache-read, cache-write, output and reasoning tokens, Pi's cost and the model time, with Pi's context compactions. `unread` counts sessions that couldn't be read: the cost is then a floor. A pass with tools the fallback took over from is listed apart as `<name>.failed`; one without tools lists both models joined by `+`.
 
 Only counts and names, never what a prompt or reply said. What a month cost, by job:

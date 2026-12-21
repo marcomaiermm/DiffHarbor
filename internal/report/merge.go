@@ -51,7 +51,7 @@ var (
 	secretName   = regexp.MustCompile(`SECRET|TOKEN|PASSWORD|PASSWD|PRIVATE|CREDENTIAL|_KEY$|^KEY$|API_?KEY|DSN`)
 
 	migration = regexp.MustCompile(`(?i)(^|/)(migrations?|migrate|alembic|changelogs?)/|\.sql$|(^|/)schema\.prisma$`)
-	deploy    = regexp.MustCompile(`(?i)(^|/)(Dockerfile[^/]*|[^/]*\.dockerfile|(docker-)?compose[^/]*\.ya?ml|Procfile|fly\.toml|vercel\.json|netlify\.toml|nixpacks\.toml|render\.ya?ml|Chart\.ya?ml|[^/]*\.tf|[^/]*\.tfvars|\.gitlab-ci\.ya?ml|Jenkinsfile|CODEOWNERS)$|(^|/)\.github/workflows/|(^|/)(k8s|kubernetes|helm|charts)/`)
+	deploy    = regexp.MustCompile(`(?i)(^|/)(Dockerfile[^/]*|[^/]*\.dockerfile|(docker-)?compose[^/]*\.ya?ml|Procfile|fly\.toml|vercel\.json|netlify\.toml|nixpacks\.toml|render\.ya?ml|Chart\.ya?ml|[^/]*\.tf|[^/]*\.tfvars|\.gitlab-ci\.ya?ml|Jenkinsfile|CODEOWNERS)$|(^|/)\.(github|forgejo|gitea)/workflows/|(^|/)(k8s|kubernetes|helm|charts)/`)
 	// settings files; of code only the tools' own (vite.config.ts, .eslintrc.js): a settings.go is code
 	config     = regexp.MustCompile(`(?i)(^|/)(\.[^/]+rc(\.[a-z]+)?|\.env[^/]*|[^/]*(config|settings|conf)[^/]*\.[a-z]+|[^/]*\.(ini|conf|cfg|properties|toml)|\.[^/]+\.(ya?ml|json|toml))$`)
 	codeConfig = regexp.MustCompile(`(^|/)([^/]+\.config|\.[^/]+rc)\.[cm]?[jt]s$`)

@@ -25,7 +25,7 @@ type CLI struct {
 // ReviewCLI reviews c like a PR of its commits, with the learnings this server keeps for c.Repo and c.Owner, and
 // returns the review and its stats. progress gets each step as it starts.
 func ReviewCLI(ctx context.Context, c CLI, progress func(string)) (review.Result, string, error) {
-	sb, err := agent.Workspace(ctx, c.ID)
+	sb, err := agent.Workspace(ctx, c.ID+slot(ctx))
 	if err != nil {
 		return review.Result{}, "", err
 	}

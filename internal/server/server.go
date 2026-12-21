@@ -231,9 +231,9 @@ func (p *pool) start() {
 	if p.closed { // the queued wait on disk for the next start
 		return
 	}
-	for repo, e, ok := p.s.next(); ok; repo, e, ok = p.s.next() {
+	for key, slot, e, ok := p.s.next(); ok; key, slot, e, ok = p.s.next() {
 		// One deadline for any job, a backstop for a hung call, not a budget
-		ctx, cancel := context.WithTimeout(p.base, jobDeadline)
+		ctx, cancel := context.WithTimeout(job.Started(p.base, slot, p.s.waited(e)), jobDeadline)
 		t := &task{review: e.Kind == "pull_request", cancel: cancel}
 		p.running[prKey(e)] = t
 		p.wg.Add(1)
@@ -242,7 +242,7 @@ func (p *pool) start() {
 			p.exec(ctx, e, t)
 			p.mu.Lock()
 			defer p.mu.Unlock()
-			p.s.free(repo)
+			p.s.free(key)
 			p.start()
 		}()
 	}
@@ -410,6 +410,7 @@ func Serve(cfg Config) {
 	http.HandleFunc("GET /cli", serveCLIInfo)
 	http.HandleFunc("POST /cli/review", serveCLIReview(jobs.add))
 	http.HandleFunc("POST /webhook/{forge}", func(w http.ResponseWriter, r *http.Request) {
+		received := time.Now() // before the body and Parse: Forgejo's and GitLab's make API calls
 		f := forges[r.PathValue("forge")]
 		if f == nil {
 			http.NotFound(w, r)
@@ -428,11 +429,17 @@ func Serve(cfg Config) {
 		}
 		if err != nil {
 			log.Println("bad payload:", err)
+			// A forge API call Parse made failed: the delivery shows as failed and can be sent again. Forgejo only:
+			// GitLab disables a webhook that fails a few times in a row.
+			if r.PathValue("forge") == "forgejo" && !malformed(err) {
+				w.WriteHeader(http.StatusServiceUnavailable)
+			}
 			return
 		}
 		if e == nil {
 			return
 		}
+		e.Received = received
 		c, mention := e.Comment, mentions[e.Forge]
 		human := e.Action == "created" && c.User.Type != "Bot" && !c.Ours && trusted[c.AuthorAssociation]
 		switch {
@@ -456,6 +463,10 @@ func Serve(cfg Config) {
 			e.PullRequest.Number = e.Issue.Number // the walkthrough's box: chat starts a review in parts
 		case e.Kind == "pull_request_review_comment" && human && (c.InReplyTo != 0 || mention.MatchString(c.Body)):
 		default:
+			// a person's reply or mention that gets no answer: say why, the forge shows nothing
+			if e.Action == "created" && c.User.Type != "Bot" && !c.Ours && (c.InReplyTo != 0 || mention.MatchString(c.Body)) {
+				log.Printf("%s#%d comment %d by %s skipped: access %q", e.Repo(), cmp.Or(e.PullRequest.Number, e.Issue.Number), c.ID, c.User.Login, c.AuthorAssociation)
+			}
 			return
 		}
 		seen := *e // the job changes e (Refresh, Chat's review): Seen reads its own
@@ -833,4 +844,12 @@ func retryDrops(add func(*forge.Event) bool) {
 			return // stays for the next round
 		}
 	}
+}
+
+// malformed reports whether Parse's err is the payload's own, broken JSON: sent again it fails again. Any other error
+// is a forge API call Parse made (Forgejo, GitLab), which may work on the next delivery.
+func malformed(err error) bool {
+	var syntax *json.SyntaxError
+	var typ *json.UnmarshalTypeError
+	return errors.As(err, &syntax) || errors.As(err, &typ)
 }

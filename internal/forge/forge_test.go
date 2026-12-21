@@ -7,8 +7,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -189,7 +191,7 @@ func TestSplitCap(t *testing.T) {
 func TestFormat(t *testing.T) {
 	c := Finding{Comment: review.Comment{Path: "a.go", Line: 3, Severity: "major", Title: "t", Body: "b", Fix: "use ````x````"}}
 	got := Format(c, "suggestion")
-	if !strings.HasPrefix(got, "**🟠 Major**\n\n**t**\n\nb\n\n<details>\n<summary>Suggested fix</summary>") || !strings.Contains(got, "``````\n"+guardOne+"\n\nIn a.go around line 3: t\n\nb\n\nSuggested fix:\n`````") {
+	if !strings.HasPrefix(got, "**🟠 Major**\n\n**t**\n\nb\n\n<details>\n<summary>Suggested fix</summary>") || !strings.Contains(got, "``````\n"+guard+"\n\nIn a.go around line 3: t\n\nb\n\nSuggested fix:\n`````") {
 		t.Fatalf("format: %q", got)
 	}
 	nit := c
@@ -199,8 +201,11 @@ func TestFormat(t *testing.T) {
 		!strings.Contains(p, "`````\n\n---\n\nNitpick comments:\n\nIn a.go") || strings.Contains(p, "Outside diff") {
 		t.Fatalf("allPrompts: %q", p)
 	}
-	if p := allPrompts([]Finding{c, c}, nil, nil); strings.Count(p, guardAll) != 1 || strings.Contains(p, guardOne) {
+	if p := allPrompts([]Finding{c, c}, nil, nil); strings.Count(p, guard) != 1 {
 		t.Fatalf("guards in allPrompts: %q", p)
+	}
+	if p := promptOf(got); p != c.Prompt() { // Prune looks a thread's prompt up in the prompt for all issues
+		t.Fatalf("promptOf: %q", p)
 	}
 	c.Body += "\n\n" + review.Verified + "the map is nil on line 3\n"
 	// Read back without the fix and the prompt: in a suggestion (GitHub, GitLab) or folded.
@@ -592,5 +597,108 @@ func TestChecked(t *testing.T) {
 	}
 	if c := Clean(got + "\n\nFixed."); c != "Fixed." { // a later prompt gets the answer only
 		t.Errorf("clean: %q", c)
+	}
+}
+
+// prunePR is a PR with reviews posted: Prune reads them and rewrites those that change.
+type prunePR struct {
+	PR
+	notes   []Note
+	revised map[int64]string
+}
+
+func (p *prunePR) Summaries() ([]Note, error) { return p.notes, nil }
+func (p *prunePR) Revise(id int64, body string) error {
+	p.revised[id] = body
+	return nil
+}
+
+// A resolved finding's prompt leaves the reviews' prompt for all issues; the open ones, the groups that still hold
+// one and everything around the block stay as posted.
+func TestPrune(t *testing.T) {
+	f := func(path string, line int, title, fix string) Finding {
+		return Finding{Comment: review.Comment{Path: path, Line: line, Severity: "major", Title: title, Body: "Why.\n\nMore, with ``` in it.", Fix: fix}, OnDiff: true}
+	}
+	a, b, c, out, minor := f("a.go", 1, "Leak", "x()\n"), f("a.go", 1, "Leak twice", ""), f("b.go", 7, "Race", ""), f("c.go", 3, "Outside", ""), f("d.go", 9, "Small", "")
+	out.OnDiff = false
+	thread := func(id string, c Finding, resolved bool) Thread {
+		return Thread{ID: id, Resolved: resolved, Body: Format(c, "suggestion") + Seal(c)}
+	}
+	first := Summary([]Finding{a, b, c}, []Finding{out}, []Finding{minor}, "info")
+	second := Summary([]Finding{c}, nil, nil, "info")
+	none := Summary(nil, nil, nil, "info")
+	p := &prunePR{notes: []Note{{ID: 1, Body: first, Ours: true}, {ID: 2, Body: second, Ours: true}, {ID: 3, Body: none, Ours: true}, {ID: 4, Body: first}, {ID: 5, Body: first, Ours: true, Alias: true}}, revised: map[int64]string{}}
+
+	Prune(p, []Thread{thread("a", a, true), thread("b", b, false), thread("c", c, false)}, map[string]bool{"c": true})
+	got := p.revised[1]
+	head, prompt, _ := strings.Cut(got, allPromptsFold)
+	for _, gone := range []string{a.Prompt(), c.Prompt()} {
+		if strings.Contains(prompt, gone) {
+			t.Errorf("still in the prompt: %q\n%s", gone, got)
+		}
+	}
+	for _, kept := range []string{b.Prompt(), out.Prompt(), minor.Prompt(), "Inline comments:", "Outside diff comments:", "Minor comments:", "ℹ️ Review info"} {
+		if !strings.Contains(prompt, kept) {
+			t.Errorf("gone from the prompt: %q\n%s", kept, got)
+		}
+	}
+	// what is around the block is untouched: the summary's own copies of the findings, its ending
+	if _, end, _ := strings.Cut(first, "<h6>"); !strings.HasPrefix(first, head) || !strings.HasSuffix(got, end) {
+		t.Errorf("more than the prompt changed:\n%s", got)
+	}
+	// its only prompt gone: no block left, the rest stands
+	if want := strings.Replace(none, "**No actionable comments were generated in this review.**", "**Actionable comments posted: 1**", 1); p.revised[2] != want {
+		t.Errorf("emptied:\n%s\nwant:\n%s", p.revised[2], want)
+	}
+	if _, ok := p.revised[3]; ok || len(p.revised) != 2 {
+		t.Errorf("revised %v: only our reviews with a resolved finding's prompt change", p.revised)
+	}
+
+	// a second run changes nothing; a finding an open thread repeats word for word stays
+	p.notes, p.revised = []Note{{ID: 1, Body: got, Ours: true}}, map[int64]string{}
+	Prune(p, []Thread{thread("a", a, true), thread("c", c, true), thread("b", b, true), thread("b2", b, false)}, nil)
+	if len(p.revised) != 0 {
+		t.Errorf("revised again: %v", p.revised)
+	}
+	// an entry that starts like the resolved one and goes on stays whole, before it or after
+	short, long := f("e.go", 2, "Twin", ""), f("e.go", 2, "Twin", "")
+	long.Body += "\n\nAnd one more paragraph."
+	for _, order := range [][]Finding{{long, short, b}, {short, long}, {b, long, short}} {
+		p.notes, p.revised = []Note{{ID: 1, Body: Summary(order, nil, nil, "info"), Ours: true}}, map[int64]string{}
+		Prune(p, []Thread{thread("s", short, true), thread("l", long, false)}, nil)
+		if _, prompt, _ := strings.Cut(p.revised[1], allPromptsFold); !strings.Contains(prompt, long.Prompt()) || strings.Count(prompt, "Twin") != 1 {
+			t.Errorf("longer twin:\n%s", p.revised[1])
+		}
+	}
+	// every thread resolved and nothing else in it: the block goes
+	p.notes = []Note{{ID: 1, Body: Summary([]Finding{a, b}, nil, nil, "info"), Ours: true}}
+	Prune(p, []Thread{thread("a", a, true), thread("b", b, true)}, nil)
+	if got := p.revised[1]; strings.Contains(got, allPromptsFold) || !strings.Contains(got, "**Actionable comments posted: 2**\n\n<h6>") {
+		t.Errorf("all resolved:\n%s", got)
+	}
+}
+
+// Each retry logs host and path, never the query: it may carry a token.
+func TestSendLogsRetry(t *testing.T) {
+	var buf strings.Builder
+	log.SetOutput(&buf)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	calls := 0
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if calls++; calls == 1 {
+			w.Header().Set("Retry-After", "0")
+			w.WriteHeader(http.StatusBadGateway)
+		}
+	}))
+	defer s.Close()
+	get, _ := http.NewRequest(http.MethodGet, s.URL+"/repos/a?token=secret", nil)
+	res, err := Send(s.Client(), get)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	got := buf.String()
+	if !strings.Contains(got, "retrying GET "+get.URL.Host+"/repos/a in 0s: 502 Bad Gateway") || strings.Contains(got, "secret") {
+		t.Fatalf("log: %q", got)
 	}
 }
