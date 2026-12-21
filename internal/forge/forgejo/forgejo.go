@@ -66,6 +66,10 @@ func Login(cfg Config) (*Hub, error) {
 // Bot is the token user's login.
 func (*Hub) Bot() string { return Bot }
 
+// ours reports whether login is the bot's. Forgejo logins ignore case, and an admin may change the case of ours
+// after Login read it: an exact match would then miss every comment we posted.
+func ours(login string) bool { return strings.EqualFold(login, Bot) }
+
 // Boxes is true: Forgejo lets whoever may write to the repo edit our comment, so tick its box.
 func (*Hub) Boxes() bool { return true }
 
@@ -242,7 +246,7 @@ func Read(kind string, body []byte) (*forge.Event, error) {
 	}
 	e.PullRequest.Number = e.Issue.Number // a comment's payload names no pull_request, a thread reply's job needs it
 	c := &e.Comment
-	if c.Ours = c.User.Login == Bot; c.Ours {
+	if c.Ours = ours(c.User.Login); c.Ours {
 		c.User.Type = "Bot"
 		return e, nil
 	}
@@ -357,7 +361,7 @@ type comment struct {
 }
 
 func (c comment) note() forge.Note {
-	return forge.Note{ID: c.ID, Login: c.User.Login, Body: c.Body, Ours: c.User.Login == Bot, Edited: c.Updated != c.Created}
+	return forge.Note{ID: c.ID, Login: c.User.Login, Body: c.Body, Ours: ours(c.User.Login), Edited: c.Updated != c.Created}
 }
 
 // conversation is a review thread: the comments of one review on one line, where a reply joins its first comment.
