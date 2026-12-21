@@ -57,7 +57,8 @@
     "passes": {
       "type": "array",
       "maxItems": 3,
-      "items": {
+      "items": [{ "type": "object", "properties": { "again": { "type": "boolean", "description": "false: no second look." } }, "additionalProperties": false }],
+      "additionalItems": {
         "type": "object",
         "properties": {
           "model": { "$ref": "#/definitions/model" },

@@ -3,7 +3,6 @@ package diff
 import (
 	"fmt"
 	"regexp"
-	"slices"
 	"strings"
 )
 
@@ -61,8 +60,10 @@ var (
 		"credential": true, "credentials": true, "password": true, "passwords": true, "passwd": true, "csrf": true,
 		"crypto": true, "secret": true, "secrets": true, "vault": true,
 	}
-	camel = regexp.MustCompile(`([a-z0-9])([A-Z])`)
-	words = regexp.MustCompile(`[a-z]+`)
+	camel   = regexp.MustCompile(`([a-z0-9])([A-Z])`)
+	acronym = regexp.MustCompile(`([A-Z])([A-Z][a-z])`) // JWTMiddleware: JWT Middleware
+	renamed = regexp.MustCompile(`(?m)^rename (?:from|to) (.+)$`)
+	words   = regexp.MustCompile(`[a-z]+`)
 )
 
 // signals is every check Classify makes. A path row reads each changed or deleted path, a line row each changed line
@@ -92,32 +93,40 @@ var signals = []signal{
 
 // Classify reads diff's paths and changed lines against signals. One reason per signal and file, at its first line.
 func Classify(diff string) Risk {
-	r, nRisky := Risk{Class: "low"}, 0
+	var risky, other []Reason
 	seen := map[string]bool{}
-	fire := func(s signal, p, at string) { // the risky reasons first
+	fire := func(s signal, p, at string) {
 		if seen[s.why+"\x00"+p] {
 			return
 		}
 		seen[s.why+"\x00"+p] = true
-		if !s.risky {
-			r.Reasons = append(r.Reasons, Reason{s.why, at})
-			return
+		if s.risky {
+			risky = append(risky, Reason{s.why, at})
+		} else {
+			other = append(other, Reason{s.why, at})
 		}
-		r.Reasons = slices.Insert(r.Reasons, nRisky, Reason{s.why, at})
-		nRisky++
 	}
-	scanned := func(p string) bool { k := Kind(p); return (k == "code" || k == "data") && !Skip.MatchString(p) }
-	for _, p := range append(Paths(diff), Deleted(diff)...) {
+	gen := map[string]bool{} // a file whose diff says it is generated: its lines are not read
+	each(diff, newPath, func(p, f string) { gen[p] = generated.MatchString(f) })
+	scanned := func(p string) bool {
+		k := Kind(p)
+		return (k == "code" || k == "data") && !Skip.MatchString(p) && !gen[p]
+	}
+	paths := append(Paths(diff), Deleted(diff)...)
+	for _, m := range renamed.FindAllStringSubmatch(diff, -1) { // a rename's old path, and a pure rename's new one
+		paths = append(paths, m[1])
+	}
+	for _, p := range paths {
 		for _, s := range signals {
 			if (s.path != nil && s.path.MatchString(p) || s.path == nil && s.line == nil && authPath(p)) && (!s.code || scanned(p)) {
 				fire(s, p, p)
 			}
 		}
 	}
-	added := map[string]bool{} // a removed line the diff adds again, moved or reindented, removes nothing
-	EachLine(diff, func(_, l string) {
-		if l[0] == '+' {
-			added[strings.TrimSpace(l[1:])] = true
+	added := map[string]int{} // a removed line the diff adds again, moved or reindented, removes nothing: one each
+	EachLine(diff, func(at, l string) {
+		if l[0] == '+' && scanned(at[:strings.LastIndexByte(at, ':')]) {
+			added[strings.TrimSpace(l[1:])]++
 		}
 	})
 	line := func(p, at, l string) {
@@ -125,10 +134,14 @@ func Classify(diff string) Risk {
 			return
 		}
 		t := strings.TrimSpace(l[1:])
+		moved := l[0] == '-' && added[t] > 0
+		if moved {
+			added[t]--
+		}
 		for _, s := range signals {
 			if s.line != nil && (s.side == 0 || s.side == l[0]) && s.line.MatchString(t) && (s.and == nil || s.and.MatchString(t)) &&
 				(s.not == nil || !s.not.MatchString(t)) &&
-				(s.side != '-' || !added[t]) {
+				(s.side != '-' || !moved) {
 				fire(s, p, at)
 			}
 		}
@@ -141,10 +154,11 @@ func Classify(diff string) Risk {
 			}
 		}
 	})
+	r := Risk{Class: "low", Reasons: append(risky, other...)}
 	switch {
-	case nRisky > 0:
+	case len(risky) > 0:
 		r.Class = "risky"
-	case len(r.Reasons) > 0:
+	case len(other) > 0:
 		r.Class = "sensitive"
 	}
 	return r
@@ -152,7 +166,7 @@ func Classify(diff string) Risk {
 
 // authPath is a path with a word of authWords, camelCase split: AuthService.java, oauth2/client.go, login.tsx.
 func authPath(p string) bool {
-	for _, w := range words.FindAllString(strings.ToLower(camel.ReplaceAllString(p, "$1 $2")), -1) {
+	for _, w := range words.FindAllString(strings.ToLower(camel.ReplaceAllString(acronym.ReplaceAllString(p, "$1 $2"), "$1 $2")), -1) {
 		if authWords[w] {
 			return true
 		}
