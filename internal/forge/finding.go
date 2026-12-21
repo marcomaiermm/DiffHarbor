@@ -5,6 +5,7 @@ import (
 	"diffharbor/internal/review"
 	"fmt"
 	"html"
+	"log"
 	"regexp"
 	"slices"
 	"strings"
@@ -63,7 +64,7 @@ func Format(c Finding, suggestion string) string {
 		s += "\n\n" + fold("Suggested fix", review.Fence(f), false, false)
 	}
 	if p := c.Prompt(); p != "" {
-		s += "\n\n" + fold("🤖 Prompt for AI Agents", review.Fence(p), false, false)
+		s += "\n\n" + fold(promptFold, review.Fence(p), false, false)
 	}
 	return s
 }
@@ -122,7 +123,7 @@ func ParseRun(body string) Run {
 
 // appendix is where Format's additions after the body start: the suggestion's fence or the first of its folds. A
 // fold of the body's own stays in it.
-var appendix = regexp.MustCompile("\n\n(?:```+suggestion|<details>\n<summary>(?:Suggested fix|🤖 Prompt for AI Agents)</summary>)")
+var appendix = regexp.MustCompile("\n\n(?:```+suggestion|<details>\n<summary>(?:Suggested fix|" + promptFold + ")</summary>)")
 
 // checked is where the verifier's lines start in a body: Format folds them, Parse unfolds them again.
 var checked = regexp.MustCompile(`(?:^|\n\n)_(?:Verified|Trigger):_ `)
@@ -364,8 +365,120 @@ func allPrompts(onDiff, outside, folded []Finding) string {
 	if len(parts) == 0 {
 		return ""
 	}
-	return fold("🤖 Prompt to fix all issues", review.Fence("Verify each finding against the current code and only fix it if needed.\n\n"+
-		strings.Join(parts, "\n\n---\n\n")), false, false)
+	return fold(allPromptsFold, review.Fence("Verify each finding against the current code and only fix it if needed.\n\n"+
+		strings.Join(parts, promptsSep)), false, false)
+}
+
+const (
+	promptFold     = "🤖 Prompt for AI Agents"
+	allPromptsFold = "🤖 Prompt to fix all issues"
+	promptsSep     = "\n\n---\n\n" // between allPrompts' groups
+)
+
+// fenced finds the fenced block of the last fold named title in s, as fold and review.Fence write them: its text
+// is s[from:to]. ok false for none.
+func fenced(s, title string) (from, to int, ok bool) {
+	open := "<summary>" + title + "</summary>\n<dl>\n<dd>\n<br>\n\n"
+	i := strings.LastIndex(s, open)
+	if i < 0 {
+		return 0, 0, false
+	}
+	i += len(open)
+	fence := s[i : len(s)-len(strings.TrimLeft(s[i:], "`"))]
+	end := strings.Index(s[i:], "\n"+fence+"\n\n</dd>")
+	if len(fence) < 3 || end <= len(fence) {
+		return 0, 0, false
+	}
+	return i + len(fence) + 1, i + end, true
+}
+
+// promptOf is the prompt Format put under a finding's comment, "" for none.
+func promptOf(body string) string {
+	from, to, ok := fenced(body, promptFold)
+	if !ok {
+		return ""
+	}
+	return body[from:to]
+}
+
+// groupName is a group's head in allPrompts, alone when its last prompt went.
+var groupName = regexp.MustCompile(`^[A-Z][a-z]+(?: [a-z]+){1,3}:$`)
+
+// entryEnd is what follows a whole entry in allPrompts' block: the next entry, the next group or the block's end.
+var entryEnd = regexp.MustCompile(`^(?:\n\n(?:In .+ around line \d+: |---\n\n)|$)`)
+
+// openPrompts is a review's summary without the prompts done in its prompt for all issues: each a whole entry there,
+// as allPrompts wrote it. A group left empty goes too, and the block with its last. ok false when it holds none.
+func openPrompts(summary string, done []string) (string, bool) {
+	from, to, ok := fenced(summary, allPromptsFold)
+	if !ok {
+		return summary, false
+	}
+	block := summary[from:to]
+	left := block
+	for _, p := range done {
+		for at := 0; p != ""; at += 2 {
+			i := strings.Index(left[at:], "\n\n"+p)
+			if i < 0 {
+				break
+			}
+			at += i
+			if rest := left[at+2+len(p):]; entryEnd.MatchString(rest) { // the whole entry, not the start of a longer one
+				left = left[:at] + rest
+				break
+			}
+		}
+	}
+	if left == block {
+		return summary, false
+	}
+	intro, groups, _ := strings.Cut(left, "\n\n")
+	gs := slices.DeleteFunc(strings.Split(groups, promptsSep), func(g string) bool { return groupName.MatchString(g) })
+	if len(gs) > 0 {
+		return summary[:from] + intro + "\n\n" + strings.Join(gs, promptsSep) + summary[to:], true
+	}
+	start := strings.LastIndex(summary[:from], "<details>") // the fold's own
+	end := strings.Index(summary[to:], "</details>")
+	if start < 0 || end < 0 {
+		return summary, false
+	}
+	return strings.TrimSuffix(summary[:start], "\n\n") + summary[to+end+len("</details>"):], true
+}
+
+// Prune takes the prompts of resolved findings out of the prompt for all issues of the reviews posted so far, so it
+// lists the open ones: threads' resolved ones and those of fixed (by ID), resolved since threads was read. One an
+// open thread repeats word for word stays. Findings without a thread (folded, outside the diff) have no state: they
+// stay. A failure only logs: the review goes on.
+func Prune(p PR, threads []Thread, fixed map[string]bool) {
+	var done []string
+	open := map[string]bool{}
+	for _, t := range threads {
+		switch s := promptOf(strings.ReplaceAll(t.Body, "\r\n", "\n")); {
+		case s == "":
+		case t.Resolved || fixed[t.ID]:
+			done = append(done, s)
+		default:
+			open[s] = true
+		}
+	}
+	if done = slices.DeleteFunc(done, func(s string) bool { return open[s] }); len(done) == 0 {
+		return
+	}
+	ss, err := p.Summaries()
+	if err != nil {
+		log.Println("prompt for all issues:", err)
+		return
+	}
+	for _, s := range ss {
+		if !s.Ours || s.Alias || !strings.Contains(s.Body, Mark) { // a former bot user's isn't ours to edit
+			continue
+		}
+		if b, ok := openPrompts(strings.ReplaceAll(s.Body, "\r\n", "\n"), done); ok {
+			if err := p.Revise(s.ID, b); err != nil {
+				log.Println("prompt for all issues:", err)
+			}
+		}
+	}
 }
 
 // Summary is the review's top comment: how many findings, the ones not posted inline in full, the folded ones by

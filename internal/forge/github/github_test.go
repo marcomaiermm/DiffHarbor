@@ -442,3 +442,32 @@ func TestUseToken(t *testing.T) {
 		t.Errorf("github-actions[bot] isn't ours: %v", err)
 	}
 }
+
+// Our reviews' texts are read from the PR's reviews and rewritten there.
+func TestSummaries(t *testing.T) {
+	var put string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /repos/o/r/pulls/3/reviews":
+			fmt.Fprintf(w, `[{"id":7,"body":"first","user":{"login":"%s[bot]"}},{"id":8,"body":"lgtm","user":{"login":"ann"}}]`, Slug)
+		case "PUT /repos/o/r/pulls/3/reviews/7":
+			b, _ := io.ReadAll(r.Body)
+			put = string(b)
+			fmt.Fprint(w, `{}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	APIURL = srv.URL
+	e := &forge.Event{}
+	e.PullRequest.Number = 3
+	p := &pr{e: e, api: "/repos/o/r", token: "t"}
+	ns, err := p.Summaries()
+	if err != nil || len(ns) != 2 || ns[0].ID != 7 || !ns[0].Ours || ns[0].Body != "first" || ns[1].Ours {
+		t.Fatalf("%+v %v", ns, err)
+	}
+	if err := p.Revise(7, "second"); err != nil || put != `{"body":"second"}` {
+		t.Fatalf("%v %q", err, put)
+	}
+}

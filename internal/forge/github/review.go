@@ -52,6 +52,20 @@ func (p *pr) readBack(review int64, cs []forge.Finding) {
 // Posted is the comment ids Post read back.
 func (p *pr) Posted() map[string]int64 { return p.posted }
 
+// Summaries are the PR's reviews, each with its text; Revise rewrites one's.
+func (p *pr) Summaries() ([]forge.Note, error) {
+	rs, err := All[comment](fmt.Sprintf("%s/pulls/%d/reviews?per_page=100", p.api, p.e.PullRequest.Number), p.token)
+	ns := make([]forge.Note, len(rs))
+	for i, r := range rs {
+		ns[i] = r.note()
+	}
+	return ns, err
+}
+
+func (p *pr) Revise(id int64, body string) error {
+	return Call("PUT", fmt.Sprintf("%s/pulls/%d/reviews/%d", p.api, p.e.PullRequest.Number, id), p.token, map[string]string{"body": body}, nil)
+}
+
 // Post sends one review: findings on diff lines inline, the rest in the body. Returns how many findings it posted, the folded ones not.
 func (p *pr) Post(sha string, r review.Result, threads []forge.Thread, raw, footer string) (int, error) {
 	inline, rest, folded := forge.Split(r, threads, diff.NewLines(raw))

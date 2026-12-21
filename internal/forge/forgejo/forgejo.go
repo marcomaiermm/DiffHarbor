@@ -344,6 +344,7 @@ func permission(repo, login string) (string, error) {
 // comment is a review comment, the first of a thread or a reply in it.
 type comment struct {
 	ID       int64  `json:"id"`
+	Type     string `json:"type"` // in a timeline: "comment", "review", …
 	Body     string `json:"body"`
 	Path     string `json:"path"`
 	Position int    `json:"position"`          // its line on the new side
