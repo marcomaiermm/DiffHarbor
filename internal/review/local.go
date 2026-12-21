@@ -308,12 +308,13 @@ type Commit struct {
 const maxCommits = 200
 
 // Commits lists the PR's commits oldest first, from a Checkout: what head has and the base hasn't. Merges of the
-// base into the branch say nothing about the change and stay out. nil when git fails: the report goes without.
-func Commits(ctx context.Context, sb *proc.Sandbox) []Commit {
+// base into the branch say nothing about the change and stay out. token is Checkout's: the commits' blobs are fetched.
+// nil when git fails: the report goes without.
+func Commits(ctx context.Context, sb *proc.Sandbox, token string) []Commit {
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
-	prefetch(ctx, sb, "refs/base..HEAD")
-	out, err := proc.Run(sb.Command(ctx, sb.Repo(), nil, "git", "log", "--reverse", "--no-merges", "--no-renames",
+	prefetch(ctx, sb, token, "refs/base..HEAD")
+	out, err := proc.Run(sb.Command(ctx, sb.Repo(), gitAuth(token), "git", "log", "--reverse", "--no-merges", "--no-renames",
 		"--format=%x00%H%x09%an%x09%s", "-p", "-U0", "refs/base..HEAD"))
 	if err != nil {
 		return nil
@@ -322,9 +323,9 @@ func Commits(ctx context.Context, sb *proc.Sandbox) []Commit {
 }
 
 // prefetch fetches the blobs the commits of rng change and the Checkout lacks, both sides, in one fetch: git log -p
-// would fetch them commit by commit, a round trip to the forge each. As git's own lazy fetch, with what the
-// checkout's config sends; a failure leaves them to git log.
-func prefetch(ctx context.Context, sb *proc.Sandbox, rng string) {
+// would fetch them commit by commit, a round trip to the forge each. As git's own lazy fetch, with Checkout's token;
+// a failure leaves them to git log.
+func prefetch(ctx context.Context, sb *proc.Sandbox, token, rng string) {
 	raw, err := proc.Run(sb.Command(ctx, sb.Repo(), nil, "git", "log", "--format=", "--raw", "--no-abbrev", "--no-renames", "--no-merges", rng))
 	if err != nil {
 		return
@@ -359,7 +360,7 @@ func prefetch(ctx context.Context, sb *proc.Sandbox, rng string) {
 	if missing.Len() == 0 {
 		return
 	}
-	fetch := sb.Command(ctx, sb.Repo(), nil, "git", "-c", "fetch.negotiationAlgorithm=noop", "fetch", "-q", "--no-tags",
+	fetch := sb.Command(ctx, sb.Repo(), gitAuth(token), "git", "-c", "fetch.negotiationAlgorithm=noop", "fetch", "-q", "--no-tags",
 		"--no-write-fetch-head", "--recurse-submodules=no", "--filter=blob:none", "--stdin", "origin")
 	fetch.Stdin = strings.NewReader(missing.String())
 	if _, err := proc.Run(fetch); err != nil {

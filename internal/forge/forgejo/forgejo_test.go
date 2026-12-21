@@ -537,3 +537,14 @@ func TestConversationsAtOnce(t *testing.T) {
 		t.Errorf("error: %v", err)
 	}
 }
+
+// An answer of the API in broken JSON isn't a JSON error to the caller: the server takes those for a broken payload.
+func TestCallBrokenAnswer(t *testing.T) {
+	serve(t, func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "<html>") })
+	var out struct{}
+	err := call("GET", "/x", nil, &out)
+	var syntax *json.SyntaxError
+	if err == nil || errors.As(err, &syntax) {
+		t.Fatalf("err = %v", err)
+	}
+}

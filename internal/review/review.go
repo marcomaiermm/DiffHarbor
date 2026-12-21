@@ -486,11 +486,10 @@ func reported(cs []Comment) {
 // moves counts the findings of kept on another line or file than reported, and with another severity.
 func moves(kept []Comment) (moved, regraded int) {
 	for _, c := range kept {
-		at, severity, _ := strings.Cut(c.reported, " ")
-		if at != fmt.Sprintf("%s:%d", c.Path, c.Line) {
+		if !strings.HasPrefix(c.reported, fmt.Sprintf("%s:%d ", c.Path, c.Line)) { // not cut at a space: a path may hold one
 			moved++
 		}
-		if severity != c.Severity {
+		if !strings.HasSuffix(c.reported, " "+c.Severity) {
 			regraded++
 		}
 	}

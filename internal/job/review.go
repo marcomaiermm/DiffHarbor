@@ -466,7 +466,7 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 			Repo: e.Repository.FullName, Number: pr.Number, Title: pr.Title, URL: pr.HTMLURL, SHA: pr.Head.SHA,
 			Summary: st.Summary, Diagram: st.Diagram, Effort: st.Effort, Decisions: st.Decisions, Story: st.Story, Flow: st.Flow,
 			Brief:       st.Brief,
-			Walkthrough: st.Files, Commits: review.Commits(ctx, sb), Outline: outline, Findings: openFindings(threads, open, r),
+			Walkthrough: st.Files, Commits: review.Commits(ctx, sb, read), Outline: outline, Findings: openFindings(threads, open, r),
 			Diff: raw, Routine: r.Routine, Themes: cfg.SyntaxTheme,
 			Others: others(p, e.Key(), raw), Behind: review.Behind(ctx, sb),
 			Conflicts: pr.Mergeable != nil && !*pr.Mergeable, Forge: p.Links(),

@@ -111,11 +111,11 @@ git rm -q b.txt; git commit -q -m rm; git rev-parse HEAD`)
 	if offline() == nil {
 		t.Fatal("the checkout has every blob already: nothing to test")
 	}
-	prefetch(context.Background(), sb, "refs/base..HEAD")
+	prefetch(context.Background(), sb, "t", "refs/base..HEAD")
 	if err := offline(); err != nil {
 		t.Fatal(err)
 	}
-	if cs := Commits(context.Background(), sb); len(cs) != 6 || cs[0].Add != 2 || cs[5].Del != 1 {
+	if cs := Commits(context.Background(), sb, "t"); len(cs) != 6 || cs[0].Add != 2 || cs[5].Del != 1 {
 		t.Fatalf("Commits: %+v", cs)
 	}
 }

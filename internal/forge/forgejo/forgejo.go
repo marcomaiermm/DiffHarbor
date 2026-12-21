@@ -136,7 +136,10 @@ func call(method, path string, body, out any) error {
 	if err != nil || out == nil || len(b) == 0 {
 		return err
 	}
-	return json.Unmarshal(b, out)
+	if err := json.Unmarshal(b, out); err != nil { // its text only: an answer's broken JSON isn't a payload's, which no resend mends
+		return fmt.Errorf("%s %s: answer: %s", method, path, err.Error())
+	}
+	return nil
 }
 
 // all GETs every page of a list (path with a query), 50 a page, at most 30 pages.
