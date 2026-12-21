@@ -48,6 +48,7 @@ type Data struct {
 	Walkthrough map[string]string // path -> one line
 	Commits     []review.Commit
 	Outline     diff.Outline
+	Risk        diff.Risk        // the PR's class from its diff alone; no template shows it yet
 	Findings    []review.Comment // open ones, Line 0 = not on a line of the diff
 	Diff        string           // the whole PR diff
 	Routine     []review.Routine // hunks the review calls routine: folded

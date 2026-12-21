@@ -147,6 +147,7 @@ type Pass struct {
 	// Globs of changed files the pass runs for whatever the PR's size ("**/auth/**", "migrations/**"); alone: only for those.
 	Paths []string `json:"paths"`
 	Focus string   `json:"focus"` // what the pass looks for first, one of Focuses; unset: everything, like the first
+	When  string   `json:"when"`  // "risky": only on a PR diff.Classify calls risky, and its other gates still hold
 
 	pathRe *regexp.Regexp
 }
@@ -261,8 +262,9 @@ func (cfg Settings) Inversion() string {
 	return ""
 }
 
-// Finders returns the passes a PR with lines changed lines in files gets, with their models.
-func (cfg Settings) Finders(lines int, files []string) []Pass {
+// Finders returns the passes a PR with lines changed lines in files gets, with their models; risky: diff.Classify
+// calls the PR risky.
+func (cfg Settings) Finders(lines int, files []string, risky bool) []Pass {
 	review, _ := cfg.Models()
 	ps := cfg.Passes
 	if len(ps) == 0 {
@@ -280,7 +282,7 @@ func (cfg Settings) Finders(lines int, files []string) []Pass {
 		if p.pathRe != nil && (p.MinLines == 0 && p.MaxLines == 0 || !runs) { // paths alone decide, or widen a size gate
 			runs = slices.ContainsFunc(files, p.pathRe.MatchString)
 		}
-		if runs {
+		if runs && (p.When == "" || risky) {
 			out = append(out, p)
 		}
 	}
@@ -476,11 +478,14 @@ func LoadSettings(s string) (Settings, error) {
 	}
 	models := []string{cfg.ReviewModel, cfg.VerifyModel}
 	for k, p := range cfg.Passes {
-		if k == 0 && (p.Model != "" || p.MinLines != 0 || p.MaxLines != 0 || p.Paths != nil || p.Focus != "") {
+		if k == 0 && (p.Model != "" || p.MinLines != 0 || p.MaxLines != 0 || p.Paths != nil || p.Focus != "" || p.When != "") {
 			return Settings{}, fmt.Errorf("passes: the first is review_model's and always runs, it takes again only")
 		}
 		if p.MinLines < 0 || p.MaxLines < 0 || p.MaxLines > 0 && p.MaxLines < p.MinLines {
 			return Settings{}, fmt.Errorf("passes %d: min_lines %d, max_lines %d: want 0 <= min_lines <= max_lines, max_lines 0 = any", k+1, p.MinLines, p.MaxLines)
+		}
+		if p.When != "" && p.When != "risky" {
+			return Settings{}, fmt.Errorf("passes %d: when %q: want risky or none", k+1, p.When)
 		}
 		if _, ok := Focuses[p.Focus]; p.Focus != "" && !ok {
 			return Settings{}, fmt.Errorf("passes %d: focus %q: want one of %s", k+1, p.Focus, strings.Join(slices.Sorted(maps.Keys(Focuses)), ", "))

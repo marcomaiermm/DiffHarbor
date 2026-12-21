@@ -162,9 +162,11 @@ Each pass is a finder with tools, followed by its second look. One verify pass c
 | `min_lines`, `max_lines` | Run only on PRs with that many changed lines in the reviewed files. |
 | `paths` | Globs of changed files the pass runs for, e.g. `["**/auth/**", "migrations/**"]`. With a size too, the pass runs when either holds. |
 | `focus` | What the pass looks for first: `security`, `data` (races, resources, state), `contracts` (callers, API shapes, docs) or `design`. Unset: everything. |
+| `when` | `risky`: run only on a PR the server rates risky from its diff (migrations, auth or permission code, destructive SQL, SQL built from values, hard-coded secrets, removed checks). The other gates still hold. The rating ignores `ignore`. |
 
 - The first entry is the review model's and always runs. It takes `again` only.
 - A pass for big PRs and risky paths: `{"min_lines": 400, "paths": ["**/auth/**"]}`.
+- A security pass for risky PRs only: `{"when": "risky", "focus": "security"}`.
 - A further pass reads the files in reverse order.
 - The verify pass drops a finding that another pass reported too.
 

@@ -82,6 +82,8 @@ func local(ctx context.Context, in Input, dir, raw string, read func(string) ([]
 			in.Checks = append(in.Checks, checks.Script{Name: p, File: f})
 		}
 	}
+	in.Risk = diff.Classify(raw) // the whole diff, before review.json's ignore
+	log.Printf("review: risk %s", in.Risk)
 	skip, note := diff.Analyze(raw).Unread(dir, func(p string) bool { return !cfg.Ignored(p) })
 	parts, _ := diff.Filter(raw, dir, nil, func(p string) bool { return skip[p] || cfg.Ignored(p) }, cfg.Parts(large))
 	if len(parts) > 0 {
