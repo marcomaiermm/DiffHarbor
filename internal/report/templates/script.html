@@ -940,6 +940,7 @@
       if (sel) select(null);
       return;
     }
+    if (document.documentElement.dataset.view === "guide") return; // the Guide has keys of its own
     if (!keysOn() || composing(e) || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.target.closest?.("input, textarea, select, [contenteditable], [role=textbox], [role=searchbox]") || $("dialog:modal") || !sheet.hidden) return;
     const key = letter(e);
     const y = el => el.getBoundingClientRect().top - head;
