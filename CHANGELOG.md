@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.19.1](https://github.com/marcomaiermm/DiffHarbor/compare/v0.19.0...v0.19.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **forgejo:** keep updating the walkthrough when the bot's login changes case ([#196](https://github.com/marcomaiermm/DiffHarbor/issues/196)) ([281d89b](https://github.com/marcomaiermm/DiffHarbor/commit/281d89b5f5e3e5e18369087b0093a522c431c749))
+* **forgejo:** resolve and reopen threads on the page ([#194](https://github.com/marcomaiermm/DiffHarbor/issues/194)) ([39e4b09](https://github.com/marcomaiermm/DiffHarbor/commit/39e4b0984fca985df3e870ba04706c51a3d29218))
+
 ## [0.19.0](https://github.com/marcomaiermm/DiffHarbor/compare/v0.18.1...v0.19.0) (2026-12-19)
 
 
