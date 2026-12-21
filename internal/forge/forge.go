@@ -153,6 +153,19 @@ func Addressed(ns []Note) bool {
 	return len(ns) > 0 && ns[len(ns)-1].Ours && strings.HasPrefix(ns[len(ns)-1].Body, addressed)
 }
 
+var addressedSHA = regexp.MustCompile("^" + addressed + "`([0-9a-f]{7})`")
+
+// FixedIn is the commit t's AddressedIn names, "" when its last reply is none.
+func FixedIn(t Thread) string {
+	if !t.Addressed || len(t.Notes) == 0 {
+		return ""
+	}
+	if m := addressedSHA.FindStringSubmatch(t.Notes[len(t.Notes)-1].Body); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
 // ThreadResolved ends chat's answer that resolves its thread: on Forgejo, whose API can't resolve one, the answer
 // stands for it.
 const ThreadResolved = "✅ _Thread resolved._"

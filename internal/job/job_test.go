@@ -3,6 +3,7 @@ package job
 import (
 	"context"
 	"diffharbor/internal/checks"
+	"diffharbor/internal/diff"
 	"diffharbor/internal/forge"
 	"diffharbor/internal/proc"
 	"diffharbor/internal/report"
@@ -1004,6 +1005,68 @@ func TestStillOpen(t *testing.T) {
 	}
 	if cs := stillOpen(nil, nil, r, r, nil, lines, false); len(cs) != 0 {
 		t.Errorf("not posted: %v", cs)
+	}
+}
+
+// Two rounds of the walkthrough's list. A full review posts two findings, both new. A push then fixes one, brings
+// back one our reply had resolved, leaves one open (no tag now) and finds two: one in its own lines, one in code an
+// earlier round read. The fixed one is resolved with the push's commit, one a person resolved just resolved.
+func TestFindingRows(t *testing.T) {
+	at := func(i int) *int { return &i }
+	tags := func(rs []forge.Row) string {
+		var out []string
+		for _, r := range rs {
+			out = append(out, fmt.Sprintf("%s:%d:%s:%s", r.Title, r.ID, r.Tag, r.Fixed))
+		}
+		return strings.Join(out, " | ")
+	}
+	a := review.Comment{Path: "a.go", Line: 5, Severity: "major", Title: "A", Body: "a"}
+	b := review.Comment{Path: "b.go", Line: 3, Severity: "minor", Title: "B", Body: "b"}
+	lines := map[string]string{"a.go:5": "", "b.go:3": "", "c.go:1": "", "c.go:20": "", "e.go:9": ""}
+	r := review.Result{Comments: []review.Comment{a, b}}
+	ids := threadIDs(nil, map[string]int64{report.ThreadKey(a): 101, report.ThreadKey(b): 102})
+	cs := stillOpen(nil, nil, r, r, nil, lines, true)
+	opened, resolved := findingRows(nil, nil, nil, cs, r, r, ids, nil, "1111111aaa")
+	if got := tags(opened); got != "A:101:new: | B:102:new:" || resolved != nil {
+		t.Fatalf("first round: %s / %s", got, tags(resolved))
+	}
+
+	thread := func(id string, n int64, c review.Comment) forge.Thread {
+		return forge.Thread{ID: id, Comment: n, Path: c.Path, Line: c.Line, Body: forge.Format(forge.Finding{Comment: c}, "") + forge.Seal(forge.Finding{})}
+	}
+	c := review.Comment{Path: "c.go", Line: 1, Severity: "major", Title: "C", Body: "c"}
+	d := review.Comment{Path: "d.go", Line: 2, Severity: "nit", Title: "D", Body: "d"}
+	ta, tb, tc, td := thread("a", 101, a), thread("b", 102, b), thread("c", 103, c), thread("d", 104, d)
+	tc.Resolved, tc.Addressed, tc.Notes = true, true, []forge.Note{{Ours: true, Body: forge.AddressedIn("0000000bbb")}}
+	td.Resolved = true
+	threads := []forge.Thread{ta, tb, tc, td}
+	open, gone := []forge.Thread{ta, tb}, []forge.Thread{tc}
+	back := c
+	back.Again = at(0)
+	e := review.Comment{Path: "e.go", Line: 9, Severity: "major", Title: "E", Body: "e"}
+	f := review.Comment{Path: "c.go", Line: 20, Severity: "minor", Title: "F", Body: "f"}
+	near := diff.RightLines("diff --git a/c.go b/c.go\n--- a/c.go\n+++ b/c.go\n@@ -20,0 +20,1 @@\n+x\n", true)
+	r = review.Result{Comments: review.Fresh([]review.Comment{back, e, f}, near), Fixed: []int{0}}
+	post := r
+	post.Comments, _, _ = reopen(&reopenPR{}, gone, "2222222ccc", r.Comments)
+	ids = threadIDs(threads, map[string]int64{report.ThreadKey(e): 105, report.ThreadKey(f): 106})
+	cs = stillOpen(threads, open, r, post, threads, lines, true)
+	opened, resolved = findingRows(threads, open, gone, cs, r, post, ids, near, "2222222ccc")
+	opened, _ = forge.Rows(opened)
+	resolved, _ = forge.Rows(resolved)
+	if got := tags(opened); got != "C:103:back: | E:105:new, in code from an earlier round: | B:102:: | F:106:new:" {
+		t.Errorf("open: %s", got)
+	}
+	if got := tags(resolved); got != "A:101::2222222 | D:104::" {
+		t.Errorf("resolved: %s", got)
+	}
+	// a thread our reply resolved in an earlier round keeps that commit
+	if got := forge.FixedIn(tc); got != "0000000" {
+		t.Errorf("FixedIn: %q", got)
+	}
+	// a full review has no earlier-round tag
+	if opened, _ := findingRows(threads, open, gone, cs, r, post, ids, nil, "2222222ccc"); tags(opened[2:]) != "E:105:new: | F:106:new:" {
+		t.Errorf("full: %s", tags(opened))
 	}
 }
 

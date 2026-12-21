@@ -328,6 +328,8 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	}
 	sp.stage("post")
 	sp.Findings, sp.Dropped = len(r.Comments), len(r.Dropped)
+	// a push's lines: a new finding off them is in code an earlier round read
+	var near map[string]bool
 	if only != nil { // a push: minor findings only on what it changed, else every push finds new edge cases
 		since, err := review.Since(ctx, sb, s.State.SHA, read)
 		if err = cmp.Or(ctx.Err(), err); err != nil { // cancelled or git failed, not a force push: post and resolve nothing
@@ -335,7 +337,8 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 		}
 		if since != "" {
 			n := len(r.Comments)
-			if r.Comments = review.Fresh(r.Comments, diff.RightLines(since, true)); n > len(r.Comments) {
+			near = diff.RightLines(since, true)
+			if r.Comments = review.Fresh(r.Comments, near); n > len(r.Comments) {
 				sp.OffPush = n - len(r.Comments)
 				log.Println(key, sp.OffPush, "minor findings and nits off the push dropped")
 			}
@@ -420,8 +423,17 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	left := slices.Concat(omitted, r.Failed)
 	slices.Sort(left)
 	s.State.Unreviewed = slices.Compact(left)
-	risk := forge.Risked(stillOpen(threads, open, r, post, seen, lines, posted), failing(r.Tests))
+	cs := stillOpen(threads, open, r, post, seen, lines, posted)
+	risk := forge.Risked(cs, failing(r.Tests))
 	s.State.Risk = &risk
+	ids := threadIDs(threads, p.Posted())
+	opened, resolved := findingRows(threads, open, gone, cs, r, post, ids, near, sha)
+	s.State.Open, s.State.OpenN = forge.Rows(opened)
+	s.State.Resolved, s.State.ResolvedN = forge.Rows(resolved)
+	s.State.Threads = ""
+	if len(opened)+len(resolved) > 0 {
+		s.State.Threads = p.Links().Thread
+	}
 	// a file with a piece left out isn't reviewed: the next push reviews it again
 	s.State.Patches = reviewedPatches(s.State.Patches, patches, slices.DeleteFunc(diff.Paths(d), func(f string) bool {
 		return slices.Contains(r.Failed, f) || slices.Contains(omitted, f)
@@ -447,7 +459,7 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 			Diff: raw, Routine: r.Routine, Themes: cfg.SyntaxTheme,
 			Others: others(p, e.Key(), raw), Behind: review.Behind(ctx, sb),
 			Conflicts: pr.Mergeable != nil && !*pr.Mergeable, Forge: p.Links(),
-			Bot: f.Bot(), Threads: threadIDs(threads, p.Posted()),
+			Bot: f.Bot(), Threads: ids,
 			Docs: docs, Dropped: r.Dropped, Failed: r.Failed, Omitted: omitted, Tests: r.Tests, Sources: report.Sources(sb, raw),
 		}
 		d.Symbols, d.Shapes, d.Nodes, d.UsesCut = report.Symbols(sb, raw)
@@ -749,6 +761,49 @@ func stillOpen(threads, open []forge.Thread, r, post review.Result, seen []forge
 		}
 	}
 	return cs
+}
+
+// findingRows is the walkthrough's list after the post. Open: cs, what stillOpen counts, but the folded ones, which
+// have no thread to track; tagged new, back (reopen brought it back) or, in a push review, new in code an earlier
+// round read (off near; nil in a full review). Resolved: every thread resolved after it, fixed in a commit when our
+// AddressedIn resolved it, or by someone, fixed or declined.
+func findingRows(threads, open, gone []forge.Thread, cs []review.Comment, r, post review.Result, ids map[string]int64, near map[string]bool, sha string) (opened, resolved []forge.Row) {
+	reopened := map[string]bool{}
+	for _, c := range cs {
+		if c.Fold {
+			continue
+		}
+		row := forge.Row{Severity: c.Severity, Title: text.OneLine(cmp.Or(c.Title, c.Body), 150), Path: c.Path, Line: c.Line, ID: ids[report.ThreadKey(c)]}
+		switch {
+		case c.Earlier:
+		case slices.Contains(r.Comments, c) && !slices.Contains(post.Comments, c): // reopen took it out of post
+			row.Tag = "back"
+			if c.Again != nil && *c.Again >= 0 && *c.Again < len(gone) {
+				row.ID, reopened[gone[*c.Again].ID] = gone[*c.Again].Comment, true
+			}
+		case near != nil && !near[fmt.Sprintf("%s:%d", c.Path, c.Line)]:
+			row.Tag = "new, in code from an earlier round"
+		default:
+			row.Tag = "new"
+		}
+		opened = append(opened, row)
+	}
+	fixed := map[string]bool{}
+	for _, i := range r.Fixed {
+		fixed[open[i].ID] = true
+	}
+	for _, t := range threads {
+		if !fixed[t.ID] && (!t.Resolved || reopened[t.ID]) {
+			continue
+		}
+		c := forge.Parse(forge.Clean(t.Body))
+		row := forge.Row{Severity: c.Severity, Title: text.OneLine(cmp.Or(c.Title, c.Body), 150), Path: t.Path, Line: t.Line, ID: t.Comment}
+		if row.Fixed = forge.FixedIn(t); fixed[t.ID] {
+			row.Fixed = sha[:min(len(sha), 7)]
+		}
+		resolved = append(resolved, row)
+	}
+	return opened, resolved
 }
 
 // reopen reopens the thread of each fixed finding (gone) that one of cs brings back, and returns the others to post,
