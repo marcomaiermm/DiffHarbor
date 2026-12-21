@@ -350,3 +350,54 @@ func TestGuideElsewhere(t *testing.T) {
 		t.Errorf("stop 2: %+v", s)
 	}
 }
+
+// The Guide's context panel and Activity: a stop's cards are its ranges, else the hunks it shows, each with the
+// findings on its lines; the Activity lists findings worst first, then the commits; a file's declarations and the
+// changed-since marks reach the page.
+func TestGuideCardsActivity(t *testing.T) {
+	d := Data{
+		Diff: "diff --git a/svc/p.ts b/svc/p.ts\n--- a/svc/p.ts\n+++ b/svc/p.ts\n" +
+			"@@ -1,2 +1,2 @@\n-import a\n+import b\n x\n" +
+			"@@ -20,3 +20,3 @@\n merge() {\n-  old\n+  new\n",
+		Flow:     []review.Step{{Title: "`p.ts`: merge", Files: []string{"svc/p.ts"}}},
+		Findings: []review.Comment{{Path: "svc/p.ts", Line: 21, Severity: "nit"}, {Path: "svc/p.ts", Line: 21, Severity: "major"}},
+		Commits:  []review.Commit{{SHA: "abc", Subject: "merge people", Author: "dev"}},
+		Forge:    Forge{Commit: "https://forge/c/"},
+	}
+	v := prepare(d)
+	v.build()
+	g := v.Page.Guide
+	if g == nil || len(g.Stops) != 1 {
+		t.Fatalf("%+v", g)
+	}
+	cs := g.Stops[0].Cards // the import hunk isn't shown: no card
+	if len(cs) != 1 || cs[0].From != 20 || cs[0].Href != "#svc/p.ts:20" || len(cs[0].Notes) != 2 {
+		t.Errorf("hunk cards %+v", cs)
+	}
+	st := g.Stops[0]
+	st.Ranges = []grange{{Path: "svc/p.ts", From: 1, To: 2, Complexity: "low"}}
+	if cs := v.stopCards(&st); len(cs) != 1 || cs[0].Complexity != "low" || len(cs[0].Notes) != 0 {
+		t.Errorf("range cards %+v", cs)
+	}
+	var kinds []string
+	for _, a := range g.Activity {
+		kinds = append(kinds, a.Kind+":"+a.Sev)
+	}
+	if !slices.Equal(kinds, []string{"finding:major", "finding:nit", "commit:"}) || g.NFindings != 2 || g.Activity[2].Href != "https://forge/c/abc" {
+		t.Errorf("activity %v %+v", kinds, g.Activity)
+	}
+	if l := g.Stops[0].Files[0].Layers; l != 1 {
+		t.Errorf("layers %d", l)
+	}
+	g.Stops[0].Files[0].Entities = []gentity{{Kind: "method", Name: "merge", Change: "modified", From: [2]int{20, 22}, To: [2]int{20, 22}}}
+	g.Stops[0].Since = true
+	var b strings.Builder
+	if err := tmpl.ExecuteTemplate(&b, "report.html", v); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`data-entities="[{&#34;Kind&#34;:&#34;method&#34;`, `id="gx-ctx"`, `data-cp="stop-1"`, `class="gx-sdot"`} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("page lacks %s", want)
+		}
+	}
+}

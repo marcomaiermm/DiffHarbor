@@ -25,6 +25,13 @@ type guide struct {
 	Left          []glink
 	NLeft         int
 	Open          []glink // the status's open items, named, each with its stop
+	Activity      []gact  // the overview's Activity: the findings by severity, then the commits
+	NFindings     int     // of Activity
+}
+
+// gact is a row of the overview's Activity: a finding or a commit.
+type gact struct {
+	Kind, Sev, Title, Href, Note string // Kind "finding" or "commit"; Note: a finding's stop, a commit's author
 }
 
 // gfact is a tile of the overview: a kind of fact, the worst of it in one line (Warn "crit" or "major" colours it),
@@ -63,16 +70,31 @@ type gstop struct {
 	Calls                    []gcall
 	CallHow                  bool // a call that isn't a plain call: the table's How column
 	Blockers, Majors, Minors int
-	Nits                     int // apart from the minors, as the findings label them
+	Nits                     int      // apart from the minors, as the findings label them
+	Since                    bool     // changed since the last report (data contract, Guide stack spec 7)
+	Ranges                   []grange // a short text per hunk range (data contract): the context panel's cards
+	Cards                    []gcard  // the context panel's cards: Ranges, else the hunks the stop shows
+}
+
+// gcard is a context panel card: its range, the findings on it, the link to its first line.
+type gcard struct {
+	grange
+	Notes      []*card
+	Href, Link string // its first line here, and on the forge
 }
 
 type gfile struct {
-	Path     string
-	Add, Del int
-	Open     string // the hunks the stop shows, their indexes in the file's diff; "" all of them
-	First    bool   // the file of the stop's first picked hunk: its Stop N mark
-	hunks    [][2]int
-	open     []int
+	Path      string
+	Add, Del  int
+	Open      string    // the hunks the stop shows, their indexes in the file's diff; "" all of them
+	First     bool      // the file of the stop's first picked hunk: its Stop N mark
+	New, Gone bool      // added, deleted
+	Layers    int       // the stops that show it
+	Entities  []gentity // data contract (Guide stack spec 7)
+	Since     bool
+	Moved     []gmove
+	hunks     [][2]int
+	open      []int
 }
 
 // gelse is a file a stop's title names that another stop shows.
@@ -108,7 +130,7 @@ func (v *view) guideView() *guide {
 		in := map[string]bool{}
 		for _, f := range vs.Files {
 			in[f.Path] = true
-			st.Files = append(st.Files, gfile{Path: f.Path, Add: f.Add, Del: f.Del, hunks: hunkSpans(f)})
+			st.Files = append(st.Files, gfile{Path: f.Path, Add: f.Add, Del: f.Del, New: f.New, Gone: f.Gone, hunks: hunkSpans(f)})
 			st.Add, st.Del = st.Add+f.Add, st.Del+f.Del
 		}
 		for _, m := range mdSpan.FindAllStringSubmatch(fs.Title, -1) {
@@ -178,14 +200,90 @@ func (v *view) guideView() *guide {
 				st.Minors++
 			}
 		}
+		st.Cards = v.stopCards(&st)
 		st.Calls = v.stopCalls(st.N)
 		st.CallHow = slices.ContainsFunc(st.Calls, func(c gcall) bool { return c.How != "call" })
 		g.Stops = append(g.Stops, st)
 	}
+	layers := map[string]int{}
+	for _, st := range g.Stops {
+		for _, f := range st.Files {
+			layers[f.Path]++
+		}
+	}
+	for i := range g.Stops {
+		for j := range g.Stops[i].Files {
+			g.Stops[i].Files[j].Layers = layers[g.Stops[i].Files[j].Path]
+		}
+	}
 	v.coverage(g)
+	g.Activity = v.activity(g)
 	g.Open = v.openNamed(g)
 	g.Facts = v.facts(g)
 	return g
+}
+
+// stopCards is the context panel's cards of st: its Ranges, else each hunk it shows; each with the findings on its
+// lines.
+func (v *view) stopCards(st *gstop) []gcard {
+	rs := st.Ranges
+	if len(rs) == 0 {
+		for _, f := range st.Files {
+			js := f.open
+			if js == nil {
+				js = make([]int, len(f.hunks))
+				for j := range js {
+					js[j] = j
+				}
+			}
+			for _, j := range js {
+				rs = append(rs, grange{Path: f.Path, From: f.hunks[j][0], To: f.hunks[j][1]})
+			}
+		}
+	}
+	out := make([]gcard, 0, len(rs))
+	for _, r := range rs {
+		c := gcard{grange: r, Href: "#" + r.Path + ":" + strconv.Itoa(r.From), Link: v.Forge.Line(r.Path, r.From, v.newLines())}
+		for i, k := range v.found {
+			if p, l := v.findingAt(i); p == r.Path && r.From <= l && l <= r.To {
+				c.Notes = append(c.Notes, k)
+			}
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+// activity is the overview's Activity: the findings, worst first, each with its stop, then the commits.
+func (v *view) activity(g *guide) []gact {
+	stopOf := map[string]int{}
+	for _, st := range g.Stops {
+		for _, k := range slices.Concat(st.Findings, st.Also) {
+			if stopOf[k.ID] == 0 {
+				stopOf[k.ID] = st.N
+			}
+		}
+	}
+	rank := func(s string) int { return cmp.Or(slices.Index([]string{"critical", "major", "minor", "nit"}, s)+1, 5) }
+	ks := slices.Clone(v.found)
+	slices.SortStableFunc(ks, func(a, b *card) int { return cmp.Compare(rank(a.Sev), rank(b.Sev)) })
+	var out []gact
+	for _, k := range ks {
+		a := gact{Kind: "finding", Sev: k.Sev, Title: k.Title, Href: "#" + k.ID, Note: "not at a stop"}
+		if s := stopOf[k.ID]; s > 0 {
+			a.Href, a.Note = "#stop-"+strconv.Itoa(s), "stop "+strconv.Itoa(s)
+		}
+		out = append(out, a)
+	}
+	g.NFindings = len(out)
+	for _, c := range v.Commits {
+		a := gact{Kind: "commit", Title: c.Subject, Note: c.Author}
+		if v.Forge.Commit != "" {
+			a.Href = v.Forge.Commit + c.SHA
+		}
+		out = append(out, a)
+	}
+	return out
 }
 
 // coverage is what the stops walk of the diff's files, and the rest by the kinds What the review covered knows: a
