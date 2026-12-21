@@ -91,7 +91,7 @@ With GitHub or GitLab on the same server, [`REVIEW_AUTHORS`](#forges) needs `for
 
 Differences to GitHub:
 
-- Forgejo's API can't resolve a conversation. A fixed finding's thread gets its "Addressed in" reply, and a thread chat resolves its "Thread resolved" answer. Both count as resolved, later replies too, but the thread stays open on the page.
+- Forgejo 18 and later resolve a fixed finding's thread, and one chat resolves, on the page too, and reopen it there when a commit brings the finding back. Before 18 the API can't resolve a conversation: the "Addressed in" reply and chat's "Thread resolved" answer count as resolved, later replies too, but the thread stays open on the page.
 - No suggestion ranges: a fix shows as code under the finding.
 - A reply in a finding's thread reaches the bot when sent with Reply. Comments sent as part of a review (Start review, then Submit) don't: Forgejo's webhook for a review names none of them.
 - A draft is a title starting with `WIP:` or `[WIP]`. Removing it starts the review.

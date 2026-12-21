@@ -160,6 +160,7 @@ func TestPost(t *testing.T) {
 		case "POST /repos/owner/demo/pulls/3/reviews/9/comments":
 			b, _ := io.ReadAll(r.Body)
 			replies = append(replies, string(b))
+		case "POST /repos/owner/demo/pulls/comments/31/resolve":
 		default:
 			t.Errorf("unexpected %s %s", r.Method, r.URL)
 		}
@@ -184,7 +185,7 @@ func TestPost(t *testing.T) {
 	if id := p.Posted()[report.ThreadKey(c)]; id != 21 {
 		t.Errorf("read back: %d", id)
 	}
-	p.Resolve(forge.Thread{ID: "9:8:dir/a:b.go"}, "abcdef1234")
+	p.Resolve(forge.Thread{ID: "9:8:dir/a:b.go", Comment: 31}, "abcdef1234")
 	if len(replies) != 1 || !strings.Contains(replies[0], `"path":"dir/a:b.go"`) || !strings.Contains(replies[0], `"new_position":8`) {
 		t.Errorf("resolve: %v", replies)
 	}
@@ -343,25 +344,57 @@ func TestOpenCloneURL(t *testing.T) {
 	}
 }
 
-func TestReopenRefusesPersonResolved(t *testing.T) {
-	var replies int
+// Forgejo 18 resolves and reopens on the page; before it the resolve route is a 404 and the answers stand for it.
+func TestResolveOnPage(t *testing.T) {
+	var calls []string
+	modern := true
 	serve(t, func(w http.ResponseWriter, r *http.Request) {
-		switch r.Method + " " + r.URL.Path {
+		call := r.Method + " " + r.URL.Path
+		switch call {
 		case "GET /repos/owner/demo/pulls/3/reviews/9/comments":
 			fmt.Fprint(w, `[{"id":21,"path":"a.go","position":8,"resolver":{"login":"dev"}},{"id":22,"path":"b.go","position":8}]`)
 		case "POST /repos/owner/demo/pulls/3/reviews/9/comments":
-			replies++
+		case "POST /repos/owner/demo/pulls/comments/21/resolve", "POST /repos/owner/demo/pulls/comments/21/unresolve":
+			if !modern {
+				http.NotFound(w, r)
+				return
+			}
 		default:
-			t.Errorf("unexpected %s %s", r.Method, r.URL)
+			t.Errorf("unexpected %s", call)
 		}
+		calls = append(calls, call)
 	})
 	e := &forge.Event{Forge: "forgejo"}
 	e.Repository.FullName, e.PullRequest.Number = "owner/demo", 3
 	p, _ := (&Hub{}).Open(e)
-	if err := p.Reopen(forge.Thread{ID: "9:8:a.go", Comment: 21}, "abc", forge.Finding{}); err == nil || replies != 0 {
-		t.Errorf("person resolved: %v, %d replies", err, replies)
+	reply, resolve, unresolve := "POST /repos/owner/demo/pulls/3/reviews/9/comments", "POST /repos/owner/demo/pulls/comments/21/resolve",
+		"POST /repos/owner/demo/pulls/comments/21/unresolve"
+	get := "GET /repos/owner/demo/pulls/3/reviews/9/comments"
+	run := func(name string, f func(), want ...string) {
+		t.Helper()
+		calls = nil
+		f()
+		if !slices.Equal(calls, want) {
+			t.Errorf("%s: %q", name, calls)
+		}
 	}
-	if err := p.Reopen(forge.Thread{ID: "9:8:b.go", Comment: 22}, "abcdef1234", forge.Finding{}); err != nil || replies != 1 {
-		t.Errorf("ours: %v, %d replies", err, replies)
-	}
+	a := forge.Thread{ID: "9:8:a.go", Comment: 21}
+	run("resolve", func() { p.Resolve(a, "abcdef1234") }, reply, resolve)
+	run("reopen resolved", func() {
+		if err := p.Reopen(a, "abcdef1234", forge.Finding{}); err != nil {
+			t.Error(err)
+		}
+	}, get, unresolve, reply)
+	run("reopen ours", func() {
+		if err := p.Reopen(forge.Thread{ID: "9:8:b.go", Comment: 22}, "abcdef1234", forge.Finding{}); err != nil {
+			t.Error(err)
+		}
+	}, get, reply)
+	modern = false
+	run("resolve, old", func() { p.Resolve(a, "abcdef1234") }, reply)
+	run("reopen resolved, old", func() {
+		if err := p.Reopen(a, "abc", forge.Finding{}); err == nil {
+			t.Error("reopened what the page keeps resolved")
+		}
+	}, get)
 }
