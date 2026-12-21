@@ -470,7 +470,7 @@ func Prune(p PR, threads []Thread, fixed map[string]bool) {
 		return
 	}
 	for _, s := range ss {
-		if !s.Ours || !strings.Contains(s.Body, Mark) {
+		if !s.Ours || s.Alias || !strings.Contains(s.Body, Mark) { // a former bot user's isn't ours to edit
 			continue
 		}
 		if b, ok := openPrompts(strings.ReplaceAll(s.Body, "\r\n", "\n"), done); ok {

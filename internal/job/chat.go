@@ -643,7 +643,9 @@ func Chat(ctx context.Context, f forge.Forge, mention *regexp.Regexp, e *forge.E
 			}
 			return nil
 		}
-		forge.Prune(p, []forge.Thread{{Resolved: true, Body: found}}, nil)
+		if body != "" { // said so in the answer, which resolves it on every forge; a silent one is the next review's
+			forge.Prune(p, []forge.Thread{{Resolved: true, Body: found}}, nil)
+		}
 	}
 	return nil
 }

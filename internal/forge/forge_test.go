@@ -619,7 +619,7 @@ func TestPrune(t *testing.T) {
 	first := Summary([]Finding{a, b, c}, []Finding{out}, []Finding{minor}, "info")
 	second := Summary([]Finding{c}, nil, nil, "info")
 	none := Summary(nil, nil, nil, "info")
-	p := &prunePR{notes: []Note{{ID: 1, Body: first, Ours: true}, {ID: 2, Body: second, Ours: true}, {ID: 3, Body: none, Ours: true}, {ID: 4, Body: first}}, revised: map[int64]string{}}
+	p := &prunePR{notes: []Note{{ID: 1, Body: first, Ours: true}, {ID: 2, Body: second, Ours: true}, {ID: 3, Body: none, Ours: true}, {ID: 4, Body: first}, {ID: 5, Body: first, Ours: true, Alias: true}}, revised: map[int64]string{}}
 
 	Prune(p, []Thread{thread("a", a, true), thread("b", b, false), thread("c", c, false)}, map[string]bool{"c": true})
 	got := p.revised[1]
