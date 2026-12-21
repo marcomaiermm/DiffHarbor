@@ -50,31 +50,23 @@ const ready = (async () => {
   } catch { hl = null; }
 })();
 
-// changed: the differing middle of two lines, widened to whole words; null when they share too little
-const word = /\w/;
-const changed = (a, b) => {
-  let p = 0, s = 0;
-  while (p < a.length && p < b.length && a[p] === b[p]) p++;
-  while (s < a.length - p && s < b.length - p && a[a.length - 1 - s] === b[b.length - 1 - s]) s++;
-  if (p + s < 0.4 * Math.min(a.length, b.length)) return null;
-  const cp = p, ca = a.length - s, cb = b.length - s; // the characters themselves, before they grow to words
-  while (p > 0 && word.test(a[p - 1]) && word.test(a[p])) p--;
-  let ea = a.length - s, eb = b.length - s;
-  while (ea < a.length && word.test(a[ea - 1] || "") && word.test(a[ea])) { ea++; eb++; }
-  return [[p, ea, cp, ca], [p, eb, cp, cb]];
-};
-// pair each run of removed lines with the added run after it, line by line
-const marks = rows => {
+{{template "wordsjs"}}
+// a table's changed lines that pair up, row by row: the line it became (to, on the removed one), what to mark in it
+const paired = new WeakMap();
+const marks = table => {
+  if (paired.has(table)) return paired.get(table);
   const m = new Map();
+  paired.set(table, m);
+  const text = r => r.cells[2].textContent;
   let del = [], add = [];
   const flush = () => {
-    for (let i = 0; i < Math.min(del.length, add.length); i++) {
-      const r = changed(del[i].cells[2].textContent, add[i].cells[2].textContent);
-      if (r) { m.set(del[i], r[0]); m.set(add[i], r[1]); }
+    for (const [i, j, alone] of mates(del.map(text), add.map(text))) {
+      const [w, x, c, d] = words(text(del[i]), text(add[j]), alone);
+      m.set(del[i], { to: add[j], words: w, chars: c }).set(add[j], { words: x, chars: d });
     }
     del = []; add = [];
   };
-  for (const r of rows) {
+  for (const r of table.querySelectorAll("tr.del, tr.add, tr.ctx, tr.hunk")) {
     if (r.classList.contains("del")) { if (add.length) flush(); del.push(r); }
     else if (r.classList.contains("add")) add.push(r);
     else flush();
@@ -137,20 +129,21 @@ const paint = async table => {
       await flush();
     } catch {}
   }
-  const m = marks(rows);
+  const m = marks(table), within = (parts, a, b) => parts.some(([from, to]) => a >= from && b <= to);
   code.forEach(r => {
-    const [from, to, cf, ct] = m.get(r) || [0, 0, 0, 0]; // the changed words, in them the changed characters
+    const { words, chars } = m.get(r) || { words: [], chars: [] }; // the changed words, in them the changed characters
+    const edges = [...words, ...chars].flat().sort((a, b) => a - b);
     let at = 0;
     const spans = [];
     for (const t of tokens.get(r) || []) {
-      // cut a token where the changed part starts and ends
-      const end = at + t.content.length, cuts = [at, ...[from, cf, ct, to].filter(c => c > at && c < end), end];
+      // cut a token where a changed part starts and ends
+      const end = at + t.content.length, cuts = [at, ...edges.filter(c => c > at && c < end), end];
       for (let i = 1; i < cuts.length; i++) {
         const a = cuts[i - 1], b = cuts[i];
         if (b <= a) continue;
         const s = tok(t.content.slice(a - at, b - at), t);
-        if (a >= from && b <= to && to > from) s.classList.add("chg");
-        if (a >= cf && b <= ct && ct > cf) s.classList.add("chc");
+        if (within(words, a, b)) s.classList.add("chg");
+        if (within(chars, a, b)) s.classList.add("chc");
         spans.push(s);
       }
       at = end;
@@ -220,17 +213,29 @@ const pairs = table => {
   const grip = el("span", "sx-grip");
   grip.title = "Drag to resize the sides";
   box.append(grip);
+  const m = marks(table);
   let rows = [], dels = [], adds = [], held = []; // held: findings inside a change, drawn after its pairs
   const cell = (side, row, no, k) => {
     const c = el("div", `sx-c sx-${side} ${k}`, el("span", "no", no || ""), el("span", "code", ...(row ? clone(row.cells[2]) : [])));
     if (row) lineOf.set(row, c);
     return c;
   };
-  const flush = () => {
-    for (let i = 0; i < Math.max(dels.length, adds.length); i++) {
-      const d = dels[i], a = adds[i];
+  const beside = (ds, as) => {
+    for (let i = 0; i < Math.max(ds.length, as.length); i++) {
+      const d = ds[i], a = as[i];
       box.append(d ? cell("l", d, d.dataset.old, "del") : cell("l", null, "", "e"), a ? cell("r", a, a.cells[0].textContent, "add") : cell("r", null, "", "e"));
     }
+  };
+  const flush = () => {
+    let from = 0, rest = []; // the lines between two pairs, by position
+    for (const d of dels) {
+      const to = adds.indexOf(m.get(d)?.to, from);
+      if (to < 0) { rest.push(d); continue; }
+      beside(rest, adds.slice(from, to));
+      beside([d], [adds[to]]);
+      from = to + 1; rest = [];
+    }
+    beside(rest, adds.slice(from));
     dels = []; adds = [];
     for (const r of held.splice(0)) put(r);
   };

@@ -645,7 +645,8 @@ const cut = (ts, a, b) => {
 const morph = async (before, after, path) => {
   [before, after] = [before, after].map(l => l.replace(/\s*\{$/, ""));
   const [[o = []], [n = []]] = await Promise.all([colored(before, path), colored(after, path)]);
-  const [[p, ea], [, eb]] = changed(before, after) ?? [[0, before.length], [0, after.length]];
+  const x = pieces(before), y = pieces(after), [same, tail] = common(x, y), end = size(x.slice(x.length - tail));
+  const p = size(x.slice(0, same)), ea = before.length - end, eb = after.length - end;
   const cur = (cls, on, off) => {
     const c = el("span", "m-cur " + cls);
     c.style.setProperty("--on", on + "ms");
