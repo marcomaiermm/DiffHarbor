@@ -186,6 +186,7 @@ var funcs = template.FuncMap{
 	"kindlook":  kindLook,
 	"filelook":  fileLook,
 	"md":        md,
+	"mdblock":   mdBlock,
 	"wb":        func(s string) template.HTML { return template.HTML(wbr(s)) }, //nolint:gosec // wbr escapes
 	"ev":        func(kind, label string) chip { return chip{kind, label} },
 	"thousands": thousands,

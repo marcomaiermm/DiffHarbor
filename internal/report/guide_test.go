@@ -401,3 +401,12 @@ func TestGuideCardsActivity(t *testing.T) {
 		}
 	}
 }
+
+// A PR description: headings bold lines, lists, paragraphs, all of it escaped.
+func TestMdBlock(t *testing.T) {
+	got := string(mdBlock("## Description\n\nRemoves `A` and\nB.\n- one <b>\n- two\nafter"))
+	want := `<p class="gx-mh">Description</p><p>Removes <code class="cd" translate="no">A</code> and B.</p><ul><li>one &lt;b&gt;</li><li>two</li></ul><p>after</p>`
+	if got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}

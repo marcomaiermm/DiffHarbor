@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"diffharbor/internal/checks"
 	"diffharbor/internal/review"
+	"html/template"
 	"maps"
 	"math"
 	"path"
@@ -971,4 +972,48 @@ func people(names []string) string {
 		return strings.Join(names, ", ")
 	}
 	return names[0] + ", " + names[1] + " and " + plural(len(names)-2, "other", "others")
+}
+
+// mdBlock is a PR description as the Guide shows it: a heading a bold line, "- " or "* " lines a list, a blank line
+// a new paragraph, the spans through md. Everything else stays text: it is the forge's, untrusted.
+func mdBlock(s string) template.HTML {
+	var b strings.Builder
+	var para []string
+	list := false
+	flush := func() {
+		if len(para) > 0 {
+			b.WriteString("<p>" + string(md(strings.Join(para, " "))) + "</p>")
+			para = nil
+		}
+		if list {
+			b.WriteString("</ul>")
+			list = false
+		}
+	}
+	for l := range strings.Lines(s) {
+		l = strings.TrimSpace(l)
+		switch {
+		case l == "":
+			flush()
+		case strings.HasPrefix(l, "#"):
+			flush()
+			b.WriteString(`<p class="gx-mh">` + string(md(strings.TrimSpace(strings.TrimLeft(l, "#")))) + "</p>")
+		case strings.HasPrefix(l, "- ") || strings.HasPrefix(l, "* "):
+			if len(para) > 0 {
+				flush()
+			}
+			if !list {
+				b.WriteString("<ul>")
+				list = true
+			}
+			b.WriteString("<li>" + string(md(l[2:])) + "</li>")
+		default:
+			if list {
+				flush()
+			}
+			para = append(para, l)
+		}
+	}
+	flush()
+	return template.HTML(b.String()) //nolint:gosec // every piece went through md, which escapes
 }
