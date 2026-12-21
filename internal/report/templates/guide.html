@@ -387,8 +387,8 @@ html[data-view] .gv .gpage.on { display: flex; flex-direction: column; flex: 1; 
 .gx-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; margin: 0 2px }
 .gx-dot.gx-mod { width: 12px; height: 12px; margin: 0; background: radial-gradient(circle, var(--acc) 0 2.5px, transparent 3px) !important; box-shadow: inset 0 0 0 1.5px var(--acc) } .gx-dot.gx-new { background: var(--add) } .gx-dot.gx-gone { background: var(--remove) } .gx-dot.gx-mod { background: transparent; box-shadow: inset 0 0 0 2px var(--acc) }
 .gx-path { display: flex; flex: 0 1 auto; overflow: hidden; font: 14px/20px var(--mono); color: var(--inkhi); text-decoration: none; white-space: nowrap } /* the folder gives way first */
-.gx-pd { min-width: 0; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto } .gx-pn { flex: none } /* the page sets the path's min-width to the name */
-@media (max-width: 1199px) { .gx-since > span, .gx-mv > span { display: none } }
+.gx-pd { min-width: 0; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto } .gx-pn { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis } /* the page sets the path's min-width to the name, up to 40 % */
+@media (max-width: 1199px) { .gx-since > span, .gx-mv > span { display: none } } .gv.gxc :is(.gx-since, .gx-mv) > span { display: none } /* the panel takes the room: dot and icon */
 .gx-path:hover { text-decoration: underline }
 .gx-lay { height: 24px; border-radius: 8px; padding: 0 8px; gap: 6px } .gx-lay0 { border: 0; padding: 0 4px }
 .gx-uv { display: inline-flex; gap: 0; padding: 1px; border: 1px solid var(--line2); border-radius: 8px } .gx-uv .gx-ib { width: 26px; height: 24px; border-radius: 6px }
@@ -649,7 +649,13 @@ html.gkb .gv *, html.gkb .gv *::before { animation: none !important; transition:
       const bar = $(".gap-bar", gap);
       $("span", bar).dataset.other = `${out.size} other ${out.size === 1 ? "change" : "changes"} in this file`;
       bar.append(Object.assign(document.createElement("button"), { type: "button", className: "btn gx-oth", textContent: "Show",
-        onclick: e => { e.stopPropagation(); unpick(el, true); } }));
+        onclick: e => { // focus goes to the first line Show brought back, not to the page
+          e.stopPropagation();
+          const h = $("tr.hunk.gout", el);
+          unpick(el, true);
+          const r = h?.nextElementSibling, at = r && (window.inSplit?.(r) || r);
+          if (at) { at.tabIndex = -1; at.focus(); } else $(".gap-bar button:not([hidden])", window.inSplit?.(gap) || gap)?.focus();
+        } }));
     } else if (out.size) { // no bar to count them in: a row of their own
       $(".diff", el).before(Object.assign(document.createElement("button"), { type: "button", className: "gother",
         innerHTML: `<span>${out.size} other ${out.size === 1 ? "hunk" : "hunks"} in this file</span><span class="btn" data-variant="outline" data-size="xs">Show</span>`,
@@ -1268,7 +1274,7 @@ cards, the minimap, search and the keys. Runs inside guidejs: $, $$, gv, root, g
   const track = () => {
     const c = cp(), s = sc();
     if (!c || !on()?.dataset.stop || !$("[data-cpos]", c)) return;
-    const top = s.getBoundingClientRect().top + 60, ws = cards();
+    const top = s.getBoundingClientRect().top + s.clientHeight / 2, ws = cards(); // the middle: where a jump puts its line
     let i = -1;
     ws.forEach((w, j) => { const r = rowOf(w.dataset.href); if (r?.offsetParent && r.getBoundingClientRect().top <= top) i = j; });
     i = Math.max(0, i);
@@ -1304,7 +1310,7 @@ cards, the minimap, search and the keys. Runs inside guidejs: $, $$, gv, root, g
     for (const s of $$(".gx-fs", p)) syncViewed(s);
     for (const r of $$(".diff tr.add, .diff tr.del", p)) if (!r.cells[2]?.textContent.trim()) r.classList.add("ws"); // only blank lines count as whitespace-only
     entities(p);
-    for (const a of $$(".gx-path", p)) a.style.minWidth = `min(${$(".gx-pn", a).scrollWidth}px, 60%)`; // the name never shrinks, unless it is very long
+    for (const a of $$(".gx-path", p)) a.style.minWidth = `min(${$(".gx-pn", a).scrollWidth}px, 40%)`; // the name never shrinks, unless it is very long
     for (const d of $$(".diff", p)) if (!d.style.getPropertyValue("--gd")) { // the gutter as wide as the file's widest number
       const t = $("table", d), m = Math.max(0, ...[...(t?.rows || [])].flatMap(r => [+r.dataset.old || 0, +r.cells[0]?.textContent || 0]));
       d.style.setProperty("--gd", Math.max(2, String(m).length));
