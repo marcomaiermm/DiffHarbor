@@ -57,10 +57,11 @@ const changed = (a, b) => {
   while (p < a.length && p < b.length && a[p] === b[p]) p++;
   while (s < a.length - p && s < b.length - p && a[a.length - 1 - s] === b[b.length - 1 - s]) s++;
   if (p + s < 0.4 * Math.min(a.length, b.length)) return null;
+  const cp = p, ca = a.length - s, cb = b.length - s; // the characters themselves, before they grow to words
   while (p > 0 && word.test(a[p - 1]) && word.test(a[p])) p--;
   let ea = a.length - s, eb = b.length - s;
   while (ea < a.length && word.test(a[ea - 1] || "") && word.test(a[ea])) { ea++; eb++; }
-  return [[p, ea], [p, eb]];
+  return [[p, ea, cp, ca], [p, eb, cp, cb]];
 };
 // pair each run of removed lines with the added run after it, line by line
 const marks = rows => {
@@ -138,18 +139,21 @@ const paint = async table => {
   }
   const m = marks(rows);
   code.forEach(r => {
-    const [from, to] = m.get(r) || [0, 0];
+    const [from, to, cf, ct] = m.get(r) || [0, 0, 0, 0]; // the changed words, in them the changed characters
     let at = 0;
     const spans = [];
     for (const t of tokens.get(r) || []) {
       // cut a token where the changed part starts and ends
-      for (const [a, b] of [[at, Math.min(from, at + t.content.length)], [Math.max(at, from), Math.min(to, at + t.content.length)], [Math.max(at, to), at + t.content.length]]) {
+      const end = at + t.content.length, cuts = [at, ...[from, cf, ct, to].filter(c => c > at && c < end), end];
+      for (let i = 1; i < cuts.length; i++) {
+        const a = cuts[i - 1], b = cuts[i];
         if (b <= a) continue;
         const s = tok(t.content.slice(a - at, b - at), t);
         if (a >= from && b <= to && to > from) s.classList.add("chg");
+        if (a >= cf && b <= ct && ct > cf) s.classList.add("chc");
         spans.push(s);
       }
-      at += t.content.length;
+      at = end;
     }
     if (spans.length) r.cells[2].replaceChildren(...spans);
   });
@@ -231,15 +235,16 @@ const pairs = table => {
     for (const r of held.splice(0)) put(r);
   };
   const put = row => {
-    const n = el("div", row.matches(".gx-ent") ? "sx-ent sx-bar" : "split-note sx-bar", ...clone(row.cells[0]));
+    const ent = row.matches(".gx-ent"), was = "was" in row.dataset; // a declaration's header stands on its side only
+    const n = el("div", ent ? "sx-ent sx-" + (was ? "l" : "r") : "split-note sx-bar", ...clone(row.cells[0]));
     for (const x of n.querySelectorAll("[id]")) x.removeAttribute("id");
-    box.append(n);
+    box.append(...(!ent ? [n] : was ? [n, el("div", "sx-fill sx-r")] : [el("div", "sx-fill sx-l"), n]));
     lineOf.set(row, n);
   };
   const bar = (b, row) => { flush(); b.classList.add("sx-bar"); box.append(b); lineOf.set(row, b); };
   for (const row of [...table.tBodies].flatMap(b => [...b.rows])) {
     const fold = row.closest("tbody.fold");
-    if (row.matches("tr.gone, tr.gout") || fold && !fold.classList.contains("open") && !row.matches("tr.fold-head")) continue;
+    if (row.matches("tr.gone, tr.gout, tr.eout") || fold && !fold.classList.contains("open") && !row.matches("tr.fold-head")) continue;
     if (row.matches("tr.fold-head")) {
       const b = el("button", "split-fold" + (fold.classList.contains("open") ? " open" : ""), ...clone(row.querySelector(".fold-toggle")));
       b.type = "button";
@@ -397,6 +402,7 @@ window.inSplit = el => {
   const t = el.closest?.("table[data-path]");
   if (!t || !splitOn()) return null;
   split(t); // what reveal opened shows
+  if (el === t) return null; // only built: reading a style here would lay the page out once per table
   const s = t.parentElement.querySelector(":scope > .split");
   return s && getComputedStyle(s).display !== "none" && lineOf.get(el.matches("tbody") ? el.rows[0] : el) || null;
 };

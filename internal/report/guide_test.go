@@ -226,7 +226,7 @@ func TestStopCalls(t *testing.T) {
 		t.Error("an outside caller in test/ is a test, one in e2e/ isn't: Reach counts it")
 	}
 	got := v.stopCalls(1)
-	if len(got) != 4 || got[2].Href != "" || got[3].How != "outside the PR, still calls it" || got[0].At != "svc.ts:4" || got[0].Href != "#src/svc.ts:4" || got[1].At != "line 9" || got[1].How != "reads" ||
+	if len(got) != 4 || got[2].Href != "" || got[3].How != "outside the PR, still calls it" || got[0].At != "svc.ts:4" || got[0].Href != "src/svc.ts:4" || got[1].At != "line 9" || got[1].How != "reads" ||
 		got[2].At != "factory.ts:3" || got[2].How != "a test outside the PR, still calls it" {
 		t.Errorf("%+v", got)
 	}
@@ -371,10 +371,13 @@ func TestGuideCardsActivity(t *testing.T) {
 		t.Fatalf("%+v", g)
 	}
 	cs := g.Stops[0].Cards // the import hunk isn't shown: no card
-	if len(cs) != 1 || cs[0].From != 20 || cs[0].Href != "#svc/p.ts:20" || len(cs[0].Notes) != 2 {
+	if len(cs) != 1 || cs[0].From != 20 || cs[0].Href != "svc/p.ts:20" || len(cs[0].Notes) != 2 {
 		t.Errorf("hunk cards %+v", cs)
 	}
 	st := g.Stops[0]
+	if want := []gsev{{1, "major", "major"}, {1, "nit", "nit"}}; !slices.Equal(st.Sevs(), want) {
+		t.Errorf("severities %+v, want %+v", st.Sevs(), want)
+	}
 	st.Ranges = []grange{{Path: "svc/p.ts", From: 1, To: 2, Complexity: "low"}}
 	if cs := v.stopCards(&st); len(cs) != 1 || cs[0].Complexity != "low" || len(cs[0].Notes) != 0 {
 		t.Errorf("range cards %+v", cs)
@@ -389,6 +392,9 @@ func TestGuideCardsActivity(t *testing.T) {
 	if l := g.Stops[0].Files[0].Layers; l != 1 {
 		t.Errorf("layers %d", l)
 	}
+	if a := g.Activity[0]; a.At != "svc/p.ts:21" || !cs[0].Head || g.Stops[0].Files[0].Found != 2 {
+		t.Errorf("at %q, head %v, found %d", a.At, cs[0].Head, g.Stops[0].Files[0].Found)
+	}
 	g.Stops[0].Files[0].Entities = []gentity{{Kind: "method", Name: "merge", Change: "modified", From: [2]int{20, 22}, To: [2]int{20, 22}}}
 	g.Stops[0].Since = true
 	var b strings.Builder
@@ -399,6 +405,33 @@ func TestGuideCardsActivity(t *testing.T) {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("page lacks %s", want)
 		}
+	}
+}
+
+// The page of all files has each changed file once with all its hunks, a stop's or not, in the file tree's order:
+// folders before files.
+func TestGuideAllFiles(t *testing.T) {
+	paths := []string{"main.go", "svc/z.go", "svc/sub/b.go", "svc/a.go"}
+	var diff strings.Builder
+	for _, p := range paths {
+		diff.WriteString(newFile(p, "package x\n"))
+	}
+	v := prepare(Data{
+		Diff:     diff.String(),
+		Flow:     []review.Step{{Title: "a", Files: []string{"svc/a.go"}}, {Title: "z", Files: []string{"svc/z.go"}}},
+		Findings: []review.Comment{{Path: "main.go", Line: 1, Severity: "minor"}},
+	})
+	v.build()
+	g := v.Page.Guide
+	var got []string
+	for _, f := range g.All.Files {
+		got = append(got, fmt.Sprintf("%s %d %d", f.Path, f.Layers, f.Found))
+	}
+	if want := []string{"svc/sub/b.go 0 0", "svc/a.go 1 0", "svc/z.go 1 0", "main.go 0 1"}; !slices.Equal(got, want) {
+		t.Errorf("files %q, want %q", got, want)
+	}
+	if ps := g.Pages(); len(ps) != len(g.Stops)+1 || ps[len(ps)-1].N != 0 || len(g.All.Cards) != len(paths) {
+		t.Errorf("%d pages, %d cards", len(ps), len(g.All.Cards))
 	}
 }
 

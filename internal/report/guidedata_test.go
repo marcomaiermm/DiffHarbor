@@ -54,6 +54,11 @@ func TestGuideIndexEntities(t *testing.T) {
 	if es := v.guideView().Stops[0].Files[0].Entities; len(es) != 1 || es[0].Change != "modified" || es[0].From != [2]int{5, 5} {
 		t.Errorf("signature: %+v", es)
 	}
+	d.Diff = "diff --git a/p.ts b/p.ts\n--- a/p.ts\n+++ b/p.ts\n@@ -3,5 +3,5 @@ export class P {\n x\n-  @Sql([])\n-  m(a) {\n-    a(a)\n+  @Sql()\n+  m(b) {\n+    a(b)\n   }\n"
+	v = prepare(d) // a changed decorator above it: its old head was removed above that one, and is still its own
+	if es := v.guideView().Stops[0].Files[0].Entities; len(es) != 1 || es[0].From != [2]int{5, 6} || es[0].To != [2]int{5, 7} {
+		t.Errorf("decorator: %+v", es)
+	}
 	body := []string{"a := 1", "b := 2", "return"}
 	v = prepare(Data{Diff: moveDiff("Run", body, body), Symbols: map[string][]Symbol{"b.Run": {{Kind: "function", Pkg: "b", Path: "b.go", Line: 2, From: 2, To: 6, State: "new"}}}})
 	if es, moves := v.entities(); len(moves["b.go"]) != 1 || !moves["b.go"][0].Exact || len(es["b.go"]) != 1 || es["b.go"][0].Change != "moved" {

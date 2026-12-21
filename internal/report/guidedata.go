@@ -206,9 +206,15 @@ func (v *view) indexEntities(path, src string, chg []changedLine) []gentity {
 			// lines removed right before it are its old head only where one of them names it, else another's
 			name := regexp.MustCompile(`\b` + regexp.QuoteMeta(bare(e.Name)) + `\b`)
 			before := slices.ContainsFunc(chg, func(c changedLine) bool { return !c.add && c.at == e.To[0] && name.MatchString(c.text) })
-			dels, head := 0, false
+			top := e.To[0] // where the added lines around its first one start: a decorator, a comment
+			for slices.ContainsFunc(chg, func(c changedLine) bool { return c.add && c.at == top }) {
+				top--
+			}
+			top++
+			dels, head, old := 0, false, false
 			for _, c := range chg {
-				if c.at < e.To[0] || c.at > e.To[1] || !c.add && c.at == e.To[0] && !before {
+				old = !c.add && c.at == top && top < e.To[0] && (old || name.MatchString(c.text)) // its old head, removed above those
+				if !old && (c.at < e.To[0] || c.at > e.To[1] || !c.add && c.at == e.To[0] && !before) {
 					continue
 				}
 				if !slices.Contains(e.hunks, c.h) {
