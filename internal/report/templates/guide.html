@@ -110,6 +110,7 @@ panel and a rail on the right. Each page scrolls in its own [data-gscroll]. */}}
       <span class="gx-uv" role="group" aria-label="Diff view"><button type="button" class="gx-ib" data-diff="unified" aria-pressed="true" aria-label="Unified" title="Unified">{{ico "rows-2" 16}}</button><button type="button" class="gx-ib" data-diff="split" aria-pressed="false" aria-label="Split" title="Split">{{ico "columns-2" 16}}</button></span>
       <button type="button" class="gx-mv" data-gx="mark" aria-pressed="false">{{ico "circle-check" 16}}<span>Mark viewed</span></button>
     </div><p class="gx-ws0">Whitespace changes only<button type="button" class="gx-btn" data-gx="showws">Show whitespace</button></p></div>{{end}}
+    {{if not .N}}{{with $.Bares}}<div class="gpanel gbare"><h3>Changed files with no lines to show</h3>{{template "bares" .}}</div>{{end}}{{end}}
     {{range .Elsewhere}}<p class="gelse"><span class="path">{{template "fic" .Path}}{{wb .Path}}</span> is shown at <a class="lnk" href="#stop-{{.Stop}}">stop {{.Stop}}</a></p>{{end}}
     {{if .N}}{{if and (eq .N $n) $g.Left}}<div class="gpanel gleft"><h3>What the stops leave out</h3><p>No stop shows {{$g.NLeft}} of the {{plural $g.NFiles "file" "files"}}: {{template "gleft" $g.Left}}.</p><p><a class="gbtn gprim" href="#covered">Open Review scope</a></p></div>{{end}}
     <p class="gnav">{{if gt .N 1}}<a class="gbtn" href="#stop-{{add .N -1}}">← Stop {{add .N -1}}</a>{{else}}<a class="gbtn" href="#guide">← Overview</a>{{end}}<span class="ghint gkeys"><kbd>j</kbd> <kbd>k</kbd> also move between stops</span>{{if lt .N $n}}<a class="gbtn gprim" href="#stop-{{add .N 1}}">Stop {{add .N 1}} →</a>{{else}}<a class="gbtn{{if not $g.Left}} gprim{{end}}" href="#guide">Back to the overview</a>{{end}}</p>{{end}}
@@ -187,7 +188,7 @@ html[data-view="changes"] .lay { grid-template-columns: minmax(0, 1fr) } /* the 
 .gsi { display: inline-flex; padding-top: 2px; color: var(--ink2) } .gs-blocked .gsi, .gs-blocked .gsh { color: var(--critical) } .gsb { display: flex; flex-direction: column; gap: 4px; min-width: 0 } .gsb p { margin: 0; overflow-wrap: anywhere }
 .gpanel { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 13.5px }
 .gpanel h3, .gstate h2 { margin: 0; font: 500 13px var(--sans); color: var(--ink3) } .gpanel p { margin: 0; overflow-wrap: anywhere }
-.gpanel ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px } .gpanel li { overflow-wrap: anywhere }
+.gpanel ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px } .gpanel .bares { list-style: none; padding-left: 0 } .gpanel li { overflow-wrap: anywhere }
 .gsb p.gsn { color: var(--ink2) }
 .gcalls-t :is(td, th):first-child { white-space: nowrap } .gstate .ln { margin: 0 } .gsh { color: var(--inkhi); font-weight: 500 }
 .grhead h2 { margin: 0; font: 600 20px/1.3 var(--sans); color: var(--inkhi) } .ghint { font-size: 12.5px; color: var(--ink3) } .ghint kbd { font: 11px var(--mono); padding: 0 4px; border: 1px solid var(--line3); border-radius: 4px } @media (hover: none) { .gkeys { display: none } }

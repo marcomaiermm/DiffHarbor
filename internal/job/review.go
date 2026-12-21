@@ -523,15 +523,15 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 			Agent: agent.Pi{}, Sandbox: sb, Settings: cfg, Body: forge.Redact(pr.Body),
 			Tickets: d.Tickets, Summary: st.Summary, Flow: st.Flow, Walk: st.Files, Findings: d.Findings, Decls: decls, Gates: gates,
 		}
-		hunks := report.CardHunks(d) // before the passes start: it builds the page, which writes to d.Route
+		s.State.Secret = reportSecret(s.State.Secret)
+		hunks := report.CardHunks(d, cfg.Ignored) // before the passes start: it builds the page, which writes to d.Route
 		var cards sync.WaitGroup
 		cards.Go(func() {
 			defer proc.Recovered(func(err error) { log.Println(key, err) })
-			d.CardTexts = review.CardTexts(ctx, terms, hunks)
+			d.CardTexts = cardTexts(e, s.State.Secret, hunks, func(hs []review.Hunk) map[string]string { return review.CardTexts(ctx, terms, hs) })
 		})
 		d.Terms = review.ReadTerms(ctx, terms)
 		cards.Wait()
-		s.State.Secret = reportSecret(s.State.Secret)
 		var now report.Version
 		s.State.Report, now = writeReport(e, s.State.Secret, s.State.Report, d)
 		s.Write(banner, reviewed) // again, with the report's link

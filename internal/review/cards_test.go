@@ -2,6 +2,7 @@ package review
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"strings"
 	"testing"
@@ -14,7 +15,7 @@ func TestCardTexts(t *testing.T) {
 		{At: "a.go:9", Step: "First: it starts", Diff: "@@ -9 +9 @@\n+```"},
 		{At: "b.go:3", Step: "Second: it ends", Diff: strings.Repeat("+long\n", maxCardDiff)},
 	}
-	f := &fakeAgent{replies: map[string][]string{"cards": {
+	f := &fakeAgent{replies: map[string][]string{"cards-1": {
 		`Here: {"cards":[{"i":1,"text":"It\nstarts."},{"i":2,"text":" "},{"i":3,"text":"It ends."},{"i":0,"text":"x"},{"i":4,"text":"x"}]}`,
 		"no JSON",
 	}}}
@@ -23,23 +24,50 @@ func TestCardTexts(t *testing.T) {
 	if got := CardTexts(context.Background(), in, hs); !maps.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}
-	p := f.contTask["cards"]
+	p := f.contTask["cards-1"]
 	if strings.Count(p, "## First: it starts") != 1 || !strings.Contains(p, "[3] b.go:3") || !strings.Contains(p, "Sums it up.") || len(p) > 2*maxCardDiff {
 		t.Errorf("prompt: %.600s", p)
 	}
-	if got := CardTexts(context.Background(), in, hs); got != nil {
+	if got := CardTexts(context.Background(), in, hs); len(got) > 0 {
 		t.Errorf("no JSON: %v", got)
 	}
 	n := len(f.cont)
-	if got := CardTexts(context.Background(), in, nil); got != nil || len(f.cont) != n {
+	if got := CardTexts(context.Background(), in, nil); len(got) > 0 || len(f.cont) != n {
 		t.Errorf("no hunks must not ask: %v", got)
 	}
-	// past the bound the rest is left out, and a number of a hunk the model never saw gives nothing
-	var many []Hunk
-	for range 40 {
-		many = append(many, hs[2])
+}
+
+// More hunks than a call takes go in several, each numbered from 1; a call that fails leaves the others' sentences, and
+// past maxCardCalls the rest has none.
+func TestCardTextsInCalls(t *testing.T) {
+	var hs []Hunk
+	for i := range 300 {
+		hs = append(hs, Hunk{At: fmt.Sprintf("a.go:%d", i+1), Diff: strings.Repeat("+long\n", maxCardDiff)})
 	}
-	if p, k := cardsPrompt("", many); k == 0 || k >= len(many) || len(p) > maxCardsPrompt+maxCardDiff {
-		t.Errorf("%d of %d hunks in %d bytes", k, len(many), len(p))
+	_, per := cardsPrompt("", hs)
+	f := &fakeAgent{replies: map[string][]string{}}
+	for i := range maxCardCalls + 1 {
+		f.replies[fmt.Sprintf("cards-%d", i+1)] = []string{fmt.Sprintf(`{"cards":[{"i":1,"text":"call %d"}]}`, i+1)}
+	}
+	f.replies["cards-2"] = []string{"no JSON"}
+	got := CardTexts(context.Background(), TermsInput{Agent: f}, hs)
+	if len(f.cont) != maxCardCalls || len(got) != maxCardCalls-1 || got[hs[0].At] != "call 1" || got[hs[2*per].At] != "call 3" {
+		t.Errorf("%d calls of %d hunks: %v", len(f.cont), per, got)
+	}
+	if p := f.contTask["cards-3"]; !strings.Contains(p, "[1] "+hs[2*per].At+"\n") || !strings.Contains(p, "## Outside the reading steps") || len(p) > maxCardsPrompt+maxCardDiff {
+		t.Errorf("the third call's prompt: %.300s", p)
+	}
+}
+
+// A hunk keeps its key when it moves in its file, not when a line of it changes.
+func TestHunkKey(t *testing.T) {
+	h := Hunk{At: "a.go:1", Step: "One", Diff: "@@ -1 +1 @@ func a\n-a\n+b"}
+	if k := (Hunk{At: "a.go:90", Diff: "@@ -80 +90 @@\n-a\n+b"}).Key(); k != h.Key() {
+		t.Error("moved: another key")
+	}
+	for _, o := range []Hunk{{At: "a.go:1", Diff: "@@ -1 +1 @@ func a\n-a\n+c"}, {At: "b.go:1", Diff: h.Diff}} {
+		if o.Key() == h.Key() {
+			t.Errorf("%v has h's key", o)
+		}
 	}
 }

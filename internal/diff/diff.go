@@ -445,6 +445,56 @@ func Overlap(a, b [][2]int) bool {
 	return false
 }
 
+// Bare is a changed file with no lines in the diff, and what the diff says of it instead, both for a sentence.
+type Bare struct{ Path, What string }
+
+var (
+	samePaths = regexp.MustCompile(`^diff --git a/(.+)`)
+	bareMoved = regexp.MustCompile(`(?m)^(rename|copy) from (.+)\n(?:rename|copy) to (.+)$`)
+	bareMode  = regexp.MustCompile(`(?m)^old mode (\d+)\nnew mode (\d+)$`)
+	bareBin   = regexp.MustCompile(`(?m)^(?:Binary files .+ differ|GIT binary patch)$`)
+	bareNew   = regexp.MustCompile(`(?m)^(new|deleted) file mode `)
+)
+
+// Bares lists the files EachFile and EachDeleted pass over, in the diff's order: only renamed or copied, binary, empty,
+// or with another mode alone.
+func Bares(diff string) []Bare {
+	var out []Bare
+	each(diff, samePaths, func(both, f string) {
+		if strings.Contains(f, "\n+++ ") {
+			return
+		}
+		b := Bare{Path: both[:max(len(both)-len(" b/"), 0)/2]} // "x b/x": the two names are one
+		var what []string
+		if m := bareMoved.FindStringSubmatch(f); m != nil {
+			b.Path = m[3]
+			verb := "renamed"
+			if m[1] == "copy" {
+				verb = "copied"
+			}
+			what = append(what, verb+" from `"+m[2]+"`")
+		}
+		kind := "empty file"
+		if bareBin.MatchString(f) {
+			kind = "binary file"
+		}
+		switch m := bareNew.FindStringSubmatch(f); {
+		case m != nil && m[1] == "new":
+			what = append(what, kind+", added")
+		case m != nil:
+			what = append(what, kind+", deleted")
+		case kind == "binary file":
+			what = append(what, kind+", changed")
+		}
+		if m := bareMode.FindStringSubmatch(f); m != nil {
+			what = append(what, "mode "+m[1]+" is now "+m[2])
+		}
+		b.What = cmp.Or(strings.Join(what, "; "), "the diff leaves its lines out")
+		out = append(out, b)
+	})
+	return out
+}
+
 // Unquote writes the paths git quotes in a diff's file headers as they are: git quotes a name with a byte past ASCII,
 // a quote, a backslash or a control character (`+++ "b/caf\303\251.go"`), and every reader of a diff takes "+++ b/" at
 // its word. A name with a newline stays quoted: no line could hold it.

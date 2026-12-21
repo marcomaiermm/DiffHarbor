@@ -161,8 +161,8 @@ func TestSinceLines(t *testing.T) {
 	}
 }
 
-// The card pass gets each hunk of the steps once, as the diff has it, but not a low one; its sentence shows on the
-// hunk's card.
+// The card pass gets each hunk of the steps once, as the diff has it, then the other files', tests last, but no low one
+// and none of a file the review skips; its sentence shows on the hunk's card.
 func TestCardHunks(t *testing.T) {
 	body := "@@ -20,3 +20,16 @@ class P\n merge() {\n-  old\n"
 	for i := range 14 {
@@ -172,8 +172,13 @@ func TestCardHunks(t *testing.T) {
 		Diff: "diff --git a/svc/p.ts b/svc/p.ts\n--- a/svc/p.ts\n+++ b/svc/p.ts\n@@ -1,2 +1,2 @@\n-import a\n+import b\n x\n" + body,
 		Flow: []review.Step{{Title: "P", Why: "It merges.", Files: []string{"svc/p.ts"}}, {Title: "Again", Files: []string{"svc/p.ts"}}},
 	}
-	want := []review.Hunk{{At: "svc/p.ts:20", Step: "P: It merges.", Diff: strings.TrimSuffix(body, "\n")}}
-	if got := CardHunks(d); !slices.Equal(got, want) {
+	for _, p := range []string{"a/a.test.ts", "a/b.ts", "a/pnpm-lock.yaml", "own/c.ts"} {
+		d.Diff += "diff --git a/" + p + " b/" + p + "\n--- a/" + p + "\n+++ b/" + p + "\n" + body
+	}
+	h := strings.TrimSuffix(body, "\n")
+	want := []review.Hunk{{At: "svc/p.ts:20", Step: "P: It merges.", Diff: h}, {At: "a/b.ts:20", Diff: h}, {At: "a/a.test.ts:20", Diff: h}}
+	ignored := func(p string) bool { return strings.HasPrefix(p, "own/") }
+	if got := CardHunks(d, ignored); !slices.Equal(got, want) {
 		t.Fatalf("got %+v", got)
 	}
 	d.CardTexts = map[string]string{"svc/p.ts:20": "It returns `y` early."}
@@ -184,7 +189,14 @@ func TestCardHunks(t *testing.T) {
 	if !strings.Contains(string(page), `<div class="gx-cardb"><div><p>It returns <code`) {
 		t.Error("the sentence isn't on the card")
 	}
-	if got := CardHunks(Data{Diff: d.Diff}); got != nil {
+	if strings.Contains(string(page), "no lines to show") {
+		t.Error("every file has lines")
+	}
+	d.Diff += "\ndiff --git a/p.png b/p.png\nindex 1..2 100644\nBinary files a/p.png and b/p.png differ\n"
+	if page, _, err = Render(d); err != nil || strings.Count(string(page), "binary file, changed") != 2 {
+		t.Error("a file without lines isn't in both views:", err)
+	}
+	if got := CardHunks(Data{Diff: d.Diff}, ignored); got != nil {
 		t.Errorf("no steps, no Guide: %+v", got)
 	}
 }

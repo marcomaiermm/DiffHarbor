@@ -415,6 +415,9 @@ func Render(d Data) ([]byte, Version, error) {
 	return b.Bytes(), v.now, nil
 }
 
+// Bares is the changed files that have no lines to show, so no diff on the page.
+func (d Data) Bares() []diff.Bare { return diff.Bares(d.Diff) }
+
 // prepare is the page's view of d.
 func prepare(d Data) view {
 	v := view{Data: d, files: map[string]*file{}}

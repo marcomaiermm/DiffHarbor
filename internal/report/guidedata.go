@@ -2,6 +2,7 @@ package report
 
 import (
 	"cmp"
+	"diffharbor/internal/checks"
 	"diffharbor/internal/diff"
 	"diffharbor/internal/review"
 	"maps"
@@ -489,28 +490,35 @@ func (st *gstop) guideData(v *view, ents map[string][]gentity, moves map[string]
 	}
 }
 
-// CardHunks is the hunks d's Guide has a card for that give something to follow, in reading order: what
-// review.CardTexts writes on. A low one's diff says it all.
-func CardHunks(d Data) []review.Hunk {
+// CardHunks is the hunks d's Guide has a card for that give something to follow: what review.CardTexts writes on. The
+// stops' in reading order, then the rest, tests last. A low one's diff says it all, and a file the review skips, by
+// itself or as ignored says, stays out of the model's sight here too.
+func CardHunks(d Data, ignored func(string) bool) []review.Hunk {
 	v := prepare(d)
 	v.build()
 	if v.Page.Guide == nil {
 		return nil
 	}
-	var out []review.Hunk
-	seen := map[string]bool{}
-	for _, st := range v.Page.Guide.Stops {
+	var out, tests []review.Hunk
+	seen, skip := map[string]bool{}, d.Outline.Skippable()
+	for _, st := range v.Page.Guide.Pages() {
 		for _, r := range st.Ranges {
 			f := v.files[r.Path]
-			if r.Complexity == "low" || f.Generated || seen[r.at()] {
+			if r.Complexity == "low" || f.Generated || skip[r.Path] || diff.Skip.MatchString(r.Path) || ignored(r.Path) || seen[r.at()] {
 				continue
 			}
 			seen[r.at()] = true
-			j := slices.Index(hunkSpans(f), [2]int{r.From, r.To})
-			out = append(out, review.Hunk{At: r.at(), Step: st.Title + ": " + st.Why, Diff: hunkText(f, j)})
+			h := review.Hunk{At: r.at(), Diff: hunkText(f, slices.Index(hunkSpans(f), [2]int{r.From, r.To}))}
+			if st.N > 0 {
+				h.Step = st.Title + ": " + st.Why
+			} else if checks.IsTest(r.Path) {
+				tests = append(tests, h)
+				continue
+			}
+			out = append(out, h)
 		}
 	}
-	return out
+	return append(out, tests...)
 }
 
 // hunkText is hunk j of f as the diff has it, its header first.

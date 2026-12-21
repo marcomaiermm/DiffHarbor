@@ -106,7 +106,7 @@ func TestMatrix(t *testing.T) {
 	if d := Default(); FallbackFor(d, "review") != "deepseek/deepseek-flash:high" || FallbackFor(d, "verify") != "deepseek/deepseek-flash:off" {
 		t.Fatalf("anthropic + deepseek: fallback %q %q", FallbackFor(d, "review"), FallbackFor(d, "verify"))
 	}
-	for name, want := range map[string]string{"gates": "deepseek/deepseek-flash:off", "check": "deepseek/deepseek-flash:off", "cards": "deepseek/deepseek-flash:off", "contract": "deepseek/deepseek-flash:high"} {
+	for name, want := range map[string]string{"gates": "deepseek/deepseek-flash:off", "check": "deepseek/deepseek-flash:off", "cards-1": "deepseek/deepseek-flash:off", "contract": "deepseek/deepseek-flash:high"} {
 		if fb := FallbackFor(Default(), name); fb != want {
 			t.Errorf("the %s pass falls back to %q, want %q", name, fb, want)
 		}
