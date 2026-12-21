@@ -81,3 +81,41 @@ echo 1 > 'a"b.txt'; printf 1 > "$(printf 'c\td.txt')"; echo 1 > e.txt; git add .
 		t.Fatalf("Changes: %+v", cs)
 	}
 }
+
+// Commits' prefetch brings every blob git log -p reads in one fetch: none is left for git to fetch one by one.
+func TestPrefetch(t *testing.T) {
+	defer func(pi bool) { proc.AsPi = pi }(proc.AsPi)
+	proc.AsPi = false
+	origin := t.TempDir()
+	c := exec.Command("sh", "-c", `set -e
+git init -q -b main
+git config uploadpack.allowFilter true; git config uploadpack.allowAnySHA1InWant true
+echo 0 > a.txt; echo 0 > b.txt; git add .; git commit -q -m base
+git checkout -q -b pr
+for i in 1 2 3 4 5; do echo a$i > a.txt; echo $i > c$i.txt; git add .; git commit -q -m $i; done
+git rm -q b.txt; git commit -q -m rm; git rev-parse HEAD`)
+	c.Dir = origin
+	c.Env = append(c.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
+	out, err := c.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sb := &proc.Sandbox{Dir: t.TempDir()}
+	if _, err := Checkout(context.Background(), sb, "file://"+origin, strings.TrimSpace(string(out)), "refs/heads/main", "t"); err != nil {
+		t.Fatal(err)
+	}
+	offline := func() error {
+		_, err := proc.Run(sb.Command(context.Background(), sb.Repo(), []string{"GIT_NO_LAZY_FETCH=1"}, "git", "log", "-p", "refs/base..HEAD"))
+		return err
+	}
+	if offline() == nil {
+		t.Fatal("the checkout has every blob already: nothing to test")
+	}
+	prefetch(context.Background(), sb, "refs/base..HEAD")
+	if err := offline(); err != nil {
+		t.Fatal(err)
+	}
+	if cs := Commits(context.Background(), sb); len(cs) != 6 || cs[0].Add != 2 || cs[5].Del != 1 {
+		t.Fatalf("Commits: %+v", cs)
+	}
+}

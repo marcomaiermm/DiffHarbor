@@ -255,6 +255,46 @@ func Since(ctx context.Context, sb *proc.Sandbox, from, token string) (string, e
 	return diff.Unquote(out), nil
 }
 
+// Entry is a tree entry of a commit: its mode (100644, 120000 a symlink, 040000 a dir …) and object id.
+type Entry struct{ Mode, ID string }
+
+// commitID is a full commit id: Entries puts rev before its "--".
+var commitID = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
+
+// Entries lists the tree entries at paths of commit rev from a Checkout's objects, by path; a path ending in "/"
+// lists the dir's. blob:none left the trees in: no fetch. An error when the commit isn't there or git fails.
+func Entries(ctx context.Context, sb *proc.Sandbox, rev string, paths ...string) (map[string]Entry, error) {
+	es := map[string]Entry{}
+	if !commitID.MatchString(rev) {
+		return nil, fmt.Errorf("not a commit id: %q", rev)
+	}
+	if len(paths) == 0 { // ls-tree would list the root
+		return es, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	out, err := proc.Run(sb.Command(ctx, sb.Repo(), []string{"GIT_NO_LAZY_FETCH=1", "GIT_LITERAL_PATHSPECS=1"}, "git",
+		append([]string{"ls-tree", "-z", "--full-tree", rev + "^{commit}", "--"}, paths...)...))
+	if err != nil {
+		return nil, err
+	}
+	for r := range strings.SplitSeq(string(out), "\x00") {
+		head, p, ok := strings.Cut(r, "\t") // "<mode> <type> <id>\t<path>"
+		if f := strings.Fields(head); ok && len(f) == 3 {
+			es[p] = Entry{Mode: f[0], ID: f[2]}
+		}
+	}
+	return es, nil
+}
+
+// Blob is the content of blob id from a Checkout, with the same token: a blob blob:none left out is fetched.
+func Blob(ctx context.Context, sb *proc.Sandbox, id, token string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	out, err := proc.Run(sb.Command(ctx, sb.Repo(), gitAuth(token), "git", "cat-file", "blob", id))
+	return string(out), err
+}
+
 // Commit is one commit of the PR: its subject and size.
 type Commit struct {
 	SHA, Subject    string
@@ -272,12 +312,59 @@ const maxCommits = 200
 func Commits(ctx context.Context, sb *proc.Sandbox) []Commit {
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
+	prefetch(ctx, sb, "refs/base..HEAD")
 	out, err := proc.Run(sb.Command(ctx, sb.Repo(), nil, "git", "log", "--reverse", "--no-merges", "--no-renames",
 		"--format=%x00%H%x09%an%x09%s", "-p", "-U0", "refs/base..HEAD"))
 	if err != nil {
 		return nil
 	}
 	return parseCommits(string(out))
+}
+
+// prefetch fetches the blobs the commits of rng change and the Checkout lacks, both sides, in one fetch: git log -p
+// would fetch them commit by commit, a round trip to the forge each. As git's own lazy fetch, with what the
+// checkout's config sends; a failure leaves them to git log.
+func prefetch(ctx context.Context, sb *proc.Sandbox, rng string) {
+	raw, err := proc.Run(sb.Command(ctx, sb.Repo(), nil, "git", "log", "--format=", "--raw", "--no-abbrev", "--no-renames", "--no-merges", rng))
+	if err != nil {
+		return
+	}
+	var want strings.Builder
+	for l := range strings.SplitSeq(string(raw), "\n") {
+		f := strings.Fields(l) // ":<old mode> <new mode> <old id> <new id> <status>\t<path>"
+		if len(f) < 5 {
+			continue
+		}
+		for _, side := range [][2]string{{strings.TrimPrefix(f[0], ":"), f[2]}, {f[1], f[3]}} {
+			if side[0] != "000000" && side[0] != "160000" { // none on that side, or a submodule's commit
+				want.WriteString(side[1] + "\n")
+			}
+		}
+	}
+	if want.Len() == 0 {
+		return
+	}
+	check := sb.Command(ctx, sb.Repo(), []string{"GIT_NO_LAZY_FETCH=1"}, "git", "cat-file", "--batch-check=%(objectname)")
+	check.Stdin = strings.NewReader(want.String())
+	out, err := proc.Run(check)
+	if err != nil {
+		return
+	}
+	var missing strings.Builder
+	for l := range strings.SplitSeq(string(out), "\n") {
+		if id, ok := strings.CutSuffix(l, " missing"); ok {
+			missing.WriteString(id + "\n")
+		}
+	}
+	if missing.Len() == 0 {
+		return
+	}
+	fetch := sb.Command(ctx, sb.Repo(), nil, "git", "-c", "fetch.negotiationAlgorithm=noop", "fetch", "-q", "--no-tags",
+		"--no-write-fetch-head", "--recurse-submodules=no", "--filter=blob:none", "--stdin", "origin")
+	fetch.Stdin = strings.NewReader(missing.String())
+	if _, err := proc.Run(fetch); err != nil {
+		log.Println("commits: prefetch:", err)
+	}
 }
 
 // Messages is the PR's commit messages oldest first, from a Checkout, merges aside. "" when git fails.

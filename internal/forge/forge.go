@@ -9,8 +9,10 @@ import (
 	"diffharbor/internal/text"
 	"errors"
 	"fmt"
+	"log"
 	"maps"
 	"net/http"
+	"net/url"
 	"path"
 	"regexp"
 	"slices"
@@ -272,6 +274,14 @@ func Send(c *http.Client, req *http.Request) (*http.Response, error) {
 			}
 			res.Body.Close()
 		}
+		// the path alone: a query could carry a token, so the error's URL is left out too
+		var why any = err
+		if ue := (*url.Error)(nil); errors.As(err, &ue) {
+			why = ue.Err
+		} else if err == nil {
+			why = res.Status
+		}
+		log.Printf("forge: retrying GET %s%s in %s: %v", req.URL.Host, req.URL.Path, wait, why)
 		select {
 		case <-req.Context().Done(): // a stopped job doesn't wait out the forge
 			return nil, req.Context().Err()

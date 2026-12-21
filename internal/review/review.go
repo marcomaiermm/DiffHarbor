@@ -178,6 +178,7 @@ type Comment struct {
 	repro    *reproTest // the verifier's test for it
 	unshown  string     // a blocking finding the floor lowered without a premise: the steps no line showed, one a line
 	verdict  int        // with unshown: its index in the findings verdicts read, which the re-check's answers go by
+	reported string     // set before verify: "path:line severity" as the reviewer gave them, for the log's moved and regraded
 }
 
 // Prompt is the finding for an AI agent that applies the fix, built from its fields: the model wrote it from the same
@@ -246,6 +247,7 @@ type Result struct {
 	Comments    []Comment         `json:"comments"`
 	Failed      []string          `json:"-"` // files of parts whose review failed: not reviewed
 	Dropped     []Comment         `json:"-"` // what the verifier dropped, its reason in Evidence
+	OffPush     int               `json:"-"` // with Input.Near: the minor findings and nits off the push, dropped before verify
 	Tests       checks.Tests      `json:"-"` // what the checks' test runs report, per test
 	Run         string            `json:"-"` // forge.Stamp of the run: Post puts it on each finding
 }
@@ -329,6 +331,7 @@ type Input struct {
 	Prior       []Comment         // open findings from earlier reviews on these files
 	Addressed   []Comment         // resolved ones a commit fixed (forge.Thread.Addressed): one may come back
 	Closed      []Comment         // the other resolved ones: declined, or settled in their thread
+	Near        map[string]bool   // a push's review: the "path:line" it touched. Fresh's drop then runs before verify too, on the reviewer's line and severity
 	Settings    Settings
 	Guide       bool          // ask for Result.Flow and Decisions
 	repros      *atomic.Int32 // the repro tests this review ran, of maxRepros
@@ -456,6 +459,7 @@ func Analyze(ctx context.Context, in Input) (Result, string, error) {
 		}
 		wg.Wait()
 	}
+	logMoves(ps)
 	r, tag, err := merge(ps, m, vm, ci)
 	if len(dead) > 0 {
 		tag += " · no installs: " + strings.Join(dead, ", ") + " unreachable"
@@ -470,6 +474,41 @@ func Analyze(ctx context.Context, in Input) (Result, string, error) {
 	r.Comments = append(r.Comments, proofOnBase(ctx, in.Sandbox, repo, r.Story.Proof, tests.Ran, in.Settings)...)
 	fold(r.Comments, in.Settings)
 	return r, tag, err
+}
+
+// reported notes where and how severe the reviewer put each of cs, for moves.
+func reported(cs []Comment) {
+	for i, c := range cs {
+		cs[i].reported = fmt.Sprintf("%s:%d %s", c.Path, c.Line, c.Severity)
+	}
+}
+
+// moves counts the findings of kept on another line or file than reported, and with another severity.
+func moves(kept []Comment) (moved, regraded int) {
+	for _, c := range kept {
+		at, severity, _ := strings.Cut(c.reported, " ")
+		if at != fmt.Sprintf("%s:%d", c.Path, c.Line) {
+			moved++
+		}
+		if severity != c.Severity {
+			regraded++
+		}
+	}
+	return moved, regraded
+}
+
+// logMoves logs how many of the findings verify kept it put on another line or file and gave another severity: what a
+// push filter before verify, which reads both, would see otherwise. Unverified parts don't count.
+func logMoves(ps []part) {
+	moved, regraded, kept, verified := 0, 0, 0, false
+	for _, p := range ps {
+		if p.verified {
+			moved, regraded, kept, verified = moved+p.moved, regraded+p.regraded, kept+p.kept, true
+		}
+	}
+	if verified {
+		log.Printf("verify moved %d, regraded %d of %d", moved, regraded, kept)
+	}
 }
 
 // fold marks the findings that go into the review's summary instead of inline, at the file the verifier settled on.
@@ -521,6 +560,8 @@ type part struct {
 	files       []string // set when err is: the part's files
 	verified    bool     // false with found > 0: posted unverified
 	rechecked   int      // the steps of its blocking findings that no line showed, asked about again
+	moved       int      // of kept: those verify put on another line or file
+	regraded    int      // of kept: those verify gave another severity
 	err         error
 }
 
@@ -602,7 +643,16 @@ func runPart(ctx context.Context, in Input, name string, prompt func(d string) s
 			log.Printf("review%s dropped %s:%d %s: another part's file", name, c.Path, c.Line, c.Title)
 			return true
 		}
-		return !in.Settings.Keep(c)
+		if !in.Settings.Keep(c) {
+			return true
+		}
+		// A push's review posts no minor finding off the push (Fresh): none is verified for it. Verify only lowers a
+		// severity; one it would have moved onto the push is lost.
+		if in.Near != nil && !Blocks(c.Severity) && !in.Near[fmt.Sprintf("%s:%d", c.Path, c.Line)] {
+			r.OffPush++
+			return true
+		}
+		return false
 	})
 	log.Printf("review%s: %d finding(s) to verify", name, len(r.Comments)) // progress: a run takes minutes
 	if len(r.Comments) == 0 && len(r.Fixed) == 0 {
@@ -611,6 +661,7 @@ func runPart(ctx context.Context, in Input, name string, prompt func(d string) s
 
 	// A second agent confirms each finding in the code. It gets only what it needs (no hints, no fix prompts)
 	// and returns verdicts instead of rewriting the findings.
+	reported(r.Comments)
 	task := "## Findings\n\n" + findings(r.Comments, nil) + cited(in.Docs, r.Comments)
 	if len(r.Fixed) > 0 {
 		var claimed []Comment
@@ -697,6 +748,7 @@ func runPart(ctx context.Context, in Input, name string, prompt func(d string) s
 	}
 	log.Printf("verify%s: kept %d of %d", name, len(kept), len(r.Comments))
 	p := part{r: r, found: len(r.Comments), kept: len(kept), verified: true, rechecked: rechecked}
+	p.moved, p.regraded = moves(kept)
 	p.r.Fixed, p.r.Comments, p.r.Dropped = fixed, kept, dropped
 	return p
 }
@@ -849,6 +901,7 @@ func merge(ps []part, m, vm, ci string) (Result, string, error) {
 		r.Fixed = append(r.Fixed, p.r.Fixed...)
 		r.Comments = append(r.Comments, p.r.Comments...)
 		r.Dropped = append(r.Dropped, p.r.Dropped...)
+		r.OffPush += p.r.OffPush
 	}
 	tag := m // the footer: model and verifier
 	if verify && vm != m {

@@ -212,13 +212,17 @@ func Run(ctx context.Context, sb *proc.Sandbox, scripts []Script, patch string, 
 	output := in(".")
 	// section adds s under title, cut to its first n lines (last -n: test summaries are at the end). A check without
 	// output only goes in the closing "No findings" line, by its name and dir: a header each costs tokens in every pass.
+	// The log has each check's time since the one before: which check makes a review slow.
 	var clean []string
+	last := time.Now()
 	section := func(title, s string, n int) {
+		name, _, _ := strings.Cut(title, " (")
+		if strings.HasSuffix(title, "/ (paths relative to it)") {
+			name += strings.TrimSuffix(title[strings.LastIndex(title, " in "):], " (paths relative to it)")
+		}
+		log.Printf("checks: %s in %s", name, time.Since(last).Round(100*time.Millisecond))
+		last = time.Now()
 		if s = strings.TrimSpace(s); s == "" {
-			name, _, _ := strings.Cut(title, " (")
-			if strings.HasSuffix(title, "/ (paths relative to it)") {
-				name += strings.TrimSuffix(title[strings.LastIndex(title, " in "):], " (paths relative to it)")
-			}
 			clean = append(clean, name)
 			return
 		}
