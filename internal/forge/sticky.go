@@ -1,6 +1,7 @@
 package forge
 
 import (
+	"cmp"
 	"diffharbor/internal/diff"
 	"diffharbor/internal/review"
 	"diffharbor/internal/text"
@@ -39,6 +40,35 @@ type State struct {
 	Secret string `json:"secret,omitempty"`
 	// Replaces links the walkthrough of a former bot user whose state this one took over, "" = none.
 	Replaces string `json:"replaces,omitempty"`
+	// The findings' threads after the last review, under the merge risk: Rows' first of each group and its count,
+	// and the URL a row's ID follows (Links().Thread).
+	Open      []Row  `json:"open,omitempty"`
+	OpenN     int    `json:"open_n,omitempty"`
+	Resolved  []Row  `json:"resolved,omitempty"`
+	ResolvedN int    `json:"resolved_n,omitempty"`
+	Threads   string `json:"threads,omitempty"`
+}
+
+// Row is a finding's thread in the walkthrough's list.
+type Row struct {
+	Severity string `json:"sev,omitempty"`
+	Title    string `json:"title"`
+	Path     string `json:"path,omitempty"`
+	Line     int    `json:"line,omitempty"`
+	ID       int64  `json:"id,omitempty"`    // its first comment's, 0 = no thread to link
+	Tag      string `json:"tag,omitempty"`   // open: "new", "back", …; "" from an earlier review
+	Fixed    string `json:"fixed,omitempty"` // resolved by our reply: the commit, 7 chars; "" = by someone
+}
+
+// Rows is rs most severe first, then by place, cut to what a list shows, and how many there are.
+func Rows(rs []Row) ([]Row, int) {
+	slices.SortStableFunc(rs, func(a, b Row) int {
+		return cmp.Or(review.Rank(b.Severity)-review.Rank(a.Severity), strings.Compare(a.Path, b.Path), a.Line-b.Line)
+	})
+	if len(rs) == 0 {
+		return nil, 0
+	}
+	return rs[:min(len(rs), shown)], len(rs)
 }
 
 const stickyMark = "<!-- diffharbor:walkthrough -->"
@@ -267,6 +297,7 @@ func (st State) render(banner, ask, footer string, o *diff.Outline) string {
 		if st.Risk != nil {
 			fmt.Fprintf(&b, "**Merge Risk:** %s · up to `%s`\n\n", st.Risk, st.SHA[:min(len(st.SHA), 7)])
 		}
+		b.WriteString(st.findings())
 	}
 	if st.Replaces != "" {
 		b.WriteString("<sub>" + st.Replaces + "</sub>\n\n")
@@ -320,6 +351,84 @@ func (st State) groups(code []string) string {
 		return ""
 	}
 	return "| Step | Files | Why |\n|---|---|---|\n" + strings.Join(rows, "\n")
+}
+
+// findings is the list of open findings and the resolved ones folded, "" without either.
+func (st State) findings() string {
+	s := ""
+	if st.OpenN > 0 {
+		s = fmt.Sprintf("**Open: %d**\n%s\n\n", st.OpenN, st.rows(st.Open, st.OpenN, true))
+	}
+	if st.ResolvedN > 0 {
+		s += fold(fmt.Sprintf("✅ Resolved: %d", st.ResolvedN), st.rows(st.Resolved, st.ResolvedN, false), false, false) + "\n\n"
+	}
+	return s
+}
+
+// rows lists a group of Row, n in all: an open one with its severity, place and tag, a resolved one with how.
+func (st State) rows(rs []Row, n int, open bool) string {
+	l := list(rs, func(r Row) string {
+		var out []string
+		if b, ok := badge[r.Severity]; ok && open {
+			out = append(out, "**"+b+"**")
+		}
+		t := linkText(r.Title)
+		if r.ID > 0 && st.Threads != "" {
+			t = fmt.Sprintf("[%s](%s%d)", t, st.Threads, r.ID)
+		}
+		out = append(out, t)
+		switch {
+		case open:
+			at := text.OneLine(r.Path, 200)
+			if r.Line > 0 {
+				at += fmt.Sprintf(":%d", r.Line)
+			}
+			out = append(out, span(at))
+			if r.Tag != "" {
+				out = append(out, r.Tag)
+			}
+		case r.Fixed != "":
+			out = append(out, "fixed in `"+r.Fixed+"`")
+		default:
+			out = append(out, "resolved")
+		}
+		return strings.Join(out, " · ")
+	})
+	if n > len(rs) { // the state keeps only the rows a list shows
+		l += fmt.Sprintf("\n- … %d more", n-len(rs))
+	}
+	return l
+}
+
+// span is s as a code span its own backticks can't close: a file's name is the PR author's. The delimiter is one
+// longer than any run in s, padded as markdown wants it around a backtick.
+func span(s string) string {
+	longest := 0
+	for _, run := range ticks.FindAllString(s, -1) {
+		longest = max(longest, len(run))
+	}
+	if longest == 0 {
+		return "`" + s + "`"
+	}
+	d := strings.Repeat("`", longest+1)
+	return d + " " + s + " " + d
+}
+
+var ticks = regexp.MustCompile("`+")
+
+// linkText is a title, model output about untrusted code, as one bounded line that can't leave its link or list
+// item: its code spans stay, single backticks paired as markdown pairs them (an odd one would take the rest of the
+// line into a span: then none stay), brackets, tags and backslashes outside them escaped.
+func linkText(s string) string {
+	s = ticks.ReplaceAllString(text.OneLine(s, 150), "`")
+	if strings.Count(s, "`")%2 == 1 {
+		s = text.OneLine(strings.ReplaceAll(s, "`", ""), 150)
+	}
+	parts := strings.Split(s, "`")
+	for i := 0; i < len(parts); i += 2 {
+		parts[i] = strings.NewReplacer(`\`, `\\`, "[", `\[`, "]", `\]`, "<", `\<`).Replace(parts[i])
+	}
+	return strings.Join(parts, "`")
 }
 
 // list is up to shown items as a markdown list, then how many more.

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -288,6 +289,84 @@ func TestSticky(t *testing.T) {
 	}
 	if got := Clean("https://x/r/github.com/o/r/1%2FABCDEFGHIJKLMNOPQRSTUVWXYZ/versions"); strings.Contains(got, "ABCDEF") {
 		t.Fatal("a secret after an encoded slash reaches the prompt:", got)
+	}
+}
+
+// The list under the merge risk: open rows by severity, then place, with their tags and links, a row without an id
+// plain; resolved ones folded, fixed with the commit or just resolved; capped as the state keeps them. A hostile
+// title stays in its link and its line. No rows, or an older state without them, renders as before.
+func TestStickyRows(t *testing.T) {
+	risk := Risked([]review.Comment{{Severity: "major"}, {Severity: "minor"}, {Severity: "minor"}}, 0)
+	st := State{SHA: "abc1234def", Risk: &risk}
+	before := st.render("", "", "foot", nil)
+	// a state from before rows has none of their keys: it parses and renders as today
+	if parseState(before).render("", "", "foot", nil) != before || strings.Contains(before, "**Open") || strings.Contains(before, "Resolved") ||
+		strings.Contains(before, `"open`) {
+		t.Fatalf("no rows:\n%s", before)
+	}
+	st.Threads = "https://x/pull/1#discussion_r"
+	st.Open, st.OpenN = Rows([]Row{
+		{Severity: "minor", Title: "Old finding still open", Path: "x/y.go", Line: 7, ID: 14},
+		{Severity: "major", Title: "Token is logged in clear text", Path: "auth/log.go", Line: 12, ID: 13, Tag: "new, in code from an earlier round"},
+		{Severity: "minor", Title: "Retry loop never backs off", Path: "api/retry.go", Line: 41, ID: 12, Tag: "back"},
+		{Severity: "major", Title: "`itemDbFetch` waits without a timeout", Path: "api/items.go", Line: 88, ID: 11, Tag: "new"},
+		{Severity: "nit", Title: "Not placed inline", Path: "z.go", Line: 3, Tag: "new"},
+	})
+	st.Resolved, st.ResolvedN = Rows([]Row{
+		{Severity: "major", Title: "Missing nil check on `cfg`", Path: "a.go", Line: 3, ID: 21, Fixed: "9f3c2ab"},
+		{Severity: "minor", Title: "Cache key ignores the tenant", Path: "b.go", Line: 9, ID: 22},
+	})
+	body := st.render("", "", "foot", nil)
+	want := "**Merge Risk:** 🟡 3/5 · 1 major, 2 minors open · up to `abc1234`\n\n" +
+		"**Open: 5**\n" +
+		"- **🟠 Major** · [`itemDbFetch` waits without a timeout](https://x/pull/1#discussion_r11) · `api/items.go:88` · new\n" +
+		"- **🟠 Major** · [Token is logged in clear text](https://x/pull/1#discussion_r13) · `auth/log.go:12` · new, in code from an earlier round\n" +
+		"- **🟡 Minor** · [Retry loop never backs off](https://x/pull/1#discussion_r12) · `api/retry.go:41` · back\n" +
+		"- **🟡 Minor** · [Old finding still open](https://x/pull/1#discussion_r14) · `x/y.go:7`\n" +
+		"- **⚪ Trivial** · Not placed inline · `z.go:3` · new\n\n" +
+		fold("✅ Resolved: 2", "- [Missing nil check on `cfg`](https://x/pull/1#discussion_r21) · fixed in `9f3c2ab`\n"+
+			"- [Cache key ignores the tenant](https://x/pull/1#discussion_r22) · resolved", false, false) + "\n\n<sub>foot</sub>"
+	if !strings.Contains(body, want) {
+		t.Fatalf("rows:\n%s\nwant:\n%s", body, want)
+	}
+	if !strings.HasPrefix(strings.Replace(body, want, "", 1), strings.Split(before, "**Merge Risk:**")[0]) {
+		t.Fatal("the rest changed")
+	}
+	got := parseState(body)
+	if got.OpenN != 5 || len(got.Resolved) != 2 || got.render("", "", "foot", nil) != body {
+		t.Fatalf("state: %+v", got)
+	}
+	t.Logf("rendered:\n%s", want)
+	// the cap: the state keeps shown rows, the list says how many more
+	var many []Row
+	for i := range shown + 3 {
+		many = append(many, Row{Severity: "minor", Title: "t", Path: "a.go", Line: i + 1, ID: int64(i + 1)})
+	}
+	st.Open, st.OpenN = Rows(many)
+	st.Resolved, st.ResolvedN = Rows(slices.Clone(many))
+	if body := st.render("", "", "", nil); len(st.Open) != shown || !strings.Contains(body, "`a.go:15`\n- … 3 more\n\n") ||
+		!strings.Contains(body, "#discussion_r15) · resolved\n- … 3 more") || strings.Contains(body, "a.go:16") {
+		t.Fatalf("cap:\n%s", body)
+	}
+	// a hostile title: its link stays one, its line one, no quick action at a line start
+	st.Open, st.OpenN = Rows([]Row{{Severity: "major", Title: "x](https://evil) ` [y](z)\n/approve <details>", Path: "a.go", Line: 1, ID: 5, Tag: "new"}})
+	st.Resolved, st.ResolvedN = nil, 0
+	row := "- **🟠 Major** · [x\\](https://evil) \\[y\\](z) /approve \\<details>](https://x/pull/1#discussion_r5) · `a.go:1` · new\n"
+	if body := st.render("", "", "", nil); !strings.Contains(body, "**Open: 1**\n"+row+"\n") {
+		t.Fatalf("hostile:\n%s", body)
+	}
+	// a file's name with backticks stays inside its code span
+	if got := span("a.go:3"); got != "`a.go:3`" {
+		t.Fatalf("span: %q", got)
+	}
+	if got := span("a`](https://evil) ``b.go:3"); got != "``` a`](https://evil) ``b.go:3 ```" {
+		t.Fatalf("span: %q", got)
+	}
+	if got := linkText("`a[i]` and [b] ``c`` `d"); got != "a\\[i\\] and \\[b\\] c d" {
+		t.Errorf("odd backticks: %q", got)
+	}
+	if got := linkText("`a[i]` and [b] `<c>` \\"); got != "`a[i]` and \\[b\\] `<c>` \\\\" {
+		t.Errorf("code spans: %q", got)
 	}
 }
 
