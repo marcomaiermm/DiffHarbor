@@ -18,8 +18,12 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 )
+
+// fetches is how many calls of one list run at once (conversations, Others): more would load a busy host further.
+const fetches = 4
 
 var (
 	// APIURL is FORGEJO_URL's REST API.
@@ -132,7 +136,10 @@ func call(method, path string, body, out any) error {
 	if err != nil || out == nil || len(b) == 0 {
 		return err
 	}
-	return json.Unmarshal(b, out)
+	if err := json.Unmarshal(b, out); err != nil { // its text only: an answer's broken JSON isn't a payload's, which no resend mends
+		return fmt.Errorf("%s %s: answer: %s", method, path, err.Error())
+	}
+	return nil
 }
 
 // all GETs every page of a list (path with a query), 50 a page, at most 30 pages.
@@ -344,6 +351,7 @@ func permission(repo, login string) (string, error) {
 // comment is a review comment, the first of a thread or a reply in it.
 type comment struct {
 	ID       int64  `json:"id"`
+	Type     string `json:"type"` // in a timeline: "comment", "review", …
 	Body     string `json:"body"`
 	Path     string `json:"path"`
 	Position int    `json:"position"`          // its line on the new side
@@ -376,7 +384,7 @@ type conversation struct {
 func (t conversation) id() string { return fmt.Sprintf("%d:%d:%s", t.review, t.line, t.path) }
 
 // conversations are the PR's review threads, in the order they started. A review's comments come one call each:
-// GitHub has no review threads in REST either.
+// GitHub has no review threads in REST either. On a busy host each takes seconds: fetches of them run at once.
 func conversations(repo string, n int) ([]conversation, error) {
 	rs, err := all[struct {
 		ID       int64 `json:"id"`
@@ -385,17 +393,27 @@ func conversations(repo string, n int) ([]conversation, error) {
 	if err != nil {
 		return nil, err
 	}
-	var ts []conversation
-	for _, r := range rs {
+	css, errs := make([][]comment, len(rs)), make([]error, len(rs))
+	slots := make(chan struct{}, fetches)
+	var wg sync.WaitGroup
+	for i, r := range rs {
 		if r.Comments == 0 {
 			continue
 		}
-		var cs []comment
-		if err := call("GET", fmt.Sprintf("%s/pulls/%d/reviews/%d/comments", repo, n, r.ID), nil, &cs); err != nil {
-			return nil, err
+		wg.Go(func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			errs[i] = call("GET", fmt.Sprintf("%s/pulls/%d/reviews/%d/comments", repo, n, r.ID), nil, &css[i])
+		})
+	}
+	wg.Wait()
+	var ts []conversation
+	for i, r := range rs {
+		if errs[i] != nil { // the first in order: what one call after the other returned
+			return nil, errs[i]
 		}
 		at := map[string]int{}
-		for _, c := range cs {
+		for _, c := range css[i] {
 			line := cmp.Or(c.Position, -c.Original) // a thread on the old side: its line, negative
 			k := fmt.Sprintf("%d:%s", line, c.Path)
 			if i, ok := at[k]; ok {

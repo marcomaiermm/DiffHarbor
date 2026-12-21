@@ -22,6 +22,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // pr is a pull request; the bot's token reaches every repo its user may write to.
@@ -420,6 +421,29 @@ func (p *pr) readBack(review int64, fs []forge.Finding) {
 // Posted is the comment ids Post read back.
 func (p *pr) Posted() map[string]int64 { return p.posted }
 
+// Summaries are the PR's reviews as its timeline has them: a review's text is a comment there, which the page shows
+// and Revise edits like any other. The reviews API keeps the text as first sent and has no way to change it.
+func (p *pr) Summaries() ([]forge.Note, error) {
+	var ns []forge.Note
+	for page := 1; page <= 30; page++ { // to the first empty page: a short one needn't be the last
+		cs, err := list[comment](fmt.Sprintf("%s/issues/%d/timeline?limit=50&page=%d", p.repo, p.n, page))
+		if err != nil || len(cs) == 0 {
+			return ns, err
+		}
+		for _, c := range cs {
+			if c.Type == "review" {
+				ns = append(ns, c.note())
+			}
+		}
+	}
+	return ns, nil
+}
+
+func (p *pr) Revise(id int64, body string) error {
+	_, err := p.Note(id, body)
+	return err
+}
+
 // thread is the conversation of the event's review comment.
 func (p *pr) thread() (conversation, error) {
 	cs, err := conversations(p.repo, p.n)
@@ -478,32 +502,48 @@ func (p *pr) CanWrite(login string) (bool, error) {
 	return perm == "owner" || perm == "admin" || perm == "write", err
 }
 
-// Others reads each PR's diff for its files, Forgejo's list has none; Patches reuses them.
+// Others reads each PR's diff for its files, Forgejo's list has none; Patches reuses them. The list comes from the
+// issues API: the pulls list touches git for every PR and took minutes on a busy host, the issues one reads the
+// database only. fetches diffs at a time keep a slow host's 2-4 s each from adding up.
 func (p *pr) Others() ([]report.Other, error) {
 	var ps []struct {
 		Number  int    `json:"number"`
 		Title   string `json:"title"`
 		HTMLURL string `json:"html_url"`
-		Draft   bool   `json:"draft"`
 		User    struct {
 			Login string `json:"login"`
 		} `json:"user"`
+		PR struct {
+			Draft bool `json:"draft"`
+		} `json:"pull_request"`
 	}
-	if err := call("GET", p.repo+"/pulls?state=open&sort=recentupdate&limit=50", nil, &ps); err != nil {
+	if err := call("GET", p.repo+"/issues?type=pulls&state=open&sort=recentupdate&limit=50", nil, &ps); err != nil {
 		return nil, err
+	}
+	fs, errs := make([]map[string]string, len(ps)), make([]error, len(ps))
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, fetches)
+	for i, o := range ps {
+		if o.Number != p.n {
+			wg.Go(func() {
+				slots <- struct{}{}
+				defer func() { <-slots }()
+				fs[i], errs[i] = p.diffs(o.Number)
+			})
+		}
+	}
+	wg.Wait()
+	if i := slices.IndexFunc(errs, func(e error) bool { return e != nil }); i >= 0 {
+		return nil, errs[i]
 	}
 	p.patches = map[int]map[string]string{}
 	var out []report.Other
-	for _, o := range ps {
+	for i, o := range ps {
 		if o.Number == p.n {
 			continue
 		}
-		fs, err := p.diffs(o.Number)
-		if err != nil {
-			return nil, err
-		}
-		p.patches[o.Number] = fs
-		out = append(out, report.Other{Number: o.Number, Title: o.Title, URL: o.HTMLURL, Author: o.User.Login, Draft: o.Draft, Files: slices.Sorted(maps.Keys(fs))})
+		p.patches[o.Number] = fs[i]
+		out = append(out, report.Other{Number: o.Number, Title: o.Title, URL: o.HTMLURL, Author: o.User.Login, Draft: o.PR.Draft, Files: slices.Sorted(maps.Keys(fs[i]))})
 	}
 	return out, nil
 }

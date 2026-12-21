@@ -145,7 +145,33 @@ type TermsInput struct {
 	Flow     []Step
 	Walk     map[string]string // path -> one line
 	Findings []Comment
-	Decls    []string // "path:line name" of the declarations the PR adds or changes: places the contract may cite
+	Decls    []string               // "path:line name" of the declarations the PR adds or changes: places the contract may cite
+	Gates    func() (string, error) // StartGates' wait: the gates pass already runs, ReadTerms takes its answer
+}
+
+// StartGates starts ReadTerms' gates pass now, beside the review: it reads only in's Body and Tickets. Put the wait
+// it returns in the TermsInput; nil when there is nothing to read, as ReadTerms would run no pass. Cancel ctx and
+// call wait before the sandbox goes.
+func StartGates(ctx context.Context, in TermsInput) (wait func() (string, error)) {
+	gp := gatesPrompt(in.Body, in.Tickets)
+	if gp == "" {
+		return nil
+	}
+	var out string
+	var err error
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		defer proc.Recovered(func(pe error) { err = pe })
+		out, err = askGates(ctx, in, gp)
+	}()
+	return func() (string, error) { <-done; return out, err }
+}
+
+// askGates runs the gates pass on gp.
+func askGates(ctx context.Context, in TermsInput, gp string) (string, error) {
+	rm, vm := in.Settings.Models()
+	return ask(ctx, in, "gates", gatesSystem, gp, cmp.Or(agent.VerifyFor(rm), vm, agent.PassModel(rm, "medium")))
 }
 
 // ReadTerms runs the gate and contract passes at once, then checks what the contract found in one more pass. Nothing
@@ -161,10 +187,11 @@ func ReadTerms(ctx context.Context, in TermsInput) Terms {
 	gp := gatesPrompt(in.Body, in.Tickets)
 	read := gp != ""
 	var wg sync.WaitGroup
-	if read {
-		wg.Go(func() {
-			gates, gerr = ask(ctx, in, "gates", gatesSystem, gp, cmp.Or(agent.VerifyFor(rm), vm, mid))
-		})
+	switch {
+	case read && in.Gates != nil:
+		wg.Go(func() { gates, gerr = in.Gates() })
+	case read:
+		wg.Go(func() { gates, gerr = askGates(ctx, in, gp) })
 	}
 	if len(pact) > 0 {
 		wg.Go(func() { contract, cerr = ask(ctx, in, "contract", contractSystem, contractPrompt(in, pact), mid) })

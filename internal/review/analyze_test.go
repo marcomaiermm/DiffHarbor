@@ -5,6 +5,7 @@ import (
 	"diffharbor/internal/proc"
 	"encoding/json"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"slices"
@@ -456,5 +457,69 @@ func TestRecheck(t *testing.T) {
 	if leak.Severity != "minor" || slices.Contains(calls, "verify recheck") || strings.Contains(stats, "re-checked") ||
 		!strings.Contains(leak.Body, "_Unverified premise:_ the API retries a failed call the next user sees it") {
 		t.Fatalf("premise: %+v %q %v", leak, stats, calls)
+	}
+}
+
+// The log counts the kept findings verify put on another line and gave another severity.
+func TestAnalyzeLogsMoves(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "repo"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "repo", "a.md"), []byte("x\na\nb\nc\nd\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	finding := func(line int) string {
+		return fmt.Sprintf(`{"path":"a.md","line":%d,"severity":"minor","title":"t%d","body":"b"}`, line, line)
+	}
+	f := &fakeAgent{replies: map[string][]string{
+		"review": {`{"summary":"s","comments":[` + finding(2) + "," + finding(3) + "," + finding(4) + `]}`},
+		"verify": {`{"verdicts":[{"i":0,"keep":true,"line":5},{"i":1,"keep":true,"severity":"nit"},{"i":2,"keep":true,"line":4}]}`},
+	}}
+	var buf strings.Builder
+	log.SetOutput(&buf)
+	defer log.SetOutput(os.Stderr)
+	if _, _, err := Analyze(context.Background(), Input{
+		Agent: f, Sandbox: &proc.Sandbox{Dir: dir}, Title: "t", Parts: []string{"diff --git a/a.md b/a.md\n--- a/a.md\n+++ b/a.md\n@@ -1 +1,5 @@\n x\n+a\n+b\n+c\n+d\n"},
+	}); err != nil || !strings.Contains(buf.String(), "verify moved 1, regraded 1 of 3\n") {
+		t.Fatalf("%v\n%s", err, buf.String())
+	}
+}
+
+// A push's review verifies no minor finding off the push's lines: Fresh would drop it after. A blocking one stays.
+func TestAnalyzeNear(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "repo"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "repo", "a.md"), []byte("x\na\nb\nc\nd\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	finding := func(line int, severity string) string {
+		return fmt.Sprintf(`{"path":"a.md","line":%d,"severity":%q,"title":"t%d","body":"b"}`, line, severity, line)
+	}
+	in := Input{Title: "t", Parts: []string{"diff --git a/a.md b/a.md\n--- a/a.md\n+++ b/a.md\n@@ -1 +1,5 @@\n x\n+a\n+b\n+c\n+d\n"}}
+	run := func(near map[string]bool, comments ...string) (Result, *fakeAgent) {
+		f := &fakeAgent{replies: map[string][]string{
+			"review": {`{"summary":"s","comments":[` + strings.Join(comments, ",") + `]}`},
+			"verify": {`{"verdicts":[{"i":0,"keep":true},{"i":1,"keep":true}]}`},
+		}}
+		in.Agent, in.Sandbox, in.Near = f, &proc.Sandbox{Dir: dir}, near
+		r, _, err := Analyze(context.Background(), in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r, f
+	}
+	near := map[string]bool{"a.md:2": true}
+	r, f := run(near, finding(2, "minor"), finding(3, "nit"), finding(4, "major"))
+	if r.OffPush != 1 || len(r.Comments) != 2 || r.Comments[0].Line+r.Comments[1].Line != 6 || strings.Contains(f.tasks["verify"], "t3") {
+		t.Fatalf("%d off the push, %+v\n%s", r.OffPush, r.Comments, f.tasks["verify"])
+	}
+	if r, f = run(near, finding(3, "minor"), finding(4, "nit")); r.OffPush != 2 || len(r.Comments) != 0 || f.tasks["verify"] != "" {
+		t.Fatalf("all off the push: %d, %+v, verify ran: %q", r.OffPush, r.Comments, f.tasks["verify"])
+	}
+	if r, _ = run(nil, finding(3, "minor"), finding(4, "nit")); r.OffPush != 0 || len(r.Comments) != 2 {
+		t.Fatalf("a full review: %d, %+v", r.OffPush, r.Comments)
 	}
 }

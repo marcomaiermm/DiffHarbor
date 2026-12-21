@@ -536,6 +536,16 @@ func (p *pr) keep(c forge.Finding, note int64) {
 // Posted is the note ids Post kept.
 func (p *pr) Posted() map[string]int64 { return p.posted }
 
+// Summaries are the MR's notes: Post's summary is one of them.
+func (p *pr) Summaries() ([]forge.Note, error) { return p.Notes() }
+
+// Revise goes through inert like every note: read back it is inert already, which a second pass leaves alone, but
+// someone who may edit our notes could have put a quick action in.
+func (p *pr) Revise(id int64, body string) error {
+	_, err := p.Note(id, body)
+	return err
+}
+
 func (p *pr) Discussion() (forge.Discussion, error) {
 	var d forge.Discussion
 	ns, err := discussion(p.api, p.e.PullRequest.Number, p.e.Comment.Discussion)

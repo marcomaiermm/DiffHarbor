@@ -243,3 +243,17 @@ func TestPlaced(t *testing.T) {
 		}
 	}
 }
+
+// A gates pass started early is ReadTerms' only one, its answer read as ReadTerms' own; nothing to read starts none.
+func TestStartGates(t *testing.T) {
+	sb := termsRepo(t)
+	f := &fakeAgent{replies: map[string][]string{"gates": {`{"gates":[{"text":"Merge after XYZ-9.","in":"description","gate":"XYZ-9 to merge","ticket":"XYZ-9","clears":"XYZ-9 is done"}]}`}}}
+	if StartGates(context.Background(), TermsInput{Agent: f, Sandbox: sb, Body: " "}) != nil || len(f.calls) > 0 {
+		t.Fatalf("nothing to read: %v", f.calls)
+	}
+	in := TermsInput{Agent: f, Sandbox: sb, Body: "Merge after XYZ-9."}
+	in.Gates = StartGates(context.Background(), in)
+	if r := ReadTerms(context.Background(), in); len(r.Gates) != 1 || r.Gates[0].Name != "XYZ-9 to merge" || len(r.Errs) > 0 || !slices.Equal(f.calls, []string{"gates repair"}) {
+		t.Errorf("gates %+v, errs %v, calls %v", r.Gates, r.Errs, f.calls)
+	}
+}

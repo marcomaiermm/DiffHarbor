@@ -9,8 +9,10 @@ import (
 	"diffharbor/internal/text"
 	"errors"
 	"fmt"
+	"log"
 	"maps"
 	"net/http"
+	"net/url"
 	"path"
 	"regexp"
 	"slices"
@@ -103,6 +105,10 @@ type PR interface {
 	Others() ([]report.Other, error)
 	// Patches is PR n's diff by file: hunks only, none for binary or huge files.
 	Patches(n int) (map[string]string, error)
+	// Summaries are the texts of the reviews Post sent, as they read now, and what else it lists beside them: Prune
+	// picks ours. Revise rewrites one of them.
+	Summaries() ([]Note, error)
+	Revise(id int64, body string) error
 	// Posted is the comment id of each finding Post sent inline, by report.ThreadKey; none for one the forge didn't
 	// place, or when it couldn't read the ids back.
 	Posted() map[string]int64
@@ -281,6 +287,14 @@ func Send(c *http.Client, req *http.Request) (*http.Response, error) {
 			}
 			res.Body.Close()
 		}
+		// the path alone: a query could carry a token, so the error's URL is left out too
+		var why any = err
+		if ue := (*url.Error)(nil); errors.As(err, &ue) {
+			why = ue.Err
+		} else if err == nil {
+			why = res.Status
+		}
+		log.Printf("forge: retrying GET %s%s in %s: %v", req.URL.Host, req.URL.Path, wait, why)
 		select {
 		case <-req.Context().Done(): // a stopped job doesn't wait out the forge
 			return nil, req.Context().Err()

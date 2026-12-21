@@ -17,23 +17,26 @@ import (
 // Spend is a job's line in the usage log, /data/usage/<yyyy-mm>.jsonl: what its model passes used and cost, and where
 // its time went. Counts and names only, never what a prompt or reply said.
 type Spend struct {
-	Time      time.Time          `json:"time"`
-	Job       string             `json:"job"` // review, chat, decide
-	Key       string             `json:"key"`
-	SHA       string             `json:"sha,omitempty"`
-	Kind      string             `json:"kind,omitempty"` // a review's: full, incremental
-	Result    string             `json:"result"`         // ok, partial (files left unreviewed), stopped, failed
-	Secs      float64            `json:"secs"`
-	Stages    map[string]float64 `json:"stages,omitempty"` // a review's seconds per stage: checkout, context, analyze, post
-	DiffChars int                `json:"diff_chars,omitempty"` // runes
-	Findings  int                `json:"findings,omitempty"` // what verify kept
-	Dropped   int                `json:"dropped,omitempty"`  // what verify dropped
-	OffPush   int                `json:"off_push,omitempty"` // kept, then dropped as off a push's lines
-	Cost      float64            `json:"cost"`
-	Unread    int                `json:"unread,omitempty"` // sessions that couldn't be read: cost and passes are a floor
-	Passes    []agent.Pass       `json:"passes"`
-	cur       string             // the running stage, since mark
-	mark      time.Time
+	Time         time.Time          `json:"time"`
+	Job          string             `json:"job"` // review, chat, decide
+	Key          string             `json:"key"`
+	SHA          string             `json:"sha,omitempty"`
+	Kind         string             `json:"kind,omitempty"` // a review's: full, incremental
+	Result       string             `json:"result"`         // ok, partial (files left unreviewed), stopped, failed
+	Secs         float64            `json:"secs"`
+	Waited       float64            `json:"waited"`                   // seconds from its webhook to its start; not in secs
+	Slot         int                `json:"slot,omitempty"`           // the repo's review slot it ran in, the first is 0
+	Stages       map[string]float64 `json:"stages,omitempty"`         // a review's seconds per stage: checkout, context, analyze, post, report
+	DiffChars    int                `json:"diff_chars,omitempty"`     // runes
+	Findings     int                `json:"findings,omitempty"`       // what verify kept
+	Dropped      int                `json:"dropped,omitempty"`        // what verify dropped
+	OffPush      int                `json:"off_push,omitempty"`       // kept, then dropped as off a push's lines
+	OffPushEarly int                `json:"off_push_early,omitempty"` // dropped as off a push's lines before verify: not in Findings or Dropped
+	Cost         float64            `json:"cost"`
+	Unread       int                `json:"unread,omitempty"` // sessions that couldn't be read: cost and passes are a floor
+	Passes       []agent.Pass       `json:"passes"`
+	cur          string             // the running stage, since mark
+	mark         time.Time
 }
 
 // stage ends the running stage and starts next; "" only ends it. A failed job's last stage ends in logUsage.
@@ -57,6 +60,9 @@ var usageMu sync.Mutex
 func logUsage(ctx context.Context, sb *proc.Sandbox, s Spend, err error) {
 	s.stage("")
 	s.Secs = secs(time.Since(s.Time)) // before the sessions are read: that's not the job's
+	if st, ok := ctx.Value(startedKey{}).(started); ok {
+		s.Waited, s.Slot = secs(st.waited), st.slot
+	}
 	// not ctx: a stopped job's passes cost too
 	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 	defer cancel()

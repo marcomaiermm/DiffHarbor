@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -82,6 +83,35 @@ func AsksReview(mention *regexp.Regexp, e *forge.Event) bool {
 // AnswersUID marks the repo id of the uid answers run as: their own, so they run beside the repo's reviews, whose
 // start and end clear the reviews' uid.
 const AnswersUID = "#answers"
+
+// Slot marks the repo id of the uid a repo's review slot n runs its jobs as, so its reviews run beside each other:
+// the first is the repo's own, each further one has its own uid and cache.
+func Slot(n int) string {
+	if n == 0 {
+		return ""
+	}
+	return "#" + strconv.Itoa(n+1)
+}
+
+// started is what the server knows of a job it starts: its review slot and how long it waited for its start.
+type started struct {
+	slot   int
+	waited time.Duration
+}
+
+type startedKey struct{}
+
+// Started is ctx for a job in review slot n that waited for its start: its workspace is the slot's, the wait goes in
+// the usage log.
+func Started(ctx context.Context, n int, waited time.Duration) context.Context {
+	return context.WithValue(ctx, startedKey{}, started{n, waited})
+}
+
+// slot is Slot of ctx's review slot, the first without one.
+func slot(ctx context.Context) string {
+	st, _ := ctx.Value(startedKey{}).(started)
+	return Slot(st.slot)
+}
 
 // thanks reports whether body is an ack to @bot. A ? anywhere asks, also where the mention took it: "agreed @bot?".
 func thanks(mention *regexp.Regexp, body string) bool {
@@ -443,6 +473,7 @@ func Chat(ctx context.Context, f forge.Forge, mention *regexp.Regexp, e *forge.E
 	}
 	c := e.Comment
 	if thanks(mention, c.Body) {
+		log.Printf("%s not answered %s comment %d: thanks", e.Key(), c.User.Login, c.ID)
 		return nil
 	}
 	var about, convo strings.Builder
@@ -450,6 +481,7 @@ func Chat(ctx context.Context, f forge.Forge, mention *regexp.Regexp, e *forge.E
 	resolved := false   // someone resolved it already
 	maintainer := false // the commenter has write access: only they decide on a finding
 	var finding int64   // the first comment of our thread, our finding: a decision is filed under it
+	var found string    // and its text: resolved here, its prompt leaves the reviews' prompt for all issues
 
 	if e.Kind == "issue_comment" {
 		cmd, bare := command(mention, c.Body), bareCommand(mention, c.Body)
@@ -490,7 +522,7 @@ func Chat(ctx context.Context, f forge.Forge, mention *regexp.Regexp, e *forge.E
 		}
 		ours, resolved = d.Ours, d.Resolved
 		if ours && len(d.Notes) > 0 {
-			finding = d.Notes[0].ID
+			finding, found = d.Notes[0].ID, d.Notes[0].Body
 		}
 		// unknown access: answered like a maintainer's (nothing retries a chat job), but no say on the finding
 		maintainer, err = p.CanWrite(c.User.Login)
@@ -500,8 +532,13 @@ func Chat(ctx context.Context, f forge.Forge, mention *regexp.Regexp, e *forge.E
 			maintainer = false // a value beside an error is no proof
 		}
 		heard := maintainer || !known
-		if !answers(mention, d, c.Body, heard) || newer(mention, d, c.ID, c.User.Login, heard) {
-			return nil // between humans, for someone else, we said our piece (@us to go on), or they wrote again
+		if !answers(mention, d, c.Body, heard) { // between humans, for someone else, we said our piece (@us to go on)
+			log.Printf("%s not answered %s comment %d: our thread %t, write access %t", e.Key(), c.User.Login, c.ID, d.Ours, heard)
+			return nil
+		}
+		if newer(mention, d, c.ID, c.User.Login, heard) {
+			log.Printf("%s not answered %s comment %d: their newer one answers both", e.Key(), c.User.Login, c.ID)
+			return nil
 		}
 		if !mention.MatchString(c.Body) {
 			key := e.Key()
@@ -640,6 +677,10 @@ func Chat(ctx context.Context, f forge.Forge, mention *regexp.Regexp, e *forge.E
 			if body != "" { // the reply said resolved
 				return p.Reply("⚠️ _Could not resolve this thread, please resolve it by hand._\n\n" + forge.Mark)
 			}
+			return nil
+		}
+		if body != "" { // said so in the answer, which resolves it on every forge; a silent one is the next review's
+			forge.Prune(p, []forge.Thread{{Resolved: true, Body: found}}, nil)
 		}
 	}
 	return nil

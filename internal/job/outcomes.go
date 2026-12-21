@@ -216,7 +216,7 @@ var decideAsk = func(ctx context.Context, f forge.Forge, e *forge.Event, prompt,
 	if err != nil {
 		return "", err
 	}
-	sb, err := agent.Workspace(ctx, id)
+	sb, err := agent.Workspace(ctx, id+slot(ctx))
 	if err != nil {
 		return "", err
 	}

@@ -87,6 +87,9 @@ type Event struct {
 			} `json:"ref"`
 		} `json:"base"`
 	} `json:"changes"`
+	// when the server took its webhook, before Parse: the usage log's wait counts from it. Not saved: a restart's
+	// resumed job waits from its new start.
+	Received time.Time `json:"-"`
 }
 
 // Private reports whether the repo is private. Internal and unknown count as public: fail closed.
