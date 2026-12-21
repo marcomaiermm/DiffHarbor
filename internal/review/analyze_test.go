@@ -523,3 +523,30 @@ func TestAnalyzeNear(t *testing.T) {
 		t.Fatalf("a full review: %d, %+v", r.OffPush, r.Comments)
 	}
 }
+
+// A review with the guide gets the last review's steps to keep, each part those of its files only.
+func TestPriorFlow(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "repo"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	diffOf := func(f string) string {
+		return "diff --git a/" + f + " b/" + f + "\n--- a/" + f + "\n+++ b/" + f + "\n@@ -1 +1,2 @@\n x\n+y\n"
+	}
+	prior := []Step{{Title: "`a.go`: start", Files: []string{"a.go", "gone.go"}}, {Title: "`b.go`: store", Files: []string{"b.go"}}}
+	empty := `{"summary":"s","comments":[]}`
+	f := &fakeAgent{replies: map[string][]string{"review1": {empty}, "review2": {empty}, "brief": {`{"brief":[]}`}}}
+	if _, _, err := Analyze(context.Background(), Input{Agent: f, Sandbox: &proc.Sandbox{Dir: dir}, Title: "t", Guide: true, PriorFlow: prior,
+		Parts: []string{diffOf("a.go"), diffOf("b.go")}}); err != nil {
+		t.Fatal(err)
+	}
+	if p := f.tasks["review1"]; !strings.Contains(p, "\n1. `a.go`: start (a.go)\n") || strings.Contains(p, "b.go`: store") {
+		t.Errorf("part 1:\n%s", p)
+	}
+	if p := f.tasks["review2"]; !strings.Contains(p, "\n1. `b.go`: store (b.go)\n") {
+		t.Errorf("part 2:\n%s", p)
+	}
+	if priorFlow(nil) != "" {
+		t.Error("no last flow, no line")
+	}
+}

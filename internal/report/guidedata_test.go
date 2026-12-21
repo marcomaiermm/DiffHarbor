@@ -1,0 +1,179 @@
+package report
+
+import (
+	"diffharbor/internal/diff"
+	"diffharbor/internal/review"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// A stop's file lists the declarations its hunks add, remove and change, each with its lines on each side.
+func TestGuideEntities(t *testing.T) {
+	d := Data{
+		Diff: "diff --git a/svc/a.go b/svc/a.go\n--- a/svc/a.go\n+++ b/svc/a.go\n" +
+			"@@ -1,7 +1,7 @@\n package svc\n \n-func Gone() {\n-\tx()\n-}\n+func Fresh() {\n+\ty()\n+}\n" +
+			"@@ -20,3 +20,3 @@ func Save() {\n \ta()\n-\tb()\n+\tc()\n",
+		Flow:    []review.Step{{Title: "Save", Files: []string{"svc/a.go"}}},
+		Sources: map[string]string{"svc/a.go": "package svc\n\nfunc Fresh() {\n\ty()\n}\n" + strings.Repeat("\n", 13) + "func Save() {\n\ta()\n\tc()\n}\n"},
+		Symbols: map[string][]Symbol{"svc.Fresh": {{Kind: "function", Pkg: "svc", Path: "svc/a.go", Line: 3}}},
+	}
+	v := prepare(d)
+	f := v.guideView().Stops[0].Files[0]
+	want := []gentity{
+		{Kind: "function", Name: "Gone", Change: "removed", From: [2]int{3, 5}},
+		{Kind: "function", Name: "Save", Change: "modified", From: [2]int{21, 21}, To: [2]int{19, 22}},
+		{Kind: "function", Name: "Fresh", Change: "added", To: [2]int{3, 5}}, // the index's, after the diff's own
+	}
+	if len(f.Entities) != len(want) {
+		t.Fatalf("%+v", f.Entities)
+	}
+	for i, e := range f.Entities {
+		if w := want[i]; e.Kind != w.Kind || e.Name != w.Name || e.Change != w.Change || e.From != w.From || e.To != w.To {
+			t.Errorf("entity %d = %+v, want %+v", i, e, w)
+		}
+	}
+}
+
+// A method the index knows is the entity, not the class the hunk's header names; a moved Go function the index
+// knows pairs with the one the diff removes.
+func TestGuideIndexEntities(t *testing.T) {
+	d := Data{
+		Diff:    "diff --git a/p.ts b/p.ts\n--- a/p.ts\n+++ b/p.ts\n@@ -5,3 +5,3 @@ export class P {\n   m() {\n-    a()\n+    b()\n",
+		Flow:    []review.Step{{Title: "P", Files: []string{"p.ts"}}},
+		Symbols: map[string][]Symbol{"P": {{Kind: "type", Path: "p.ts", Line: 1, From: 1, To: 20}}, "P.m": {{Kind: "method", Path: "p.ts", Line: 5, From: 5, To: 7}}},
+	}
+	v := prepare(d)
+	es := v.guideView().Stops[0].Files[0].Entities
+	if len(es) != 1 || es[0].Name != "P.m" || es[0].Kind != "method" || es[0].Change != "modified" || es[0].To != [2]int{5, 7} || es[0].From != [2]int{6, 6} {
+		t.Errorf("%+v", es)
+	}
+	d.Diff = "diff --git a/p.ts b/p.ts\n--- a/p.ts\n+++ b/p.ts\n@@ -5,3 +5,3 @@ export class P {\n-  m(a) {\n+  m(a, b) {\n     a()\n"
+	v = prepare(d) // a new signature: its old head is its own
+	if es := v.guideView().Stops[0].Files[0].Entities; len(es) != 1 || es[0].Change != "modified" || es[0].From != [2]int{5, 5} {
+		t.Errorf("signature: %+v", es)
+	}
+	body := []string{"a := 1", "b := 2", "return"}
+	v = prepare(Data{Diff: moveDiff("Run", body, body), Symbols: map[string][]Symbol{"b.Run": {{Kind: "function", Pkg: "b", Path: "b.go", Line: 2, From: 2, To: 6, State: "new"}}}})
+	if es, moves := v.entities(); len(moves["b.go"]) != 1 || !moves["b.go"][0].Exact || len(es["b.go"]) != 1 || es["b.go"][0].Change != "moved" {
+		t.Errorf("%+v %+v", es, moves)
+	}
+}
+
+// moveDiff is a diff that deletes body as func name from a.go and adds moved as it to b.go.
+func moveDiff(name string, body, moved []string) string {
+	fn := func(sign string, ls []string) string {
+		return sign + "func " + name + "() {\n" + sign + "\t" + strings.Join(ls, "\n"+sign+"\t") + "\n" + sign + "}\n"
+	}
+	return fmt.Sprintf("diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1,%d +1,1 @@\n package a\n%s", len(body)+3, fn("-", body)) +
+		fmt.Sprintf("diff --git a/b.go b/b.go\n--- a/b.go\n+++ b/b.go\n@@ -1,1 +1,%d @@\n package b\n%s", len(moved)+3, fn("+", moved))
+}
+
+// A removed declaration comes back in another file: moved, exact when its lines are the same, moved still when 3 of
+// 4 are; less is a delete and an add.
+func TestGuideMoves(t *testing.T) {
+	body := []string{"a := 1", "b := 2", "c := a + b", "print(c)", "return"}
+	for _, c := range []struct {
+		name         string
+		moved        []string
+		found, exact bool
+	}{
+		{"same", body, true, true},
+		{"edited", []string{"a := 1", "b := 2", "c := a * b", "print(c)", "return"}, true, false},
+		{"rewritten", []string{"x := 1", "y := 2", "z := 3", "print(c)", "return"}, false, false},
+	} {
+		v := prepare(Data{Diff: moveDiff("Run", body, c.moved)})
+		_, moves := v.entities()
+		ms := moves["b.go"]
+		if !c.found {
+			if len(ms) > 0 {
+				t.Errorf("%s: %+v", c.name, ms)
+			}
+			continue
+		}
+		if len(ms) != 1 || ms[0] != (gmove{Name: "Run", From: "a.go:2", To: "b.go:2", Lines: 7, Exact: c.exact}) || !slices.Equal(moves["a.go"], ms) {
+			t.Errorf("%s: %+v / %+v", c.name, ms, moves["a.go"])
+		}
+	}
+}
+
+// Within one file a declaration moves only far: one a few lines on is an edit in place.
+func TestGuideMoveSameFile(t *testing.T) {
+	gap := func(n int) string { return strings.Repeat(" x\n", n) }
+	d := func(n int) string {
+		return fmt.Sprintf("diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1,%d +1,%d @@\n-func Run() {\n-\tgo()\n-}\n%s+func Run() {\n+\tgo()\n+}\n", n+3, n+3, gap(n))
+	}
+	for n, want := range map[int]int{5: 0, 90: 1} {
+		v := prepare(Data{Diff: d(n)})
+		if _, moves := v.entities(); len(moves["a.go"]) != want {
+			t.Errorf("%d lines apart: %+v", n, moves)
+		}
+	}
+}
+
+func TestComplexity(t *testing.T) {
+	ls := func(n int, text string) []line {
+		var out []line
+		for range n {
+			out = append(out, line{Class: "add", Text: text})
+		}
+		return out
+	}
+	for _, c := range []struct {
+		name string
+		ls   []line
+		want string
+	}{
+		{"few lines", ls(5, "x()"), "low"},
+		{"many lines", ls(30, "x()"), "medium"},
+		{"most lines", ls(90, "x()"), "high"},
+		{"branches", ls(3, "if a && b {"), "medium"},
+		{"nested", append([]line{{Class: "ctx", Text: "func f() {"}}, ls(2, "\t\t\t\tx()")...), "high"},
+		{"context only deep", []line{{Class: "ctx", Text: "\t\t\t\tx()"}, {Class: "add", Text: "\t\t\t\ty()"}}, "low"},
+	} {
+		if got := complexity(c.ls); got != c.want {
+			t.Errorf("%s: %s, want %s", c.name, got, c.want)
+		}
+	}
+}
+
+// Since marks the PR's added lines the push changed, and where it removed some; a file whose change the push left
+// as it was (a rebase moved the base under it) has none.
+func TestSinceLines(t *testing.T) {
+	raw := "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1,3 +1,4 @@\n x\n+one\n+two\n y\n" +
+		"diff --git a/b.go b/b.go\n--- a/b.go\n+++ b/b.go\n@@ -1,1 +1,2 @@\n x\n+b\n"
+	since := "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1,4 +1,4 @@\n x\n-uno\n+one\n two\n y\n" +
+		"diff --git a/b.go b/b.go\n--- a/b.go\n+++ b/b.go\n@@ -1,1 +1,1 @@\n-w\n+x\n"
+	was := diff.PatchIDs(raw)
+	was["a.go"] = "before"
+	got := SinceLines(since, raw, was)
+	if len(got) != 1 || !slices.Equal(got["a.go"], []int{2}) {
+		t.Errorf("%v", got)
+	}
+	if SinceLines("", raw, was) != nil {
+		t.Error("no since diff: nil")
+	}
+}
+
+// A stop's files, the stop and the hunks it shows carry the since marks; each hunk is a range with its complexity.
+func TestGuideSinceAndRanges(t *testing.T) {
+	d := Data{
+		Diff: "diff --git a/svc/p.ts b/svc/p.ts\n--- a/svc/p.ts\n+++ b/svc/p.ts\n" +
+			"@@ -1,2 +1,2 @@\n-import a\n+import b\n x\n" +
+			"@@ -20,3 +20,3 @@\n merge() {\n-  old\n+  new\n",
+		Flow:  []review.Step{{Title: "P", Files: []string{"svc/p.ts"}}},
+		Since: map[string][]int{"svc/p.ts": {21}},
+	}
+	v := prepare(d)
+	st := v.guideView().Stops[0]
+	want := []grange{{Path: "svc/p.ts", From: 1, To: 2, Complexity: "low"}, {Path: "svc/p.ts", From: 20, To: 21, Complexity: "low", Since: true}}
+	if !st.Since || !st.Files[0].Since || !slices.Equal(st.Ranges, want) {
+		t.Errorf("since %v %v, ranges %+v", st.Since, st.Files[0].Since, st.Ranges)
+	}
+	d.Since = nil
+	v = prepare(d)
+	if st := v.guideView().Stops[0]; st.Since || st.Files[0].Since || st.Ranges[1].Since {
+		t.Errorf("no earlier review: %+v", st)
+	}
+}

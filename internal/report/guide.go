@@ -72,8 +72,8 @@ type gstop struct {
 	CallHow                  bool // a call that isn't a plain call: the table's How column
 	Blockers, Majors, Minors int
 	Nits                     int      // apart from the minors, as the findings label them
-	Since                    bool     // changed since the last report (data contract, Guide stack spec 7)
-	Ranges                   []grange // a short text per hunk range (data contract): the context panel's cards
+	Since                    bool     // a file of it changed since the last reviewed head
+	Ranges                   []grange // the hunks it shows, each with its complexity
 	Cards                    []gcard  // the context panel's cards: Ranges, else the hunks the stop shows
 }
 
@@ -91,9 +91,9 @@ type gfile struct {
 	First     bool      // the file of the stop's first picked hunk: its Stop N mark
 	New, Gone bool      // added, deleted
 	Layers    int       // the stops that show it
-	Entities  []gentity // data contract (Guide stack spec 7)
-	Since     bool
-	Moved     []gmove
+	Entities  []gentity // the declarations its shown hunks change
+	Moved     []gmove   // the declarations the PR moved out of it or into it
+	Since     bool      // its change changed since the last reviewed head
 	hunks     [][2]int
 	open      []int
 }
@@ -124,6 +124,7 @@ func (v *view) guideView() *guide {
 	v.routeCode()
 	at := openFlows(v.Route)
 	g := &guide{Story: v.Story}
+	ents, moves := v.entities()
 	for i, vs := range v.Steps[:v.NSteps] { // a step's texts and files from one Flow entry, numbered as the report's
 		fs := v.Flow[vs.Flow-1]
 		st := gstop{N: i + 1, Title: fs.Title, Why: fs.Why, Check: fs.Check, IO: fs.IO, Background: fs.Background, Detail: fs.Detail}
@@ -181,6 +182,7 @@ func (v *view) guideView() *guide {
 			}
 		}
 		st.pick(spans)
+		st.guideData(v, ents, moves)
 		for i, k := range v.found {
 			if !slices.ContainsFunc(k.Paths, func(p string) bool { return in[p] }) { // Place is the part's label, not the path
 				continue

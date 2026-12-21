@@ -71,6 +71,7 @@ type Data struct {
 	Sources     map[string]string // the head's text of changed files, for the lines between hunks (see Sources)
 	Map         *Map              // the map of the change (BuildMap); nil when there is none to draw
 	Drops       []MapTable        // without a map, the tables a migration drops and what the head still has (Drops)
+	Since       map[string][]int  // the lines changed since the last reviewed head, by path (SinceLines); nil: none known
 	Route       *Route            // the change at declaration level, the Guide's Sequence and Map (BuildRoute); nil without one
 	Bot         string            // the bot's handle: @Bot talks to it
 	File        bool              // a CI job's report file: no server beside it lists the versions
