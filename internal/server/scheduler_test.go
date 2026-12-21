@@ -6,6 +6,7 @@ import (
 	"maps"
 	"slices"
 	"testing"
+	"time"
 )
 
 // ev is a job on PR n of repo: a review, or with kind an answer.
@@ -349,5 +350,20 @@ func TestSchedulerCloseBarrier(t *testing.T) {
 	s.free(answers)
 	if got := started(s); got != "a#1" {
 		t.Fatal(got)
+	}
+}
+
+// A job waits from its webhook, not from when it was queued: Parse's API calls count. One without a webhook's time
+// (resumed, the CLI's) waits from when it was queued.
+func TestSchedulerWaitedFromWebhook(t *testing.T) {
+	s := newScheduler(2, 100)
+	hook, none := ev("a", 1, ""), ev("b", 1, "")
+	hook.Received = time.Now().Add(-90 * time.Second)
+	queued(s, hook, none)
+	if w := s.waited(hook); w < 90*time.Second || w > 100*time.Second {
+		t.Error("from the webhook:", w)
+	}
+	if w := s.waited(none); w > 10*time.Second {
+		t.Error("without one:", w)
 	}
 }
