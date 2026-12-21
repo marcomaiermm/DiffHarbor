@@ -591,3 +591,71 @@ func TestChecked(t *testing.T) {
 		t.Errorf("clean: %q", c)
 	}
 }
+
+// prunePR is a PR with reviews posted: Prune reads them and rewrites those that change.
+type prunePR struct {
+	PR
+	notes   []Note
+	revised map[int64]string
+}
+
+func (p *prunePR) Summaries() ([]Note, error) { return p.notes, nil }
+func (p *prunePR) Revise(id int64, body string) error {
+	p.revised[id] = body
+	return nil
+}
+
+// A resolved finding's prompt leaves the reviews' prompt for all issues; the open ones, the groups that still hold
+// one and everything around the block stay as posted.
+func TestPrune(t *testing.T) {
+	f := func(path string, line int, title, fix string) Finding {
+		return Finding{Comment: review.Comment{Path: path, Line: line, Severity: "major", Title: title, Body: "Why.\n\nMore, with ``` in it.", Fix: fix}, OnDiff: true}
+	}
+	a, b, c, out, minor := f("a.go", 1, "Leak", "x()\n"), f("a.go", 1, "Leak twice", ""), f("b.go", 7, "Race", ""), f("c.go", 3, "Outside", ""), f("d.go", 9, "Small", "")
+	out.OnDiff = false
+	thread := func(id string, c Finding, resolved bool) Thread {
+		return Thread{ID: id, Resolved: resolved, Body: Format(c, "suggestion") + Seal(c)}
+	}
+	first := Summary([]Finding{a, b, c}, []Finding{out}, []Finding{minor}, "info")
+	second := Summary([]Finding{c}, nil, nil, "info")
+	none := Summary(nil, nil, nil, "info")
+	p := &prunePR{notes: []Note{{ID: 1, Body: first, Ours: true}, {ID: 2, Body: second, Ours: true}, {ID: 3, Body: none, Ours: true}, {ID: 4, Body: first}}, revised: map[int64]string{}}
+
+	Prune(p, []Thread{thread("a", a, true), thread("b", b, false), thread("c", c, false)}, map[string]bool{"c": true})
+	got := p.revised[1]
+	head, prompt, _ := strings.Cut(got, allPromptsFold)
+	for _, gone := range []string{a.Prompt(), c.Prompt()} {
+		if strings.Contains(prompt, gone) {
+			t.Errorf("still in the prompt: %q\n%s", gone, got)
+		}
+	}
+	for _, kept := range []string{b.Prompt(), out.Prompt(), minor.Prompt(), "Inline comments:", "Outside diff comments:", "Minor comments:", "ℹ️ Review info"} {
+		if !strings.Contains(prompt, kept) {
+			t.Errorf("gone from the prompt: %q\n%s", kept, got)
+		}
+	}
+	// what is around the block is untouched: the summary's own copies of the findings, its ending
+	if _, end, _ := strings.Cut(first, "<h6>"); !strings.HasPrefix(first, head) || !strings.HasSuffix(got, end) {
+		t.Errorf("more than the prompt changed:\n%s", got)
+	}
+	// its only prompt gone: no block left, the rest stands
+	if want := strings.Replace(none, "**No actionable comments were generated in this review.**", "**Actionable comments posted: 1**", 1); p.revised[2] != want {
+		t.Errorf("emptied:\n%s\nwant:\n%s", p.revised[2], want)
+	}
+	if _, ok := p.revised[3]; ok || len(p.revised) != 2 {
+		t.Errorf("revised %v: only our reviews with a resolved finding's prompt change", p.revised)
+	}
+
+	// a second run changes nothing; a finding an open thread repeats word for word stays
+	p.notes, p.revised = []Note{{ID: 1, Body: got, Ours: true}}, map[int64]string{}
+	Prune(p, []Thread{thread("a", a, true), thread("c", c, true), thread("b", b, true), thread("b2", b, false)}, nil)
+	if len(p.revised) != 0 {
+		t.Errorf("revised again: %v", p.revised)
+	}
+	// every thread resolved and nothing else in it: the block goes
+	p.notes = []Note{{ID: 1, Body: Summary([]Finding{a, b}, nil, nil, "info"), Ours: true}}
+	Prune(p, []Thread{thread("a", a, true), thread("b", b, true)}, nil)
+	if got := p.revised[1]; strings.Contains(got, allPromptsFold) || !strings.Contains(got, "**Actionable comments posted: 2**\n\n<h6>") {
+		t.Errorf("all resolved:\n%s", got)
+	}
+}

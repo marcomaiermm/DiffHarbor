@@ -344,9 +344,12 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 			r.Comments[i].Fold = cfg.FoldPush(r.Comments[i])
 		}
 	}
+	fixed := map[string]bool{}
 	for _, i := range r.Fixed {
 		p.Resolve(open[i], sha)
+		fixed[open[i].ID] = true
 	}
+	forge.Prune(p, threads, fixed) // before Post: a finding back at a resolved one's line keeps its prompt
 	post := r
 	rm, vm := cfg.Models()
 	// A run is stamped with the configured models: after a fallback, or for a finding of a later review.json

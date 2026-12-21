@@ -422,3 +422,34 @@ func TestResolveOnPage(t *testing.T) {
 		}
 	}, get)
 }
+
+// A review's text is the timeline's comment of type review, edited as a comment; the timeline is read to its first
+// empty page, a short one isn't the last.
+func TestSummaries(t *testing.T) {
+	var patched string
+	serve(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path + "?" + r.URL.Query().Get("page") {
+		case "GET /repos/owner/demo/issues/3/timeline?1":
+			fmt.Fprint(w, `[{"id":1,"type":"comment","user":{"login":"dhbot"},"body":"walkthrough"},{"id":2,"type":"review","user":{"login":"DHbot"},"body":"first"}]`)
+		case "GET /repos/owner/demo/issues/3/timeline?2":
+			fmt.Fprint(w, `[{"id":3,"type":"review","user":{"login":"ann"},"body":"lgtm"},{"id":4,"type":"pull_push","body":"{}"}]`)
+		case "GET /repos/owner/demo/issues/3/timeline?3":
+			fmt.Fprint(w, `[]`)
+		case "PATCH /repos/owner/demo/issues/comments/2?":
+			b, _ := io.ReadAll(r.Body)
+			patched = string(b)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	e := &forge.Event{Forge: "forgejo"}
+	e.Repository.FullName, e.PullRequest.Number = "owner/demo", 3
+	p, _ := (&Hub{}).Open(e)
+	ns, err := p.Summaries()
+	if err != nil || len(ns) != 2 || ns[0].ID != 2 || !ns[0].Ours || ns[0].Body != "first" || ns[1].Ours {
+		t.Fatalf("%+v %v", ns, err)
+	}
+	if err := p.Revise(2, "second"); err != nil || patched != `{"body":"second"}` {
+		t.Fatalf("%v %q", err, patched)
+	}
+}

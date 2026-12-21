@@ -32,6 +32,7 @@ Your own go in [`.review/checks.sh`](../per-repo/).
 - Only files whose changed lines changed are reviewed. A rebase or a merge of main reviews nothing.
 - Minor findings only on the lines the push touched, folded into the summary unless the profile is `assertive`.
 - A push that finds only folded ones posts no review. A PR with a report still lists them there.
+- A finding whose thread is resolved leaves the "Prompt to fix all issues" of the earlier reviews: on the next review, or when the bot resolves the thread in a reply. Findings without a thread (folded, outside the diff) stay in it.
 
 ## Verification
 

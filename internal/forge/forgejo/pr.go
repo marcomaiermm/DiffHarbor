@@ -420,6 +420,29 @@ func (p *pr) readBack(review int64, fs []forge.Finding) {
 // Posted is the comment ids Post read back.
 func (p *pr) Posted() map[string]int64 { return p.posted }
 
+// Summaries are the PR's reviews as its timeline has them: a review's text is a comment there, which the page shows
+// and Revise edits like any other. The reviews API keeps the text as first sent and has no way to change it.
+func (p *pr) Summaries() ([]forge.Note, error) {
+	var ns []forge.Note
+	for page := 1; page <= 30; page++ { // to the first empty page: a short one needn't be the last
+		cs, err := list[comment](fmt.Sprintf("%s/issues/%d/timeline?limit=50&page=%d", p.repo, p.n, page))
+		if err != nil || len(cs) == 0 {
+			return ns, err
+		}
+		for _, c := range cs {
+			if c.Type == "review" {
+				ns = append(ns, c.note())
+			}
+		}
+	}
+	return ns, nil
+}
+
+func (p *pr) Revise(id int64, body string) error {
+	_, err := p.Note(id, body)
+	return err
+}
+
 // thread is the conversation of the event's review comment.
 func (p *pr) thread() (conversation, error) {
 	cs, err := conversations(p.repo, p.n)

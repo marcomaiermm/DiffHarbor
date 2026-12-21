@@ -450,6 +450,7 @@ func Chat(ctx context.Context, f forge.Forge, mention *regexp.Regexp, e *forge.E
 	resolved := false   // someone resolved it already
 	maintainer := false // the commenter has write access: only they decide on a finding
 	var finding int64   // the first comment of our thread, our finding: a decision is filed under it
+	var found string    // and its text: resolved here, its prompt leaves the reviews' prompt for all issues
 
 	if e.Kind == "issue_comment" {
 		cmd, bare := command(mention, c.Body), bareCommand(mention, c.Body)
@@ -490,7 +491,7 @@ func Chat(ctx context.Context, f forge.Forge, mention *regexp.Regexp, e *forge.E
 		}
 		ours, resolved = d.Ours, d.Resolved
 		if ours && len(d.Notes) > 0 {
-			finding = d.Notes[0].ID
+			finding, found = d.Notes[0].ID, d.Notes[0].Body
 		}
 		// unknown access: answered like a maintainer's (nothing retries a chat job), but no say on the finding
 		maintainer, err = p.CanWrite(c.User.Login)
@@ -640,7 +641,9 @@ func Chat(ctx context.Context, f forge.Forge, mention *regexp.Regexp, e *forge.E
 			if body != "" { // the reply said resolved
 				return p.Reply("⚠️ _Could not resolve this thread, please resolve it by hand._\n\n" + forge.Mark)
 			}
+			return nil
 		}
+		forge.Prune(p, []forge.Thread{{Resolved: true, Body: found}}, nil)
 	}
 	return nil
 }
