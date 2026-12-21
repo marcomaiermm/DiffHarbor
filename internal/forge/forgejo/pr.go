@@ -328,31 +328,40 @@ func (p *pr) mark(id int64, action string) error {
 
 // Resolve answers the thread, which resolves it for Threads, and resolves it on the page where Forgejo can.
 func (p *pr) Resolve(t forge.Thread, sha string) {
-	err := p.reply(t.ID, forge.AddressedIn(sha))
-	if err == nil {
-		err = p.mark(t.Comment, "resolve")
+	if err := p.reply(t.ID, forge.AddressedIn(sha)); err != nil {
+		log.Println("resolve:", err)
+		return
 	}
-	if err != nil && !errors.Is(err, errNotFound) {
+	if err := p.mark(t.Comment, "resolve"); err != nil && !errors.Is(err, errNotFound) {
 		log.Println("resolve:", err)
 	}
 }
 
 // Reopen answers the thread with the finding a commit brought back, which reopens it for Threads. One resolved on the
-// page it reopens there first; where Forgejo can't, it refuses, and the finding is posted anew.
+// page it reopens there first; where Forgejo can't, it refuses, and the finding is posted anew. A failed answer
+// resolves it again: the finding is posted anew, the thread stays as it was.
 func (p *pr) Reopen(t forge.Thread, sha string, c forge.Finding) error {
 	review, _, _ := strings.Cut(t.ID, ":")
 	var cs []comment
 	if err := call("GET", fmt.Sprintf("%s/pulls/%d/reviews/%s/comments", p.repo, p.n, review), nil, &cs); err != nil {
 		return err
 	}
+	reopened := false
 	for _, x := range cs {
 		if x.ID == t.Comment && x.Resolver != nil {
 			if err := p.mark(t.Comment, "unresolve"); err != nil {
 				return fmt.Errorf("thread %s: resolved on the page, reopening it: %w", t.ID, err)
 			}
+			reopened = true
 		}
 	}
-	return p.reply(t.ID, forge.BackIn(sha, c, func(c forge.Finding) string { return forge.Format(c, "") }))
+	err := p.reply(t.ID, forge.BackIn(sha, c, func(c forge.Finding) string { return forge.Format(c, "") }))
+	if err != nil && reopened {
+		if e := p.mark(t.Comment, "resolve"); e != nil {
+			log.Println("reopen: resolving again:", e)
+		}
+	}
+	return err
 }
 
 // Post sends one review: findings on diff lines inline, the rest in its body. Forgejo has no suggestion ranges: a
@@ -449,13 +458,13 @@ func (p *pr) Reply(body string) error {
 // forge.ThreadResolved resolves it for Threads.
 func (p *pr) ResolveDiscussion() error {
 	t, err := p.thread()
-	if err == nil {
-		err = p.mark(t.comments[0].ID, "resolve")
+	if err != nil {
+		return err
 	}
-	if errors.Is(err, errNotFound) {
-		return nil
+	if err := p.mark(t.comments[0].ID, "resolve"); err != nil && !errors.Is(err, errNotFound) {
+		return err
 	}
-	return err
+	return nil
 }
 
 func (p *pr) React() {

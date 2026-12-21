@@ -347,13 +347,16 @@ func TestOpenCloneURL(t *testing.T) {
 // Forgejo 18 resolves and reopens on the page; before it the resolve route is a 404 and the answers stand for it.
 func TestResolveOnPage(t *testing.T) {
 	var calls []string
-	modern := true
+	modern, replyFails := true, false
 	serve(t, func(w http.ResponseWriter, r *http.Request) {
 		call := r.Method + " " + r.URL.Path
 		switch call {
 		case "GET /repos/owner/demo/pulls/3/reviews/9/comments":
 			fmt.Fprint(w, `[{"id":21,"path":"a.go","position":8,"resolver":{"login":"dev"}},{"id":22,"path":"b.go","position":8}]`)
 		case "POST /repos/owner/demo/pulls/3/reviews/9/comments":
+			if replyFails {
+				http.Error(w, "down", http.StatusBadGateway)
+			}
 		case "POST /repos/owner/demo/pulls/comments/21/resolve", "POST /repos/owner/demo/pulls/comments/21/unresolve":
 			if !modern {
 				http.NotFound(w, r)
@@ -390,6 +393,14 @@ func TestResolveOnPage(t *testing.T) {
 			t.Error(err)
 		}
 	}, get, reply)
+	replyFails = true
+	run("resolve, answer failed", func() { p.Resolve(a, "abcdef1234") }, reply)
+	run("reopen resolved, answer failed", func() {
+		if err := p.Reopen(a, "abcdef1234", forge.Finding{}); err == nil {
+			t.Error("no error")
+		}
+	}, get, unresolve, reply, resolve) // resolved again: the finding is posted anew
+	replyFails = false
 	modern = false
 	run("resolve, old", func() { p.Resolve(a, "abcdef1234") }, reply)
 	run("reopen resolved, old", func() {
