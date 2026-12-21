@@ -997,7 +997,7 @@ func mdBlock(s string) template.HTML {
 			flush()
 		case strings.HasPrefix(l, "#"):
 			flush()
-			b.WriteString(`<p class="gx-mh">` + string(md(strings.TrimSpace(strings.TrimLeft(l, "#")))) + "</p>")
+			b.WriteString(`<h4 class="gx-mh">` + string(md(strings.TrimSpace(strings.TrimLeft(l, "#")))) + "</h4>")
 		case strings.HasPrefix(l, "- ") || strings.HasPrefix(l, "* "):
 			if len(para) > 0 {
 				flush()

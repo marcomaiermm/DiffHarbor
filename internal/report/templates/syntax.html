@@ -203,11 +203,11 @@ const lineOf = new WeakMap(); // a row of the table -> what shows it side by sid
 let keep = null; // the gap button clicked side by side, to focus again once it is drawn anew
 const clone = node => [...node.childNodes].map(n => n.cloneNode(true));
 // a segment's rows as the table has them, under its header: what a screen reader reads, in order, for the two sides
-const linear = (table, rows) => el("table", "vh", table.tHead.cloneNode(true), el("tbody", "", ...rows.map(r => {
+const linear = (table, rows) => el("div", "vh", el("table", "", table.tHead.cloneNode(true), el("tbody", "", ...rows.map(r => {
   const c = r.cloneNode(true);
   c.removeAttribute("id");
   return c;
-})));
+})))); // in a div: a table grows past the 1 px clip and turns the diff into a scroller
 // In the Guide the two sides line up instead, row by row (Guide stack spec 4): a removed line beside the added one it
 // pairs with, the side without a line hatched, a wrapped line as tall as it needs on both sides.
 const pairs = table => {
