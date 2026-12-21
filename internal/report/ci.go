@@ -14,7 +14,7 @@ type CI struct {
 	// Err is why the forge's checks weren't read, or not all of them (a missing App permission, a timeout): the page
 	// says so. Checks holds what was read.
 	Err       string
-	Workflows []string // the CI files on the base branch, read with git: .github/workflows/*, .gitlab-ci.yml
+	Workflows []string // the CI files on the base branch, read with git: .github, .forgejo or .gitea/workflows/*, .gitlab-ci.yml
 	Tests     string   // of Workflows, the one that runs the tests on a pull request (checks.CITests); "" for none
 	Edited    bool     // the PR changes the workflow that runs the tests: "Left to CI (test.yml), which this PR edits"
 }
@@ -42,7 +42,9 @@ func Edits(files []string, checks []Check, tests string) bool {
 	case tests == ".gitlab-ci.yml":
 		want = []string{tests}
 	case tests != "":
-		want = []string{".github/workflows/" + tests}
+		for _, d := range []string{".github", ".forgejo", ".gitea"} {
+			want = append(want, d+"/workflows/"+tests)
+		}
 	default:
 		for _, c := range checks {
 			if c.Path != "" {
@@ -54,7 +56,7 @@ func Edits(files []string, checks []Check, tests string) bool {
 		if len(want) > 0 {
 			return slices.Contains(want, f)
 		}
-		return f == ".gitlab-ci.yml" || strings.HasPrefix(f, ".github/workflows/")
+		return f == ".gitlab-ci.yml" || strings.HasPrefix(f, ".github/workflows/") || strings.HasPrefix(f, ".forgejo/workflows/") || strings.HasPrefix(f, ".gitea/workflows/")
 	})
 }
 

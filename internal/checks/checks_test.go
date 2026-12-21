@@ -215,6 +215,15 @@ func TestCITests(t *testing.T) {
 	if got := CITests(t.Context(), sb); got != "pr.yml" {
 		t.Fatalf("pull requests run tests.yml: %q", got)
 	}
+	// Forgejo's own dir, a reusable workflow in it: the review's tests would run beside the CI's
+	fsb, frepo := sandbox(t)
+	fwf := filepath.Join(frepo, ".forgejo", "workflows")
+	os.MkdirAll(fwf, 0o755)
+	os.WriteFile(filepath.Join(fwf, "tests.yml"), []byte("on: workflow_call\njobs:\n  t:\n    steps:\n      - run: go test ./...\n"), 0o644)
+	os.WriteFile(filepath.Join(fwf, "ci.yaml"), []byte("on: pull_request\njobs:\n  t:\n    uses: ./.forgejo/workflows/tests.yml\n"), 0o644)
+	if got := CITests(t.Context(), fsb); got != "ci.yaml" {
+		t.Fatalf("a Forgejo workflow runs the tests: %q", got)
+	}
 	for _, run := range []string{"pnpm run test", "pnpm -r test", "pnpm --filter web run test:unit", "npm test -- --run", "turbo run test", "nx affected -t test"} {
 		if !ciTest.MatchString("run: " + run) {
 			t.Error(run)
@@ -337,6 +346,8 @@ func TestBaseCI(t *testing.T) {
 	os.WriteFile(filepath.Join(wf, "lint.yml"), []byte("on: pull_request\njobs:\n  l:\n    steps:\n      - run: pnpm lint\n"), 0o644)
 	os.WriteFile(filepath.Join(wf, "test.yml"), []byte("on: pull_request\njobs:\n  t:\n    steps:\n      - run: go test ./...\n"), 0o644)
 	os.WriteFile(filepath.Join(wf, "notes.md"), nil, 0o644)
+	os.MkdirAll(filepath.Join(repo, ".gitea", "workflows"), 0o755)
+	os.WriteFile(filepath.Join(repo, ".gitea", "workflows", "build.yml"), []byte("on: push\njobs:\n  b:\n    steps:\n      - run: make\n"), 0o644)
 	git("init", "-q")
 	git("add", ".")
 	git("commit", "-qm", "base")
@@ -346,7 +357,7 @@ func TestBaseCI(t *testing.T) {
 	git("add", ".")
 	git("commit", "-qm", "head")
 	tests, files := BaseCI(t.Context(), sb)
-	if tests != "test.yml" || !slices.Equal(files, []string{".github/workflows/lint.yml", ".github/workflows/test.yml"}) {
+	if tests != "test.yml" || !slices.Equal(files, []string{".gitea/workflows/build.yml", ".github/workflows/lint.yml", ".github/workflows/test.yml"}) {
 		t.Errorf("tests %q, files %q", tests, files)
 	}
 	if got := CITests(t.Context(), sb); got != "added.yml" {

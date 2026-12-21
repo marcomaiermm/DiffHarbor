@@ -15,6 +15,8 @@ func TestEdits(t *testing.T) {
 		{[]string{".github/workflows/lint.yml"}, tested, "test.yml", false},
 		{[]string{".gitlab-ci.yml"}, nil, ".gitlab-ci.yml", true},
 		{[]string{".github/workflows/test.yml"}, tested, "", true},
+		{[]string{".forgejo/workflows/test.yml"}, nil, "test.yml", true},
+		{[]string{".gitea/workflows/lint.yml"}, nil, "", true},
 		{[]string{".github/workflows/lint.yml"}, tested, "", false},
 		{[]string{".github/workflows/lint.yml"}, []Check{{Name: "test"}}, "", true}, // no path from the forge
 		{[]string{".gitlab-ci.yml"}, nil, "", true},
