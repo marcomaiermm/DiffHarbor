@@ -216,7 +216,7 @@ const pairs = table => {
   const grip = el("span", "sx-grip");
   grip.title = "Drag to resize the sides";
   box.append(grip);
-  let rows = [], dels = [], adds = [];
+  let rows = [], dels = [], adds = [], held = []; // held: findings inside a change, drawn after its pairs
   const cell = (side, row, no, k) => {
     const c = el("div", `sx-c sx-${side} ${k}`, el("span", "no", no || ""), el("span", "code", ...(row ? clone(row.cells[2]) : [])));
     if (row) lineOf.set(row, c);
@@ -228,6 +228,13 @@ const pairs = table => {
       box.append(d ? cell("l", d, d.dataset.old, "del") : cell("l", null, "", "e"), a ? cell("r", a, a.cells[0].textContent, "add") : cell("r", null, "", "e"));
     }
     dels = []; adds = [];
+    for (const r of held.splice(0)) put(r);
+  };
+  const put = row => {
+    const n = el("div", row.matches(".gx-ent") ? "sx-ent sx-bar" : "split-note sx-bar", ...clone(row.cells[0]));
+    for (const x of n.querySelectorAll("[id]")) x.removeAttribute("id");
+    box.append(n);
+    lineOf.set(row, n);
   };
   const bar = (b, row) => { flush(); b.classList.add("sx-bar"); box.append(b); lineOf.set(row, b); };
   for (const row of [...table.tBodies].flatMap(b => [...b.rows])) {
@@ -262,14 +269,11 @@ const pairs = table => {
       rows.push(row); dels.push(row);
     } else if (row.matches("tr.add")) {
       rows.push(row); adds.push(row);
-    } else { // a finding, a declaration's chip
-      const n = el("div", row.matches(".gx-ent") ? "sx-ent" : "split-note", ...clone(row.cells[0]));
-      for (const x of n.querySelectorAll("[id]")) x.removeAttribute("id");
-      bar(n, row);
-    }
+    } else if ((dels.length || adds.length) && !row.matches(".gx-ent")) held.push(row); // a finding: under the whole change
+    else { flush(); put(row); } // a declaration's chip
   }
   flush();
-  for (const c of box.children) c.setAttribute("aria-hidden", "true"); // the copy of the rows reads
+  for (const c of box.querySelectorAll(":scope > .sx-c, :scope > .sx-grip")) c.setAttribute("aria-hidden", "true"); // the code reads from the copy below; bars and findings stay
   box.append(linear(table, rows));
   built.add(table);
   table.parentElement.querySelector(":scope > .split")?.remove();
