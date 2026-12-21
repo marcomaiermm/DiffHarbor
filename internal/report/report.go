@@ -73,6 +73,7 @@ type Data struct {
 	Drops       []MapTable        // without a map, the tables a migration drops and what the head still has (Drops)
 	Since       map[string][]int  // the lines changed since the last reviewed head, by path (SinceLines); nil: none known
 	Route       *Route            // the change at declaration level, the Guide's Sequence and Map (BuildRoute); nil without one
+	CardTexts   map[string]string // the Guide cards' sentences by "path:line" (review.CardTexts of CardHunks)
 	Bot         string            // the bot's handle: @Bot talks to it
 	File        bool              // a CI job's report file: no server beside it lists the versions
 	Threads     map[string]int64  // the comment id of each finding's inline thread, by ThreadKey; none for one not posted inline

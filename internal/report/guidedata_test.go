@@ -161,6 +161,34 @@ func TestSinceLines(t *testing.T) {
 	}
 }
 
+// The card pass gets each hunk of the steps once, as the diff has it, but not a low one; its sentence shows on the
+// hunk's card.
+func TestCardHunks(t *testing.T) {
+	body := "@@ -20,3 +20,16 @@ class P\n merge() {\n-  old\n"
+	for i := range 14 {
+		body += fmt.Sprintf("+  if (x%d) return y\n", i)
+	}
+	d := Data{
+		Diff: "diff --git a/svc/p.ts b/svc/p.ts\n--- a/svc/p.ts\n+++ b/svc/p.ts\n@@ -1,2 +1,2 @@\n-import a\n+import b\n x\n" + body,
+		Flow: []review.Step{{Title: "P", Why: "It merges.", Files: []string{"svc/p.ts"}}, {Title: "Again", Files: []string{"svc/p.ts"}}},
+	}
+	want := []review.Hunk{{At: "svc/p.ts:20", Step: "P: It merges.", Diff: strings.TrimSuffix(body, "\n")}}
+	if got := CardHunks(d); !slices.Equal(got, want) {
+		t.Fatalf("got %+v", got)
+	}
+	d.CardTexts = map[string]string{"svc/p.ts:20": "It returns `y` early."}
+	page, _, err := Render(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(page), `<div class="gx-cardb"><div><p>It returns <code`) {
+		t.Error("the sentence isn't on the card")
+	}
+	if got := CardHunks(Data{Diff: d.Diff}); got != nil {
+		t.Errorf("no steps, no Guide: %+v", got)
+	}
+}
+
 // A stop's files, the stop and the hunks it shows carry the since marks; each hunk is a range with its complexity.
 func TestGuideSinceAndRanges(t *testing.T) {
 	d := Data{

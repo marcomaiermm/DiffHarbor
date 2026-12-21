@@ -3,6 +3,7 @@ package report
 import (
 	"cmp"
 	"diffharbor/internal/diff"
+	"diffharbor/internal/review"
 	"maps"
 	"regexp"
 	"slices"
@@ -37,6 +38,9 @@ type grange struct {
 	Complexity string // "low", "medium", "high"
 	Since      bool
 }
+
+// at is the range's place, the key of its text.
+func (r grange) at() string { return r.Path + ":" + strconv.Itoa(r.From) }
 
 // moveShare is the share of its lines a removed declaration has to keep to count as moved; moveApart the lines a move
 // within one file has to cover, else it is an edit in place.
@@ -478,10 +482,51 @@ func (st *gstop) guideData(v *view, ents map[string][]gentity, moves map[string]
 			}
 			h := f.hunks[j]
 			r := grange{Path: f.Path, From: h[0], To: h[1], Complexity: complexity(hl[j])}
+			r.Summary = v.CardTexts[r.at()]
 			r.Since = slices.ContainsFunc(since, func(n int) bool { return h[0] <= n && n <= h[1] })
 			st.Ranges = append(st.Ranges, r)
 		}
 	}
+}
+
+// CardHunks is the hunks d's Guide has a card for that give something to follow, in reading order: what
+// review.CardTexts writes on. A low one's diff says it all.
+func CardHunks(d Data) []review.Hunk {
+	v := prepare(d)
+	v.build()
+	if v.Page.Guide == nil {
+		return nil
+	}
+	var out []review.Hunk
+	seen := map[string]bool{}
+	for _, st := range v.Page.Guide.Stops {
+		for _, r := range st.Ranges {
+			f := v.files[r.Path]
+			if r.Complexity == "low" || f.Generated || seen[r.at()] {
+				continue
+			}
+			seen[r.at()] = true
+			j := slices.Index(hunkSpans(f), [2]int{r.From, r.To})
+			out = append(out, review.Hunk{At: r.at(), Step: st.Title + ": " + st.Why, Diff: hunkText(f, j)})
+		}
+	}
+	return out
+}
+
+// hunkText is hunk j of f as the diff has it, its header first.
+func hunkText(f *file, j int) string {
+	mark := map[string]string{"add": "+", "del": "-", "ctx": " "}
+	var b strings.Builder
+	at := -1
+	for _, l := range f.Lines {
+		if l.Class == "hunk" {
+			at++
+		}
+		if at == j {
+			b.WriteString(mark[l.Class] + l.Text + "\n")
+		}
+	}
+	return strings.TrimSuffix(b.String(), "\n")
 }
 
 // SinceLines is, by path, the new lines of the PR's diff raw that the diff since, from the last reviewed head to

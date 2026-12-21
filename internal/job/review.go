@@ -24,6 +24,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 )
@@ -518,10 +519,18 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 			}
 		}
 		slices.Sort(decls)
-		d.Terms = review.ReadTerms(ctx, review.TermsInput{
+		terms := review.TermsInput{
 			Agent: agent.Pi{}, Sandbox: sb, Settings: cfg, Body: forge.Redact(pr.Body),
 			Tickets: d.Tickets, Summary: st.Summary, Flow: st.Flow, Walk: st.Files, Findings: d.Findings, Decls: decls, Gates: gates,
+		}
+		hunks := report.CardHunks(d) // before the passes start: it builds the page, which writes to d.Route
+		var cards sync.WaitGroup
+		cards.Go(func() {
+			defer proc.Recovered(func(err error) { log.Println(key, err) })
+			d.CardTexts = review.CardTexts(ctx, terms, hunks)
 		})
+		d.Terms = review.ReadTerms(ctx, terms)
+		cards.Wait()
 		s.State.Secret = reportSecret(s.State.Secret)
 		var now report.Version
 		s.State.Report, now = writeReport(e, s.State.Secret, s.State.Report, d)
