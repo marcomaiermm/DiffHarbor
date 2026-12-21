@@ -421,7 +421,7 @@ func (v *view) beforeExtras() {
 			if b := v.envBlock(items); b != nil {
 				k.Blocks = append(k.Blocks, *b)
 			}
-		case k.Box == "deploy:ci" && v.CI != nil && v.CI.Edited:
+		case k.Box == "deploy:ci" && v.CI != nil && v.CI.Edited && v.CI.Tests != "": // without a name: a CI file of a repo whose CI runs no tests
 			k.Title = "This PR edits the CI that judges it"
 			l := cline{Text: "`" + v.CI.Tests + "` runs the tests on a pull request, and this PR changes it."}
 			k.Blocks = append(k.Blocks, cblock{Label: "Checks", Chip: evBase, Lines: []cline{l}})

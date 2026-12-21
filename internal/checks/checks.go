@@ -898,25 +898,34 @@ var (
 	// push and pull request events as a key or list item: "on: push", "[push, pull_request]", "  pull_request:".
 	prEvent = regexp.MustCompile(`(?m)(^|[\s\[,{])(push|pull_request|pull_request_target|merge_group)\s*([:,\]}]|$)`)
 	// A reusable workflow from the same repo: "uses: ./.github/workflows/tests.yml".
-	localCall = regexp.MustCompile(`uses:\s*["']?\./\.github/workflows/([^\s"']+)`)
+	localCall = regexp.MustCompile(`uses:\s*["']?\./(\.(?:github|forgejo|gitea)/workflows)/([^\s"']+)`)
+	// A workflow of GitHub Actions or of Forgejo's and Gitea's, which also read .github/workflows.
+	ciWorkflow = regexp.MustCompile(`^\.(github|forgejo|gitea)/workflows/[^/]+\.ya?ml$`)
 )
 
-// CITests is the CI file that runs tests on pull requests (a GitHub workflow, GitLab CI), "" = none: then the
+// CITests is the CI file that runs tests on pull requests (a GitHub, Forgejo or Gitea workflow, GitLab CI), "" = none: then the
 // review runs them. A workflow counts if a push or pull request starts it, with the reusable workflows it calls.
 func CITests(ctx context.Context, sb *proc.Sandbox) string {
 	repo := sb.Repo()
-	fs, _ := filepath.Glob(filepath.Join(repo, ".github", "workflows", "*.y*ml"))
-	for i, f := range fs {
-		fs[i], _ = filepath.Rel(repo, f)
+	var fs []string
+	for _, d := range workflowDirs {
+		in, _ := filepath.Glob(filepath.Join(repo, d, "*.y*ml"))
+		for _, f := range in {
+			if f, _ = filepath.Rel(repo, f); ciWorkflow.MatchString(f) { // the glob takes ci.y-old.ml too
+				fs = append(fs, f)
+			}
+		}
 	}
-	return ciTests(fs, func(f string) string {
+	f := ciTests(fs, func(f string) string {
 		b, _ := sb.ReadFile(ctx, filepath.Join(repo, f))
 		return string(b)
 	})
+	return f[strings.LastIndex(f, "/")+1:] // its name, "" stays ""
 }
 
 // BaseCI is CITests on the base branch, the refs/base of review.Checkout, read with git: the PR can't change it.
-// files are the CI files there: the workflows and .gitlab-ci.yml.
+// tests is the file's path, not its name: a repo may have a workflow of that name in two of the dirs. files are the
+// CI files there: the workflows and .gitlab-ci.yml.
 func BaseCI(ctx context.Context, sb *proc.Sandbox) (tests string, files []string) {
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
@@ -924,8 +933,8 @@ func BaseCI(ctx context.Context, sb *proc.Sandbox) (tests string, files []string
 		b, _ := proc.Run(sb.Command(ctx, sb.Repo(), nil, "git", args...))
 		return string(b)
 	}
-	for f := range strings.SplitSeq(git("ls-tree", "-z", "--name-only", "refs/base", "--", ".gitlab-ci.yml", ".github/workflows/"), "\x00") {
-		if f == ".gitlab-ci.yml" || workflow.MatchString(f) {
+	for f := range strings.SplitSeq(git("ls-tree", "-z", "--name-only", "refs/base", "--", ".gitlab-ci.yml", ".github/workflows/", ".forgejo/workflows/", ".gitea/workflows/"), "\x00") {
+		if f == ".gitlab-ci.yml" || ciWorkflow.MatchString(f) {
 			files = append(files, f)
 		}
 	}
@@ -934,7 +943,12 @@ func BaseCI(ctx context.Context, sb *proc.Sandbox) (tests string, files []string
 	}), files
 }
 
-// ciTests is CITests over workflows, the paths of .github/workflows/*.yml, with read reading a path of the repo.
+// workflowDirs are where GitHub, Forgejo and Gitea read workflows, in git's order: the head's first workflow that
+// runs the tests is the base's (BaseCI lists with ls-tree).
+var workflowDirs = []string{".forgejo/workflows", ".gitea/workflows", ".github/workflows"}
+
+// ciTests is the path of the CI file that runs the tests, of workflows, paths in the workflowDirs, and
+// .gitlab-ci.yml; read reads a path of the repo.
 func ciTests(workflows []string, read func(string) string) string {
 	clean := func(f string) string { return yamlComment.ReplaceAllString(read(f), "") }
 	if ciTest.MatchString(clean(".gitlab-ci.yml")) {
@@ -946,10 +960,10 @@ func ciTests(workflows []string, read func(string) string) string {
 			continue
 		}
 		for _, c := range localCall.FindAllStringSubmatch(w, -1) {
-			w += clean(".github/workflows/" + path.Base(c[1]))
+			w += clean(c[1] + "/" + path.Base(c[2]))
 		}
 		if ciTest.MatchString(w) {
-			return path.Base(f)
+			return f
 		}
 	}
 	return ""
