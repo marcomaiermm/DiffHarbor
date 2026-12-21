@@ -189,7 +189,7 @@ func TestSplitCap(t *testing.T) {
 func TestFormat(t *testing.T) {
 	c := Finding{Comment: review.Comment{Path: "a.go", Line: 3, Severity: "major", Title: "t", Body: "b", Fix: "use ````x````"}}
 	got := Format(c, "suggestion")
-	if !strings.HasPrefix(got, "**🟠 Major**\n\n**t**\n\nb\n\n<details>\n<summary>Suggested fix</summary>") || !strings.Contains(got, "`````\nIn a.go around line 3: t\n\nb\n\nSuggested fix:\n`````") {
+	if !strings.HasPrefix(got, "**🟠 Major**\n\n**t**\n\nb\n\n<details>\n<summary>Suggested fix</summary>") || !strings.Contains(got, "``````\n"+guardOne+"\n\nIn a.go around line 3: t\n\nb\n\nSuggested fix:\n`````") {
 		t.Fatalf("format: %q", got)
 	}
 	nit := c
@@ -198,6 +198,9 @@ func TestFormat(t *testing.T) {
 		!strings.Contains(p, "\n\nInline comments:\n\nIn a.go") || !strings.Contains(p, "use ````x````\n`````\n\nIn a.go") ||
 		!strings.Contains(p, "`````\n\n---\n\nNitpick comments:\n\nIn a.go") || strings.Contains(p, "Outside diff") {
 		t.Fatalf("allPrompts: %q", p)
+	}
+	if p := allPrompts([]Finding{c, c}, nil, nil); strings.Count(p, guardAll) != 1 || strings.Contains(p, guardOne) {
+		t.Fatalf("guards in allPrompts: %q", p)
 	}
 	c.Body += "\n\n" + review.Verified + "the map is nil on line 3\n"
 	// Read back without the fix and the prompt: in a suggestion (GitHub, GitLab) or folded.
