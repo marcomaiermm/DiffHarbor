@@ -26,9 +26,11 @@ const day = { name: "tokyo-night-day", type: "light", colors: { "editor.backgrou
     { scope: ["markup.deleted", "invalid"], settings: { foreground: "#c64343" } },
   ] };
 const langs = {{langs}}; // report.Langs: a CI report carries these grammars (Offline)
+// the longest ending counts, x.blade.php before .php; a Dockerfile's and an .env's may be anything
 const lang = path => {
-  const name = path.split("/").pop().toLowerCase();
-  return langs[name === "dockerfile" ? "dockerfile" : name.split(".").pop()];
+  const parts = path.split("/").pop().toLowerCase().replace(/^\./, "").split(".");
+  const end = parts.map((_, i) => parts.slice(i).join(".")).find(e => Object.hasOwn(langs, e));
+  return langs[end ?? (["dockerfile", "env"].includes(parts[0]) ? parts[0] : "")];
 };
 let hl = null;
 // Shiki loads beside the page: what waits for colors awaits this, the rest draws now
@@ -50,30 +52,23 @@ const ready = (async () => {
   } catch { hl = null; }
 })();
 
-// changed: the differing middle of two lines, widened to whole words; null when they share too little
-const word = /\w/;
-const changed = (a, b) => {
-  let p = 0, s = 0;
-  while (p < a.length && p < b.length && a[p] === b[p]) p++;
-  while (s < a.length - p && s < b.length - p && a[a.length - 1 - s] === b[b.length - 1 - s]) s++;
-  if (p + s < 0.4 * Math.min(a.length, b.length)) return null;
-  while (p > 0 && word.test(a[p - 1]) && word.test(a[p])) p--;
-  let ea = a.length - s, eb = b.length - s;
-  while (ea < a.length && word.test(a[ea - 1] || "") && word.test(a[ea])) { ea++; eb++; }
-  return [[p, ea], [p, eb]];
-};
-// pair each run of removed lines with the added run after it, line by line
-const marks = rows => {
+{{template "wordsjs"}}
+// a table's changed lines that pair up, row by row: the line it became (to, on the removed one), what to mark in it
+const paired = new WeakMap();
+const marks = table => {
+  if (paired.has(table)) return paired.get(table);
   const m = new Map();
+  paired.set(table, m);
+  const text = r => r.cells[2].textContent;
   let del = [], add = [];
   const flush = () => {
-    for (let i = 0; i < Math.min(del.length, add.length); i++) {
-      const r = changed(del[i].cells[2].textContent, add[i].cells[2].textContent);
-      if (r) { m.set(del[i], r[0]); m.set(add[i], r[1]); }
+    for (const [i, j, alone] of mates(del.map(text), add.map(text))) {
+      const [w, x, c, d] = words(text(del[i]), text(add[j]), alone);
+      m.set(del[i], { to: add[j], words: w, chars: c }).set(add[j], { words: x, chars: d });
     }
     del = []; add = [];
   };
-  for (const r of rows) {
+  for (const r of table.querySelectorAll("tr.del, tr.add, tr.ctx, tr.hunk")) {
     if (r.classList.contains("del")) { if (add.length) flush(); del.push(r); }
     else if (r.classList.contains("add")) add.push(r);
     else flush();
@@ -136,20 +131,24 @@ const paint = async table => {
       await flush();
     } catch {}
   }
-  const m = marks(rows);
+  const m = marks(table), within = (parts, a, b) => parts.some(([from, to]) => a >= from && b <= to);
   code.forEach(r => {
-    const [from, to] = m.get(r) || [0, 0];
+    const { words, chars } = m.get(r) || { words: [], chars: [] }; // the changed words, in them the changed characters
+    const edges = [...words, ...chars].flat().sort((a, b) => a - b);
     let at = 0;
     const spans = [];
     for (const t of tokens.get(r) || []) {
-      // cut a token where the changed part starts and ends
-      for (const [a, b] of [[at, Math.min(from, at + t.content.length)], [Math.max(at, from), Math.min(to, at + t.content.length)], [Math.max(at, to), at + t.content.length]]) {
+      // cut a token where a changed part starts and ends
+      const end = at + t.content.length, cuts = [at, ...edges.filter(c => c > at && c < end), end];
+      for (let i = 1; i < cuts.length; i++) {
+        const a = cuts[i - 1], b = cuts[i];
         if (b <= a) continue;
         const s = tok(t.content.slice(a - at, b - at), t);
-        if (a >= from && b <= to && to > from) s.classList.add("chg");
+        if (within(words, a, b)) s.classList.add("chg");
+        if (within(chars, a, b)) s.classList.add("chc");
         spans.push(s);
       }
-      at += t.content.length;
+      at = end;
     }
     if (spans.length) r.cells[2].replaceChildren(...spans);
   });
@@ -203,12 +202,111 @@ const lineOf = new WeakMap(); // a row of the table -> what shows it side by sid
 let keep = null; // the gap button clicked side by side, to focus again once it is drawn anew
 const clone = node => [...node.childNodes].map(n => n.cloneNode(true));
 // a segment's rows as the table has them, under its header: what a screen reader reads, in order, for the two sides
-const linear = (table, rows) => el("table", "vh", table.tHead.cloneNode(true), el("tbody", "", ...rows.map(r => {
+const linear = (table, rows) => el("div", "vh", el("table", "", table.tHead.cloneNode(true), el("tbody", "", ...rows.map(r => {
   const c = r.cloneNode(true);
   c.removeAttribute("id");
   return c;
-})));
+})))); // in a div: a table grows past the 1 px clip and turns the diff into a scroller
+// refocus gives the focus back to the gap button that was clicked, once the table is drawn anew
+const refocus = table => {
+  if (keep?.table !== table) return;
+  if (keep.row.isConnected) {
+    const bs = [...lineOf.get(keep.row)?.querySelectorAll("button") || []];
+    (bs[keep.i]?.hidden ? bs.findLast(b => !b.hidden) : bs[keep.i])?.focus();
+  } else { // the gap is gone: the first line it showed
+    const n = lineOf.get(keep.prev ? keep.prev.nextElementSibling : keep.body.rows[0]);
+    if (n) { n.tabIndex = -1; n.focus(); }
+  }
+  keep = null;
+};
+// In the Guide the two sides line up instead, row by row (Guide stack spec 4): a removed line beside the added one it
+// pairs with, the side without a line hatched, a wrapped line as tall as it needs on both sides.
+const pairs = table => {
+  const box = el("div", "split sx");
+  box.dataset.path = table.dataset.path;
+  const grip = el("span", "sx-grip");
+  grip.title = "Drag to resize the sides";
+  box.append(grip);
+  const m = marks(table);
+  let rows = [], dels = [], adds = [], held = []; // held: findings inside a change, drawn after its pairs
+  const cell = (side, row, no, k) => {
+    const c = el("div", `sx-c sx-${side} ${k}`, el("span", "no", no || ""), el("span", "code", ...(row ? clone(row.cells[2]) : [])));
+    if (row) lineOf.set(row, c);
+    return c;
+  };
+  const beside = (ds, as) => {
+    for (let i = 0; i < Math.max(ds.length, as.length); i++) {
+      const d = ds[i], a = as[i];
+      const ws = [d, a].some(r => r?.cells[2].textContent.trim()) ? "" : " ws"; // blank on both sides: Hide whitespace leaves it out
+      box.append(d ? cell("l", d, d.dataset.old, "del" + ws) : cell("l", null, "", "e" + ws), a ? cell("r", a, a.cells[0].textContent, "add" + ws) : cell("r", null, "", "e" + ws));
+    }
+  };
+  const flush = () => {
+    let from = 0, rest = []; // the lines between two pairs, by position
+    for (const d of dels) {
+      const to = adds.indexOf(m.get(d)?.to, from);
+      if (to < 0) { rest.push(d); continue; }
+      beside(rest, adds.slice(from, to));
+      beside([d], [adds[to]]);
+      from = to + 1; rest = [];
+    }
+    beside(rest, adds.slice(from));
+    dels = []; adds = [];
+    for (const r of held.splice(0)) put(r);
+  };
+  const put = row => {
+    const ent = row.matches(".gx-ent"), was = "was" in row.dataset; // a declaration's header stands on its side only
+    const n = el("div", ent ? "sx-ent sx-" + (was ? "l" : "r") : "split-note sx-bar", ...clone(row.cells[0]));
+    for (const x of n.querySelectorAll("[id]")) x.removeAttribute("id");
+    box.append(...(!ent ? [n] : was ? [n, el("div", "sx-fill sx-r")] : [el("div", "sx-fill sx-l"), n]));
+    lineOf.set(row, n);
+  };
+  const bar = (b, row) => { flush(); b.classList.add("sx-bar"); box.append(b); lineOf.set(row, b); };
+  for (const row of [...table.tBodies].flatMap(b => [...b.rows])) {
+    const fold = row.closest("tbody.fold");
+    if (row.matches("tr.gout, tr.eout") || fold && !fold.classList.contains("open") && !row.matches("tr.fold-head")) continue;
+    if (row.matches("tr.fold-head")) {
+      const b = el("button", "split-fold" + (fold.classList.contains("open") ? " open" : ""), ...clone(row.querySelector(".fold-toggle")));
+      b.type = "button";
+      b.addEventListener("click", () => { row.querySelector(".fold-toggle").click(); split(table); });
+      bar(b, row);
+    } else if (row.matches("tr.gap")) {
+      const g = el("div", "gap-bar split-gap", ...clone(row.querySelector(".gap-bar")));
+      g.addEventListener("click", e => {
+        const i = [...g.querySelectorAll("button")].indexOf(e.target.closest("button"));
+        if (i >= 0) keep = { table, row, i, prev: row.previousElementSibling, body: row.parentElement };
+        (i < 0 ? row.querySelector(".gap-bar") : row.querySelectorAll("button")[i]).click();
+      });
+      bar(g, row);
+    } else if (row.matches("tr.hunk")) {
+      const orig = row.querySelector(".hunk-seen"), b = orig.cloneNode(true);
+      b.addEventListener("click", e => { e.stopPropagation(); orig.click(); split(table); });
+      bar(el("div", "split-bar", ...[...row.querySelector(".hunk-in").children].map(c => c === orig ? b : c.cloneNode(true))), row);
+    } else if (row.matches("tr.ctx")) {
+      flush();
+      rows.push(row);
+      box.append(cell("l", row, row.dataset.old, "ctx"));
+      const r = cell("r", row, row.cells[0].textContent, "ctx");
+      box.append(r);
+      lineOf.set(row, r);
+    } else if (row.matches("tr.del")) {
+      if (adds.length) flush(); // removed after added: the next change
+      rows.push(row); dels.push(row);
+    } else if (row.matches("tr.add")) {
+      rows.push(row); adds.push(row);
+    } else if ((dels.length || adds.length) && !row.matches(".gx-ent")) held.push(row); // a finding: under the whole change
+    else { flush(); put(row); } // a declaration's chip
+  }
+  flush();
+  for (const c of box.querySelectorAll(":scope > .sx-c, :scope > .sx-grip")) c.setAttribute("aria-hidden", "true"); // the code reads from the copy below; bars and findings stay
+  box.append(linear(table, rows));
+  built.add(table);
+  table.parentElement.querySelector(":scope > .split")?.remove();
+  table.after(box);
+  refocus(table);
+};
 const split = table => {
+  if (table.closest(".gv")) return pairs(table);
   if (!table.querySelector("tr.ctx") && !(table.querySelector("tr.del") && table.querySelector("tr.add"))) return; // a new or a deleted file: one side, read whole
   const box = el("div", "split");
   box.dataset.path = table.dataset.path;
@@ -304,24 +402,21 @@ const split = table => {
   old?.remove();
   table.after(box);
   if (had >= 0) box.querySelectorAll(".split-bar .hunk-seen")[had]?.focus();
-  if (keep?.table === table) {
-    if (keep.row.isConnected) {
-      const bs = [...lineOf.get(keep.row)?.querySelectorAll("button") || []];
-      (bs[keep.i]?.hidden ? bs.findLast(b => !b.hidden) : bs[keep.i])?.focus();
-    } else { // the gap is gone: the first line it showed
-      const n = lineOf.get(keep.prev ? keep.prev.nextElementSibling : keep.body.rows[0]);
-      if (n) { n.tabIndex = -1; n.focus(); }
-    }
-    keep = null;
-  }
+  refocus(table);
 };
 // whether Split shows is the stylesheet's to say (the width): the jump asks it
 window.inSplit = el => {
   const t = el.closest?.("table[data-path]");
   if (!t || !splitOn()) return null;
   split(t); // what reveal opened shows
+  if (el === t) return null; // only built: reading a style here would lay the page out once per table
   const s = t.parentElement.querySelector(":scope > .split");
   return s && getComputedStyle(s).display !== "none" && lineOf.get(el.matches("tbody") ? el.rows[0] : el) || null;
+};
+// the side by side line of el as it is drawn now, without drawing it again: for what runs on every scroll frame
+window.splitAt = el => {
+  const t = el.closest?.("table[data-path]"), s = t && splitOn() && t.parentElement.querySelector(":scope > .split");
+  return s && getComputedStyle(s).display !== "none" && lineOf.get(el) || null;
 };
 // Split is drawn near the viewport, like the colors: a table further off shows unified until it nears (perf report C)
 let built = new WeakSet();

@@ -226,7 +226,7 @@ func TestStopCalls(t *testing.T) {
 		t.Error("an outside caller in test/ is a test, one in e2e/ isn't: Reach counts it")
 	}
 	got := v.stopCalls(1)
-	if len(got) != 4 || got[2].Href != "" || got[3].How != "outside the PR, still calls it" || got[0].At != "svc.ts:4" || got[0].Href != "#src/svc.ts:4" || got[1].At != "line 9" || got[1].How != "reads" ||
+	if len(got) != 4 || got[2].Href != "" || got[3].How != "outside the PR, still calls it" || got[0].At != "svc.ts:4" || got[0].Href != "src/svc.ts:4" || got[1].At != "line 9" || got[1].How != "reads" ||
 		got[2].At != "factory.ts:3" || got[2].How != "a test outside the PR, still calls it" {
 		t.Errorf("%+v", got)
 	}
@@ -348,5 +348,100 @@ func TestGuideElsewhere(t *testing.T) {
 	}
 	if s := g.Stops[1]; len(s.Findings) != 1 {
 		t.Errorf("stop 2: %+v", s)
+	}
+}
+
+// The Guide's context panel and Activity: a stop's cards are its ranges, else the hunks it shows, each with the
+// findings on its lines; the Activity lists findings worst first, then the commits; a file's declarations and the
+// changed-since marks reach the page.
+func TestGuideCardsActivity(t *testing.T) {
+	d := Data{
+		Diff: "diff --git a/svc/p.ts b/svc/p.ts\n--- a/svc/p.ts\n+++ b/svc/p.ts\n" +
+			"@@ -1,2 +1,2 @@\n-import a\n+import b\n x\n" +
+			"@@ -20,3 +20,3 @@\n merge() {\n-  old\n+  new\n",
+		Flow:     []review.Step{{Title: "`p.ts`: merge", Files: []string{"svc/p.ts"}}},
+		Findings: []review.Comment{{Path: "svc/p.ts", Line: 21, Severity: "nit"}, {Path: "svc/p.ts", Line: 21, Severity: "major"}},
+		Commits:  []review.Commit{{SHA: "abc", Subject: "merge people", Author: "dev"}},
+		Forge:    Forge{Commit: "https://forge/c/"},
+	}
+	v := prepare(d)
+	v.build()
+	g := v.Page.Guide
+	if g == nil || len(g.Stops) != 1 {
+		t.Fatalf("%+v", g)
+	}
+	cs := g.Stops[0].Cards // the import hunk isn't shown: no card
+	if len(cs) != 1 || cs[0].From != 20 || cs[0].Href != "svc/p.ts:20" || len(cs[0].Notes) != 2 {
+		t.Errorf("hunk cards %+v", cs)
+	}
+	st := g.Stops[0]
+	if want := []gsev{{1, "major", "major"}, {1, "nit", "nit"}}; !slices.Equal(st.Sevs(), want) {
+		t.Errorf("severities %+v, want %+v", st.Sevs(), want)
+	}
+	st.Ranges = []grange{{Path: "svc/p.ts", From: 1, To: 2, Complexity: "low"}}
+	if cs := v.stopCards(&st); len(cs) != 1 || cs[0].Complexity != "low" || len(cs[0].Notes) != 0 {
+		t.Errorf("range cards %+v", cs)
+	}
+	var kinds []string
+	for _, a := range g.Activity {
+		kinds = append(kinds, a.Kind+":"+a.Sev)
+	}
+	if !slices.Equal(kinds, []string{"finding:major", "finding:nit", "commit:"}) || g.NFindings != 2 || g.Activity[2].Href != "https://forge/c/abc" {
+		t.Errorf("activity %v %+v", kinds, g.Activity)
+	}
+	if l := g.Stops[0].Files[0].Layers; l != 1 {
+		t.Errorf("layers %d", l)
+	}
+	if a := g.Activity[0]; a.At != "svc/p.ts:21" || !cs[0].Head || g.Stops[0].Files[0].Found != 2 {
+		t.Errorf("at %q, head %v, found %d", a.At, cs[0].Head, g.Stops[0].Files[0].Found)
+	}
+	g.Stops[0].Files[0].Entities = []gentity{{Kind: "method", Name: "merge", Change: "modified", From: [2]int{20, 22}, To: [2]int{20, 22}}}
+	g.Stops[0].Since = true
+	var b strings.Builder
+	if err := tmpl.ExecuteTemplate(&b, "report.html", v); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`data-entities="[{&#34;Kind&#34;:&#34;method&#34;`, `id="gx-ctx"`, `data-cp="stop-1"`, `class="gx-sdot"`} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("page lacks %s", want)
+		}
+	}
+}
+
+// The page of all files has each changed file once with all its hunks, a stop's or not, in the file tree's order:
+// folders before files, one without lines in its place with what the diff says of it.
+func TestGuideAllFiles(t *testing.T) {
+	paths := []string{"main.go", "svc/z.go", "svc/sub/b.go", "svc/a.go"}
+	var diff strings.Builder
+	for _, p := range paths {
+		diff.WriteString(newFile(p, "package x\n"))
+	}
+	diff.WriteString("diff --git a/old.go b/svc/m.go\nsimilarity index 100%\nrename from old.go\nrename to svc/m.go\n" +
+		"diff --git a/svc/sub/logo.png b/svc/sub/logo.png\nnew file mode 100644\nindex 0..2\nBinary files /dev/null and b/svc/sub/logo.png differ\n")
+	v := prepare(Data{
+		Diff:     diff.String(),
+		Flow:     []review.Step{{Title: "a", Files: []string{"svc/a.go"}}, {Title: "z", Files: []string{"svc/z.go"}}},
+		Findings: []review.Comment{{Path: "main.go", Line: 1, Severity: "minor"}},
+	})
+	v.build()
+	g := v.Page.Guide
+	var got []string
+	for _, f := range g.All.Files {
+		got = append(got, strings.TrimSpace(fmt.Sprintf("%s %d %d %s", f.Path, f.Layers, f.Found, f.Bare)))
+	}
+	if want := []string{"svc/sub/b.go 0 0", "svc/sub/logo.png 0 0 binary file, added", "svc/a.go 1 0", "svc/m.go 0 0 renamed from `old.go`", "svc/z.go 1 0", "main.go 0 1"}; !slices.Equal(got, want) {
+		t.Errorf("files %q, want %q", got, want)
+	}
+	if ps := g.Pages(); len(ps) != len(g.Stops)+1 || ps[len(ps)-1].N != 0 || len(g.All.Cards) != len(paths) {
+		t.Errorf("%d pages, %d cards", len(ps), len(g.All.Cards))
+	}
+}
+
+// A PR description: headings bold lines, lists, paragraphs, all of it escaped.
+func TestMdBlock(t *testing.T) {
+	got := string(mdBlock("## Description\n\nRemoves `A` and\nB.\n- one <b>\n- two\nafter"))
+	want := `<h4 class="gx-mh">Description</h4><p>Removes <code class="cd" translate="no">A</code> and B.</p><ul><li>one &lt;b&gt;</li><li>two</li></ul><p>after</p>`
+	if got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
 	}
 }

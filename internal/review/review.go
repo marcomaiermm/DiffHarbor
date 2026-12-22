@@ -333,8 +333,9 @@ type Input struct {
 	Closed      []Comment         // the other resolved ones: declined, or settled in their thread
 	Near        map[string]bool   // a push's review: the "path:line" it touched. Fresh's drop then runs before verify too, on the reviewer's line and severity
 	Settings    Settings
-	Risk        diff.Risk // the host's class of the whole PR diff: a pass with when "risky" runs on a risky one only
+	Risk        diff.Risk     // the host's class of the whole PR diff: a pass with when "risky" runs on a risky one only
 	Guide       bool          // ask for Result.Flow and Decisions
+	PriorFlow   []Step        // with Guide: the last full review's reading order, which the new one keeps where it fits
 	repros      *atomic.Int32 // the repro tests this review ran, of maxRepros
 	reproSlot   chan struct{} // one repro runs at a time: parts share the checkout
 	split       bool          // and with Guide for Result.Split: the PR reaches review.json's suggest_split
@@ -577,6 +578,7 @@ func runPart(ctx context.Context, in Input, name string, prompt func(d string) s
 			sem <- struct{}{}
 			defer func() { <-sem }()
 			pin, pass, pd := in, "review"+name, d
+			pin.PriorFlow = flowIn(in.PriorFlow, diff.Paths(d))
 			if k > 0 { // another model, the files the other way round: other defects. Its findings only.
 				pin.Guide, pin.other, pass, pd = false, true, fmt.Sprintf("review%s.%d", name, k+1), diff.Reverse(d)
 			}
@@ -957,6 +959,7 @@ func reviewPass(ctx context.Context, in Input, name, prompt, m string, again boo
 	system := reviewSystem + sch + in.Trusted
 	if in.Guide {
 		prompt += guideSchema
+		prompt += priorFlow(in.PriorFlow)
 		if len(in.Parts) == 1 {
 			prompt += briefSchema
 		}
@@ -991,6 +994,32 @@ func reviewPass(ctx context.Context, in Input, name, prompt, m string, again boo
 	}
 	r.Comments = capped(r.Comments)
 	return r, nil
+}
+
+// priorFlow is the guide schema's line on the last review's steps: kept in their order, so a stop doesn't move
+// between reviews; "" without them.
+func priorFlow(steps []Step) string {
+	if len(steps) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("\nThe last review's flow: keep these steps and their order where their files still change, put new files in the step they fit or a new one:\n")
+	for i, s := range steps {
+		fmt.Fprintf(&b, "%d. %s (%s)\n", i+1, text.OneLine(s.Title, 120), strings.Join(s.Files, ", "))
+	}
+	return b.String()
+}
+
+// flowIn is steps with only the files of a part's diff, those without any left out.
+func flowIn(steps []Step, files []string) []Step {
+	var out []Step
+	for _, s := range steps {
+		s.Files = slices.DeleteFunc(slices.Clone(s.Files), func(f string) bool { return !slices.Contains(files, f) })
+		if len(s.Files) > 0 {
+			out = append(out, Step{Title: s.Title, Files: s.Files})
+		}
+	}
+	return out
 }
 
 // basedOn starts the line of a design finding's body that says what it cites.

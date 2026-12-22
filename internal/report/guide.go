@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"diffharbor/internal/checks"
 	"diffharbor/internal/review"
+	"html/template"
 	"maps"
 	"math"
 	"path"
@@ -18,6 +19,7 @@ import (
 type guide struct {
 	Story review.Story
 	Stops []gstop
+	All   gstop   // every changed file with all of its hunks, in the tree's order: the page of the bar's Files, no stop
 	Facts []gfact // the tiles under the overview's route: one line each, the list opens below
 	// the walk's coverage: the diff's files, those the stops show, and the rest by kind, each group a link to its
 	// first file
@@ -25,6 +27,14 @@ type guide struct {
 	Left          []glink
 	NLeft         int
 	Open          []glink // the status's open items, named, each with its stop
+	Activity      []gact  // the overview's Activity: the findings by severity, then the commits
+	NFindings     int     // of Activity
+}
+
+// gact is a row of the overview's Activity: a finding or a commit.
+type gact struct {
+	Kind, Sev, Title, Href, Note string // Kind "finding" or "commit"; Note: a finding's stop, a commit's author
+	At                           string // a finding's line in the diff, "path:line"
 }
 
 // gfact is a tile of the overview: a kind of fact, the worst of it in one line (Warn "crit" or "major" colours it),
@@ -38,7 +48,8 @@ type gfact struct {
 type glink struct{ Text, Href, Note string }
 
 // gcall is a call of the route at a stop: its number in its flow ("A3"), who calls whom, how, and the line: At
-// names the file only where the row before is in another one, Href opens the line.
+// names the file only where the row before is in another one, Href is the line it opens (without the "#": html/template
+// takes "#main.go:12" for a scheme it does not know).
 type gcall struct {
 	No, From, To, How, Code, At, Href, Status string
 }
@@ -46,7 +57,7 @@ type gcall struct {
 // gstop is a step of the reading order as a page: the guide's texts, its files, what outside the PR names its
 // changed declarations, the findings in its files.
 type gstop struct {
-	N                        int
+	N                        int // 0: guide.All
 	Title, Why, Check        string
 	Pill, Full               string // the bar's name: what it does, the files left to Full, the whole title in plain text
 	IO                       *review.StepIO
@@ -63,16 +74,47 @@ type gstop struct {
 	Calls                    []gcall
 	CallHow                  bool // a call that isn't a plain call: the table's How column
 	Blockers, Majors, Minors int
-	Nits                     int // apart from the minors, as the findings label them
+	Nits                     int      // apart from the minors, as the findings label them
+	Since                    bool     // a file of it changed since the last reviewed head
+	Ranges                   []grange // the hunks it shows, each with its complexity
+	Cards                    []gcard  // the context panel's cards: Ranges, else the hunks the stop shows
+}
+
+// gsev is a stop's count of findings of one severity.
+type gsev struct {
+	N         int
+	Sev, Word string
+}
+
+// Sevs lists the severities the stop has findings of, the worst first.
+func (st *gstop) Sevs() []gsev {
+	all := []gsev{{st.Blockers, "critical", "blocker"}, {st.Majors, "major", "major"}, {st.Minors, "minor", "minor"}, {st.Nits, "nit", "nit"}}
+	return slices.DeleteFunc(all, func(x gsev) bool { return x.N == 0 })
+}
+
+// gcard is a context panel card: its range, the findings on it, the link to its first line.
+type gcard struct {
+	grange
+	Head       bool // the first of its file: the path above it
+	Notes      []*card
+	Href, Link string // its first line here (without the "#"), and on the forge
 }
 
 type gfile struct {
-	Path     string
-	Add, Del int
-	Open     string // the hunks the stop shows, their indexes in the file's diff; "" all of them
-	First    bool   // the file of the stop's first picked hunk: its Stop N mark
-	hunks    [][2]int
-	open     []int
+	Path      string
+	Add, Del  int
+	Open      string    // the hunks the stop shows, their indexes in the file's diff; "" all of them
+	First     bool      // the file of the stop's first picked hunk: its Stop N mark
+	New, Gone bool      // added, deleted
+	Renamed   bool      // and nothing else to show
+	Bare      string    // what the diff says of a file with no lines to show (diff.Bare)
+	Layers    int       // the stops that show it
+	Found     int       // the findings on it the page lists
+	Entities  []gentity // the declarations its shown hunks change
+	Moved     []gmove   // the declarations the PR moved out of it or into it
+	Since     bool      // its change changed since the last reviewed head
+	hunks     [][2]int
+	open      []int
 }
 
 // gelse is a file a stop's title names that another stop shows.
@@ -101,6 +143,7 @@ func (v *view) guideView() *guide {
 	v.routeCode()
 	at := openFlows(v.Route)
 	g := &guide{Story: v.Story}
+	ents, moves := v.entities()
 	for i, vs := range v.Steps[:v.NSteps] { // a step's texts and files from one Flow entry, numbered as the report's
 		fs := v.Flow[vs.Flow-1]
 		st := gstop{N: i + 1, Title: fs.Title, Why: fs.Why, Check: fs.Check, IO: fs.IO, Background: fs.Background, Detail: fs.Detail}
@@ -108,7 +151,7 @@ func (v *view) guideView() *guide {
 		in := map[string]bool{}
 		for _, f := range vs.Files {
 			in[f.Path] = true
-			st.Files = append(st.Files, gfile{Path: f.Path, Add: f.Add, Del: f.Del, hunks: hunkSpans(f)})
+			st.Files = append(st.Files, gfile{Path: f.Path, Add: f.Add, Del: f.Del, New: f.New, Gone: f.Gone, hunks: hunkSpans(f)})
 			st.Add, st.Del = st.Add+f.Add, st.Del+f.Del
 		}
 		for _, m := range mdSpan.FindAllStringSubmatch(fs.Title, -1) {
@@ -158,6 +201,7 @@ func (v *view) guideView() *guide {
 			}
 		}
 		st.pick(spans)
+		st.guideData(v, ents, moves)
 		for i, k := range v.found {
 			if !slices.ContainsFunc(k.Paths, func(p string) bool { return in[p] }) { // Place is the part's label, not the path
 				continue
@@ -178,14 +222,151 @@ func (v *view) guideView() *guide {
 				st.Minors++
 			}
 		}
+		v.countFound(&st)
+		st.Cards = v.stopCards(&st)
 		st.Calls = v.stopCalls(st.N)
 		st.CallHow = slices.ContainsFunc(st.Calls, func(c gcall) bool { return c.How != "call" })
 		g.Stops = append(g.Stops, st)
 	}
+	g.All = v.allFiles(ents, moves)
+	layers := map[string]int{}
+	for _, st := range g.Stops {
+		for _, f := range st.Files {
+			layers[f.Path]++
+		}
+	}
+	for _, st := range g.Pages() {
+		for j := range st.Files {
+			st.Files[j].Layers = layers[st.Files[j].Path]
+		}
+	}
 	v.coverage(g)
+	g.Activity = v.activity(g)
 	g.Open = v.openNamed(g)
 	g.Facts = v.facts(g)
 	return g
+}
+
+// Pages is the pages that show files: the stops, then all files.
+func (g *guide) Pages() []gstop { return append(slices.Clone(g.Stops), g.All) }
+
+// allFiles is guide.All.
+func (v *view) allFiles(ents map[string][]gentity, moves map[string][]gmove) gstop {
+	st := gstop{}
+	for _, p := range slices.SortedFunc(maps.Keys(v.files), byTree) {
+		f := v.files[p]
+		st.Files = append(st.Files, gfile{Path: p, Add: f.Add, Del: f.Del, New: f.New, Gone: f.Gone, hunks: hunkSpans(f)})
+	}
+	st.guideData(v, ents, moves)
+	for i, k := range v.found {
+		if p, _ := v.findingAt(i); v.files[p] != nil {
+			st.Findings = append(st.Findings, k)
+		}
+	}
+	v.countFound(&st)
+	st.Cards = v.stopCards(&st)
+	for _, b := range v.Bares() {
+		st.Files = append(st.Files, gfile{Path: b.Path, Bare: b.What, New: b.Change == "added", Gone: b.Change == "deleted", Renamed: b.Change == "renamed"})
+	}
+	slices.SortStableFunc(st.Files, func(a, b gfile) int { return byTree(a.Path, b.Path) })
+	return st
+}
+
+// byTree sorts paths as the file tree shows them: in each folder its folders, then its files.
+func byTree(a, b string) int {
+	as, bs := strings.Split(a, "/"), strings.Split(b, "/")
+	for i := range min(len(as), len(bs)) {
+		if as[i] == bs[i] {
+			continue
+		}
+		if fa, fb := i == len(as)-1, i == len(bs)-1; fa != fb {
+			if fa {
+				return 1
+			}
+			return -1
+		}
+		return cmp.Compare(as[i], bs[i])
+	}
+	return cmp.Compare(len(as), len(bs))
+}
+
+// countFound sets how many of st's findings each of its files has.
+func (v *view) countFound(st *gstop) {
+	for i, k := range v.found {
+		p, _ := v.findingAt(i)
+		if j := slices.IndexFunc(st.Files, func(f gfile) bool { return f.Path == p }); j >= 0 && slices.Contains(st.Findings, k) {
+			st.Files[j].Found++
+		}
+	}
+}
+
+// stopCards is the context panel's cards of st: its Ranges, else each hunk it shows; each with the findings on its
+// lines.
+func (v *view) stopCards(st *gstop) []gcard {
+	rs := st.Ranges
+	if len(rs) == 0 {
+		for _, f := range st.Files {
+			js := f.open
+			if js == nil {
+				js = make([]int, len(f.hunks))
+				for j := range js {
+					js[j] = j
+				}
+			}
+			for _, j := range js {
+				rs = append(rs, grange{Path: f.Path, From: f.hunks[j][0], To: f.hunks[j][1]})
+			}
+		}
+	}
+	out := make([]gcard, 0, len(rs))
+	for i, r := range rs {
+		c := gcard{grange: r, Head: i == 0 || rs[i-1].Path != r.Path, Href: r.Path + ":" + strconv.Itoa(r.From), Link: v.Forge.Line(r.Path, r.From, v.newLines())}
+		if v.files[r.Path].Gone { // its lines are the old file's: the head has none of them
+			c.Link = v.Forge.File(r.Path, true)
+		}
+		for i, k := range v.found {
+			if p, l := v.findingAt(i); p == r.Path && r.From <= l && l <= r.To {
+				c.Notes = append(c.Notes, k)
+			}
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+// activity is the overview's Activity: the findings, worst first, each with its stop, then the commits.
+func (v *view) activity(g *guide) []gact {
+	stopOf := map[string]int{}
+	for _, st := range g.Stops {
+		for _, k := range slices.Concat(st.Findings, st.Also) {
+			if stopOf[k.ID] == 0 {
+				stopOf[k.ID] = st.N
+			}
+		}
+	}
+	rank := func(s string) int { return cmp.Or(slices.Index([]string{"critical", "major", "minor", "nit"}, s)+1, 5) }
+	ks := slices.Clone(v.found)
+	slices.SortStableFunc(ks, func(a, b *card) int { return cmp.Compare(rank(a.Sev), rank(b.Sev)) })
+	var out []gact
+	for _, k := range ks {
+		a := gact{Kind: "finding", Sev: k.Sev, Title: k.Title, Href: "#" + k.ID, Note: "not at a stop"}
+		if s := stopOf[k.ID]; s > 0 {
+			a.Href, a.Note = "#stop-"+strconv.Itoa(s), "stop "+strconv.Itoa(s)
+		}
+		if p, l := v.findingAt(slices.Index(v.found, k)); v.files[p] != nil && l > 0 {
+			a.At = p + ":" + strconv.Itoa(l)
+		}
+		out = append(out, a)
+	}
+	g.NFindings = len(out)
+	for _, c := range v.Commits {
+		a := gact{Kind: "commit", Title: c.Subject, Note: c.Author}
+		if v.Forge.Commit != "" {
+			a.Href = v.Forge.Commit + c.SHA
+		}
+		out = append(out, a)
+	}
+	return out
 }
 
 // coverage is what the stops walk of the diff's files, and the rest by the kinds What the review covered knows: a
@@ -412,7 +593,8 @@ func declEnd(src string, n int) int {
 	return len(lines)
 }
 
-// hunkSpans is the new lines each of f's hunks shows, first to last; one that only removes, the line it is at.
+// hunkSpans is the new lines each of f's hunks shows, first to last; one that only removes, the line it is at. A
+// deleted file has only its old ones.
 func hunkSpans(f *file) [][2]int {
 	var out [][2]int
 	fresh := false
@@ -425,7 +607,11 @@ func hunkSpans(f *file) [][2]int {
 			out, fresh = append(out, [2]int{at, at}), true
 			continue
 		}
-		if n, err := strconv.Atoi(l.No); err == nil && len(out) > 0 {
+		n, _ := strconv.Atoi(l.No)
+		if f.Gone {
+			n = l.Old
+		}
+		if n > 0 && len(out) > 0 {
 			if h := &out[len(out)-1]; fresh {
 				*h, fresh = [2]int{n, n}, false
 			} else {
@@ -517,7 +703,7 @@ func (v *view) stopCalls(n int) []gcall {
 		if p, l, ok := strings.Cut(e.At, ":"); ok {
 			c.At = "line " + l
 			if v.files[p] != nil { // a line links only into a file the page shows
-				c.Href = "#" + e.At
+				c.Href = e.At
 			}
 			if p != last {
 				c.At = path.Base(p) + ":" + l
@@ -873,4 +1059,48 @@ func people(names []string) string {
 		return strings.Join(names, ", ")
 	}
 	return names[0] + ", " + names[1] + " and " + plural(len(names)-2, "other", "others")
+}
+
+// mdBlock is a PR description as the Guide shows it: a heading a bold line, "- " or "* " lines a list, a blank line
+// a new paragraph, the spans through md. Everything else stays text: it is the forge's, untrusted.
+func mdBlock(s string) template.HTML {
+	var b strings.Builder
+	var para []string
+	list := false
+	flush := func() {
+		if len(para) > 0 {
+			b.WriteString("<p>" + string(md(strings.Join(para, " "))) + "</p>")
+			para = nil
+		}
+		if list {
+			b.WriteString("</ul>")
+			list = false
+		}
+	}
+	for l := range strings.Lines(s) {
+		l = strings.TrimSpace(l)
+		switch {
+		case l == "":
+			flush()
+		case strings.HasPrefix(l, "#"):
+			flush()
+			b.WriteString(`<h4 class="gx-mh">` + string(md(strings.TrimSpace(strings.TrimLeft(l, "#")))) + "</h4>")
+		case strings.HasPrefix(l, "- ") || strings.HasPrefix(l, "* "):
+			if len(para) > 0 {
+				flush()
+			}
+			if !list {
+				b.WriteString("<ul>")
+				list = true
+			}
+			b.WriteString("<li>" + string(md(l[2:])) + "</li>")
+		default:
+			if list {
+				flush()
+			}
+			para = append(para, l)
+		}
+	}
+	flush()
+	return template.HTML(b.String()) //nolint:gosec // every piece went through md, which escapes
 }

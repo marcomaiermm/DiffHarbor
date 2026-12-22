@@ -1,0 +1,86 @@
+{{/* What changed inside a changed line, for syntax.html's module: which removed and added lines pair up, and their words. */}}
+{{define "wordsjs"}}
+// No language decides here. A piece of a line is a word (letters, digits and _ of any script), one sign of a script
+// that puts no blanks between words, a run of blanks, or one other character.
+const cjk = "\\p{sc=Han}\\p{sc=Hiragana}\\p{sc=Katakana}\\p{sc=Thai}";
+const piece = new RegExp(`[${cjk}]|(?:(?![${cjk}])[\\p{L}\\p{M}\\p{N}_])+|\\s+|[^]`, "gu");
+const pieces = s => s.match(piece) || [];
+const size = ps => ps.reduce((n, p) => n + p.length, 0);
+// how many items two lists or strings both start with, and after that both end with
+const common = (x, y) => {
+  const n = Math.min(x.length, y.length);
+  let p = 0, s = 0;
+  while (p < n && x[p] === y[p]) p++;
+  while (s < n - p && x.at(-1 - s) === y.at(-1 - s)) s++;
+  return [p, s];
+};
+// words: what changed between a removed line and the added one it pairs with, as [from, to] in each: the words of
+// both, then the characters of both. Nothing for a line written anew: its color says so. alone: the two pair only
+// because their change has no other line, so they must be more alike to be marked.
+const words = (a, b, alone) => {
+  const x = pieces(a), y = pieces(b), [p, s] = common(x, y), n = x.length - p - s, m = y.length - p - s;
+  // the longest run of pieces both keep; past 4 million cells (a minified line) all between the ends counts as changed.
+  // One array, i's rows after each other: a row of its own each costs more than its cells when m is small
+  const w = m + 1, L = n * m > 4e6 ? null : new Uint16Array((n + 1) * w);
+  for (let i = n - 1; L && i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i * w + j] = x[p + i] === y[p + j] ? L[(i + 1) * w + j + 1] + 1 : Math.max(L[(i + 1) * w + j], L[i * w + j + 1]);
+  const gaps = []; // [from, to] in a, [from, to] in b
+  let i = 0, j = 0, at = size(x.slice(0, p)), bt = at, gap = null;
+  while (i < n || j < m) {
+    if (L && i < n && j < m && x[p + i] === y[p + j]) {
+      gap = null;
+      at += x[p + i++].length; bt += y[p + j++].length;
+      continue;
+    }
+    if (!gap) {
+      gap = gaps.at(-1); // one blank between two changes joins them
+      if (!gap || gap[0][1] !== at - 1 || gap[1][1] !== bt - 1 || !/\s/.test(a[at - 1])) gaps.push(gap = [[at, at], [bt, bt]]);
+    }
+    if (j >= m || i < n && (!L || L[(i + 1) * w + j] >= L[i * w + j + 1])) at += x[p + i++].length; else bt += y[p + j++].length;
+    gap[0][1] = at; gap[1][1] = bt;
+  }
+  const solid = l => l.replace(/\s/g, "").length;
+  const text = [a, b].map((l, k) => gaps.reduce((t, g) => t + solid(l.slice(...g[k])), 0));
+  // blanks at a change's edge aren't it, unless only blanks changed: an indentation means something in some languages
+  if (text[0] || text[1]) for (const g of gaps) for (const [k, l] of [a, b].entries()) {
+    const t = l.slice(...g[k]), to = g[k][0] + t.trimEnd().length;
+    g[k] = [Math.min(to, g[k][1] - t.trimStart().length), to];
+  }
+  const side = (gs, k) => gs.map(g => g[k]).filter(([f, t]) => f < t);
+  const wa = side(gaps, 0), wb = side(gaps, 1), many = wa.length > 1 || wb.length > 1;
+  if (alone && many || (alone || many) && [a, b].some((l, k) => solid(l) >= 8 && text[k] >= 0.9 * solid(l))) return [[], [], [], []];
+  const chars = gaps.map(([f, g]) => {
+    const u = [...a.slice(...f)], v = [...b.slice(...g)], [p, s] = common(u, v); // by code point: an emoji stays whole
+    return [[f[0] + size(u.slice(0, p)), f[1] - size(u.slice(u.length - s))], [g[0] + size(v.slice(0, p)), g[1] - size(v.slice(v.length - s))]];
+  });
+  return [wa, wb, side(chars, 0), side(chars, 1)];
+};
+// how alike two lines are, 0 to 1: the letters in words both have, or how much both start and end with
+const look = l => ({ l: l.trim(), w: pieces(l).filter(w => /[\p{L}\p{N}_]/u.test(w)) });
+const alike = (a, b) => {
+  if (!a.w.length || !b.w.length) return +(a.l === b.l); // signs only, a } or */: its equal or none
+  const c = new Map();
+  for (const w of a.w) c.set(w, (c.get(w) || 0) + 1);
+  let both = 0;
+  for (const w of b.w) if (c.get(w) > 0) { c.set(w, c.get(w) - 1); both += w.length; }
+  const [p, s] = common(a.l, b.l);
+  return Math.max(2 * both / (size(a.w) + size(b.w)), (p + s) / Math.min(a.l.length, b.l.length));
+};
+// mates: which of the removed lines became which of the added ones, in order, as [i, j, alone]: the pairs that are the
+// most alike together. Past 40,000 combinations only the lines at the same place are compared.
+const mates = (del, add) => {
+  const n = del.length, m = add.length, d = del.map(look), a = add.map(look);
+  const like = (i, j) => { const l = alike(d[i], a[j]); return l >= 0.4 ? l : 0; };
+  if (n === 1 && m === 1) return [[0, 0, !like(0, 0)]];
+  if (n * m > 40000) return d.slice(0, m).flatMap((_, i) => like(i, i) ? [[i, i, false]] : []);
+  const S = d.map((_, i) => a.map((_, j) => like(i, j)));
+  const L = Array.from({ length: n + 1 }, () => new Float64Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = Math.max(L[i + 1][j], L[i][j + 1], S[i][j] && S[i][j] + L[i + 1][j + 1]);
+  const out = [];
+  for (let i = 0, j = 0; i < n && j < m;) {
+    if (S[i][j] && L[i][j] === S[i][j] + L[i + 1][j + 1]) out.push([i++, j++, false]);
+    else if (L[i][j] === L[i + 1][j]) i++;
+    else j++;
+  }
+  return out;
+};
+{{end}}

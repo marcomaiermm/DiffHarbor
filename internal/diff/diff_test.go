@@ -300,7 +300,42 @@ func TestUnquote(t *testing.T) {
 	if !strings.Contains(d, "rename from old name.go\nrename to caf\u00e9.go\n") || !strings.Contains(d, `+x := "+++ \"b/no.go\""`) {
 		t.Errorf("unquoted:\n%s", d)
 	}
+	for in, want := range map[string]string{ // a rename quotes only the name that needs it
+		`"a/caf\303\251 x.txt" b/plain.txt`: "a/caf\u00e9 x.txt b/plain.txt",
+		`a/pl ain.txt "b/caf\303\251.txt"`:  "a/pl ain.txt b/caf\u00e9.txt",
+		`"a/x\ny" b/plain.txt`:              `"a/x\ny" b/plain.txt`,
+	} {
+		if got := Unquote("diff --git " + in + "\n"); got != "diff --git "+want+"\n" {
+			t.Errorf("%s: %q", in, got)
+		}
+	}
 	if Unquote("+++ \"b/a\\nb\"\n") != "+++ \"b/a\\nb\"\n" {
 		t.Error("a name with a newline lost its quotes")
+	}
+}
+
+// Each changed file without lines comes with what happened to it, under its new name; one with a hunk doesn't.
+func TestBares(t *testing.T) {
+	d := "diff --git a/a b/x.go b/a b/x.go\nold mode 100644\nnew mode 100755\n" +
+		"diff --git a/old.go b/new.go\nsimilarity index 100%\nrename from old.go\nrename to new.go\n" +
+		"diff --git a/p.png b/p.png\nindex 1..2 100644\nBinary files a/p.png and b/p.png differ\n" +
+		"diff --git a/o.png b/n.png\nsimilarity index 90%\nrename from o.png\nrename to n.png\nindex 1..2 100644\nBinary files a/o.png and b/n.png differ\n" +
+		"diff --git a/q.png b/q.png\nnew file mode 100644\nindex 0..2\nBinary files /dev/null and b/q.png differ\n" +
+		"diff --git a/e b/e\ndeleted file mode 100644\nindex 1..0\n" +
+		"diff --git a/big.go b/big.go\nindex 1..2 100644\n" +
+		"diff --git a/c.go b/d.go\nsimilarity index 100%\ncopy from c.go\ncopy to d.go\n" +
+		"diff --git a/r.go b/s.go\nsimilarity index 90%\nrename from r.go\nrename to s.go\n--- a/r.go\n+++ b/s.go\n@@ -1 +1 @@\n-a\n+Binary files x and y differ\n"
+	want := []Bare{
+		{"a b/x.go", "modified", "mode 100644 is now 100755"},
+		{"new.go", "renamed", "renamed from `old.go`"},
+		{"p.png", "modified", "binary file, changed"},
+		{"n.png", "renamed", "renamed from `o.png`; binary file, changed"},
+		{"q.png", "added", "binary file, added"},
+		{"e", "deleted", "empty file, deleted"},
+		{"big.go", "modified", "the diff leaves its lines out"},
+		{"d.go", "added", "copied from `c.go`"},
+	}
+	if got := Bares(d); !slices.Equal(got, want) {
+		t.Errorf("got %q", got)
 	}
 }

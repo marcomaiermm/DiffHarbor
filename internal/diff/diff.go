@@ -445,6 +445,62 @@ func Overlap(a, b [][2]int) bool {
 	return false
 }
 
+// Bare is a changed file with no lines in the diff.
+type Bare struct {
+	Path   string
+	Change string // "added" (a copy too), "deleted", "renamed", "modified"
+	What   string // what the diff says of it instead of lines, for a sentence
+}
+
+var (
+	samePaths = regexp.MustCompile(`^diff --git a/(.+)`)
+	bareMoved = regexp.MustCompile(`(?m)^(rename|copy) from (.+)\n(?:rename|copy) to (.+)$`)
+	bareMode  = regexp.MustCompile(`(?m)^old mode (\d+)\nnew mode (\d+)$`)
+	bareBin   = regexp.MustCompile(`(?m)^(?:Binary files .+ differ|GIT binary patch)$`)
+	bareNew   = regexp.MustCompile(`(?m)^(new|deleted) file mode `)
+)
+
+// Bares lists the files EachFile and EachDeleted pass over, in the diff's order: only renamed or copied, binary, empty,
+// or with another mode alone.
+func Bares(diff string) []Bare {
+	var out []Bare
+	each(diff, samePaths, func(both, f string) {
+		if strings.Contains(f, "\n+++ ") {
+			return
+		}
+		b := Bare{Path: both[:max(len(both)-len(" b/"), 0)/2], Change: "modified"} // "x b/x": the two names are one
+		var what []string
+		if m := bareMoved.FindStringSubmatch(f); m != nil {
+			b.Path, b.Change = m[3], "renamed"
+			verb := "renamed"
+			if m[1] == "copy" {
+				b.Change, verb = "added", "copied"
+			}
+			what = append(what, verb+" from `"+m[2]+"`")
+		}
+		kind := "empty file"
+		if bareBin.MatchString(f) {
+			kind = "binary file"
+		}
+		switch m := bareNew.FindStringSubmatch(f); {
+		case m != nil && m[1] == "new":
+			b.Change = "added"
+			what = append(what, kind+", added")
+		case m != nil:
+			b.Change = "deleted"
+			what = append(what, kind+", deleted")
+		case kind == "binary file":
+			what = append(what, kind+", changed")
+		}
+		if m := bareMode.FindStringSubmatch(f); m != nil {
+			what = append(what, "mode "+m[1]+" is now "+m[2])
+		}
+		b.What = cmp.Or(strings.Join(what, "; "), "the diff leaves its lines out")
+		out = append(out, b)
+	})
+	return out
+}
+
 // Unquote writes the paths git quotes in a diff's file headers as they are: git quotes a name with a byte past ASCII,
 // a quote, a backslash or a control character (`+++ "b/caf\303\251.go"`), and every reader of a diff takes "+++ b/" at
 // its word. A name with a newline stays quoted: no line could hold it.
@@ -480,33 +536,32 @@ func Unquote(diff string) string {
 	return strings.Join(lines, "")
 }
 
-// unquoted is a header's quoted name as it is; two, "a/x" "b/y", for a diff --git line. ok false when none is quoted
-// or one holds a newline.
+// unquoted is a header's name as it is; two, "a/x" "b/y", for a diff --git line, where git quotes each by itself:
+// "a/caf\303\251" b/y. ok false when the names aren't that many or one holds a newline.
 func unquoted(s string, two bool) (string, bool) {
 	var out []string
-	names := 1
+	want := 1
 	if two {
-		names = 2
+		want = 2
 	}
-	for n := range names {
-		if n > 0 {
-			var ok bool
-			if s, ok = strings.CutPrefix(s, " "); !ok {
-				return "", false
+	for s != "" {
+		if s[0] != '"' { // as it is, to the end or to the quoted one: a name with a quote in it is quoted
+			i := strings.Index(s, ` "`)
+			if i < 0 {
+				i = len(s)
 			}
+			out, s = append(out, s[:i]), strings.TrimPrefix(s[i:], " ")
+			continue
 		}
 		q, err := strconv.QuotedPrefix(s)
-		if err != nil { // not quoted: a diff --git line's other name may be; no space to tell its end, so leave the line
+		if err != nil {
 			return "", false
 		}
 		u, err := strconv.Unquote(q)
 		if err != nil || strings.Contains(u, "\n") {
 			return "", false
 		}
-		out, s = append(out, u), s[len(q):]
+		out, s = append(out, u), strings.TrimPrefix(s[len(q):], " ")
 	}
-	if s != "" {
-		return "", false
-	}
-	return strings.Join(out, " "), true
+	return strings.Join(out, " "), len(out) == want
 }

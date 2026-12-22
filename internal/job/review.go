@@ -24,6 +24,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 )
@@ -183,7 +184,7 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	}
 	defer sb.Close()
 	sp := Spend{Time: start, Job: "review", Key: key, SHA: sha[:min(len(sha), 12)], Kind: "full", Result: "failed"} // ok at the end: a panic stays failed
-	defer func() { logUsage(ctx, sb, sp, err) }()                                                                        // before sb.Close: it reads the sessions
+	defer func() { logUsage(ctx, sb, sp, err) }()                                                                   // before sb.Close: it reads the sessions
 	sp.stage("checkout")
 	read, err := p.ReadToken()
 	if err != nil {
@@ -197,6 +198,7 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	prFiles := diff.Paths(raw)
 	// On push only files whose changed lines differ from the last review: a rebase changes none.
 	patches := diff.PatchIDs(raw)
+	last := s.State // as the last review left it: the report's since marks
 	var only map[string]bool
 	if e.Action == "synchronize" && s.State.Patches != nil {
 		if only = pushed(s.State.Patches, patches); only != nil {
@@ -330,9 +332,10 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 			}
 		}()
 	}
+	since := ""              // the diff from the last reviewed head to this one
 	var near map[string]bool // a push: minor findings only on what it changed, else every push finds new edge cases
 	if only != nil {
-		since, err := review.Since(ctx, sb, s.State.SHA, read)
+		since, err = review.Since(ctx, sb, s.State.SHA, read)
 		if err = cmp.Or(ctx.Err(), err); err != nil { // cancelled or git failed, not a force push: review nothing
 			return err
 		}
@@ -344,7 +347,8 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	r, stats, err := review.Analyze(ctx, review.Input{
 		Agent: agent.Pi{}, Sandbox: sb, Title: forge.Redact(pr.Title), Body: forge.Redact(pr.Body), Commits: commits, Ticket: tk, Docs: docs, Parts: parts, Deleted: diff.Deleted(raw),
 		Trusted: review.TrustedContext(rules, readLearnings(e.Owner(), e.Repo(), cfg.Learnings), readDeclined(e.Repo(), cfg.Learnings)), Checks: scripts, Registries: regs, Prior: prior, Addressed: addressed, Closed: closed, Near: near, Settings: cfg, Risk: class,
-		Guide: guide && only == nil, // an incremental review sees a few files: the last full one's reading order stays
+		Guide:     guide && only == nil, // an incremental review sees a few files: the last full one's reading order stays
+		PriorFlow: last.Flow,
 	})
 	if err == nil {
 		err = ctx.Err() // a push or close stopped it: its findings went unverified, for a head that's gone
@@ -498,6 +502,10 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 			d.Drops = report.Drops(sb, d)
 		}
 		d.Route = report.BuildRoute(d)
+		if since == "" && last.SHA != "" && last.SHA != sha { // a full review after an earlier one: git fails, no marks
+			since, _ = review.Since(ctx, sb, last.SHA, read)
+		}
+		d.Since = report.SinceLines(since, raw, last.Patches)
 		report.Quote(ctx, sb, &d) // the lines that still name a dropped table: places the map or Drops brought
 		d.Tickets, d.FollowUps, d.TicketErrs, d.TicketsCapped = tickets.Tickets, tickets.FollowUps, tickets.Failed, tickets.Capped
 		d.Split = report.SplitTickets(tickets.Keys, changes, d.Flow)
@@ -511,11 +519,19 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 			}
 		}
 		slices.Sort(decls)
-		d.Terms = review.ReadTerms(ctx, review.TermsInput{
+		terms := review.TermsInput{
 			Agent: agent.Pi{}, Sandbox: sb, Settings: cfg, Body: forge.Redact(pr.Body),
 			Tickets: d.Tickets, Summary: st.Summary, Flow: st.Flow, Walk: st.Files, Findings: d.Findings, Decls: decls, Gates: gates,
-		})
+		}
 		s.State.Secret = reportSecret(s.State.Secret)
+		hunks := report.CardHunks(d, cfg.Ignored) // before the passes start: it builds the page, which writes to d.Route
+		var cards sync.WaitGroup
+		cards.Go(func() {
+			defer proc.Recovered(func(err error) { log.Println(key, err) })
+			d.CardTexts = cardTexts(e, s.State.Secret, hunks, func(hs []review.Hunk) map[string]string { return review.CardTexts(ctx, terms, hs) })
+		})
+		d.Terms = review.ReadTerms(ctx, terms)
+		cards.Wait()
 		var now report.Version
 		s.State.Report, now = writeReport(e, s.State.Secret, s.State.Report, d)
 		s.Write(banner, reviewed) // again, with the report's link

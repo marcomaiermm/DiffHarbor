@@ -13,13 +13,13 @@
   const composing = e => e.isComposing || e.keyCode === 229 || e.key === "Process" || e.key === "Unidentified";
   const letter = e => /^[a-z]$/i.test(e.key) ? e.key.toLowerCase() : /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : e.key;
 
-  // the diff view: <html data-diff> unified or split, kept across PRs; the CSS and the split script do the rest
+  // the diff view: <html data-diff> unified or split; the CSS and the split script do the rest. Only a click is kept
+  // across PRs, not the default. "diffharbor:diff" held the default too, so it says nothing about what a reader chose
   const choose = v => {
     document.documentElement.dataset.diff = v;
-    for (const b of $$("button[data-diff]")) b.setAttribute("aria-pressed", b.dataset.diff === v);
-    set("diffharbor:diff", v);
+    for (const b of $$("button[data-diff]")) b.setAttribute(b.matches("[role=menuitemradio]") ? "aria-checked" : "aria-pressed", b.dataset.diff === v);
   };
-  choose(get("diffharbor:diff") || "unified");
+  choose(get("diffharbor:layout") || (matchMedia("(min-width: 1280px)").matches ? "split" : "unified")); // wide: side by side first
 
   // disclosures: a button with aria-expanded shows the region it controls, by id or the element after it
   const bodyOf = b => b.getAttribute("aria-controls") ? document.getElementById(b.getAttribute("aria-controls"))
@@ -79,7 +79,7 @@
     b.addEventListener("change", () => {
       set(prefix + b.dataset.key, b.checked);
       const d = b.closest(".file");
-      if (b.checked && d.hasAttribute("open")) {
+      if (b.checked && d.hasAttribute("open") && !d.closest(".gv")) { // the Guide folds its own section
         fileOpen(d, false);
         if (d.getBoundingClientRect().top < 0) d.scrollIntoView(); // the next file starts where this one did
       }
@@ -781,7 +781,10 @@
   document.addEventListener("click", e => {
     const t = e.target;
     const d = t.closest("button[data-diff]");
-    if (d) return choose(d.dataset.diff);
+    if (d) {
+      set("diffharbor:layout", d.dataset.diff);
+      return choose(d.dataset.diff);
+    }
     const f = t.closest("button[data-filter]");
     if (f) return setMode(f.dataset.filter);
     const g = t.closest("a[data-gate]");
@@ -940,6 +943,7 @@
       if (sel) select(null);
       return;
     }
+    if (document.documentElement.dataset.view === "guide") return; // the Guide has keys of its own
     if (!keysOn() || composing(e) || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.target.closest?.("input, textarea, select, [contenteditable], [role=textbox], [role=searchbox]") || $("dialog:modal") || !sheet.hidden) return;
     const key = letter(e);
     const y = el => el.getBoundingClientRect().top - head;

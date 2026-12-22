@@ -340,6 +340,7 @@
 {{define "cname"}}<button class="cn" type="button" data-uses="{{.}}"><code translate="no">{{.}}</code></button>{{end}}
 
 {{/* 5.10 What the review covered */}}
+{{define "bares"}}<ul class="bares">{{range .}}<li><span class="path">{{template "fic" .Path}}{{wb .Path}}</span> {{md .What}}</li>{{end}}</ul>{{end}}
 {{define "covered"}}<section class="sec" id="covered" aria-labelledby="h-covered"><h2 class="sh" id="h-covered" tabindex="-1">Review scope</h2>{{with index .Page.Subs "covered"}}<p class="ssub">{{.}}</p>{{end}}
   <div class="sbody">
   {{with .Page.KindBar}}<div class="kinds">{{if .Total}}<p class="lbl">{{.Total}} files by kind</p><div class="lbar" role="img" aria-label="{{range $i, $r := .Rows}}{{if $i}}, {{end}}{{$r.Name}} {{$r.N}}{{end}}">{{range .Rows}}{{if .N}}<span class="k-{{.Kind}}" style="flex: {{.N}} 1 0;"></span>{{end}}{{end}}</div>{{end}}
@@ -347,7 +348,8 @@
       <div class="cp2">{{template "chip" .Chip}}{{md .Text}}</div>
       {{if .N}}<div class="dz"><button class="disc" type="button" aria-expanded="false" data-disc>{{ico "chevron-down" 16}}<span>Show the {{plural .N "file" "files"}}</span></button><div hidden>{{with .Links}}<div class="dlinks">{{range .}}<a class="path" href="#{{.}}">{{template "fic" .}}{{wb .}}</a>{{end}}</div>{{end}}<div class="pfiles">{{range .Files}}{{template "file" .}}{{end}}</div></div></div>{{end}}</div>{{end}}</div></div>{{end}}
   <dl class="clist">{{range .Page.Covered}}<div class="crow"><dt>{{.Label}}</dt><dd>{{if eq .Label "Open items"}}{{with $.Page.OpenKinds}}<p class="ln olinks">{{if gt (len .) 1}}<span>{{$.Page.Open}} in all:</span> {{end}}{{range $i, $o := .}}{{with sep $i (len $.Page.OpenKinds)}}<span class="osep">{{.}}</span>{{end}}<a class="lnk" href="{{$o.Href}}">{{$o.Text}}</a>{{end}}</p>{{else}}{{range .Lines}}{{template "mline" .}}{{end}}{{end}}{{else}}{{range .Lines}}{{template "mline" .}}{{end}}{{end}}</dd></div>{{end}}
-  {{range .Page.Kinds}}<div class="crow"><dt>{{.Name}}</dt><dd><p class="ln">{{plural (len .Files) "file" "files"}} · +{{thousands .Add}} −{{thousands .Del}}</p><div><button class="disc" type="button" aria-expanded="false" data-disc>{{ico "chevron-down" 16}}<span>Show the {{plural (len .Files) "file" "files"}}</span></button><div class="pfiles" hidden>{{range .Files}}{{template "file" .}}{{end}}</div></div></dd></div>{{end}}</dl>
+  {{range .Page.Kinds}}<div class="crow"><dt>{{.Name}}</dt><dd><p class="ln">{{plural (len .Files) "file" "files"}} · +{{thousands .Add}} −{{thousands .Del}}</p><div><button class="disc" type="button" aria-expanded="false" data-disc>{{ico "chevron-down" 16}}<span>Show the {{plural (len .Files) "file" "files"}}</span></button><div class="pfiles" hidden>{{range .Files}}{{template "file" .}}{{end}}</div></div></dd></div>{{end}}
+  {{with .Bares}}<div class="crow"><dt>No lines to show</dt><dd><p class="ln">{{plural (len .) "file" "files"}}</p><div><button class="disc" type="button" aria-expanded="false" data-disc>{{ico "chevron-down" 16}}<span>Show the {{plural (len .) "file" "files"}}</span></button><div hidden>{{template "bares" .}}</div></div></dd></div>{{end}}</dl>
   </div>
 </section>{{end}}
 

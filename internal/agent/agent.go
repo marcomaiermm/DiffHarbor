@@ -338,7 +338,7 @@ func FallbackFor(model, name string) string {
 			fm = r.Review
 		}
 	}
-	if (strings.HasPrefix(name, "verify") || slices.Contains([]string{"brief", "gates", "check"}, name)) && fm != "" {
+	if (strings.HasPrefix(name, "verify") || strings.HasPrefix(name, "cards") || slices.Contains([]string{"brief", "gates", "check"}, name)) && fm != "" {
 		return cmp.Or(FallbackVerifyModel, VerifyFor(fm), fm)
 	}
 	return fm
@@ -364,6 +364,16 @@ func reviewLevel(m, lvl string) string {
 func PassModel(model, lvl string) string {
 	base, _, _ := splitModel(model)
 	return base + ":" + reviewLevel(model, lvl)
+}
+
+// Low is model at thinking level low, for a pass that only words what it reads: also over a level model fixes, but off
+// stays off.
+func Low(model string) string {
+	base, lvl, _ := splitModel(model)
+	if model == "" || lvl == "off" {
+		return model
+	}
+	return base + ":low"
 }
 
 // Object unmarshals the outermost {...} in a model reply into v.

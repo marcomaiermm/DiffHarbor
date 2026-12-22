@@ -8,6 +8,7 @@ import (
 	"diffharbor/internal/forge"
 	"diffharbor/internal/proc"
 	"diffharbor/internal/report"
+	"diffharbor/internal/review"
 	"diffharbor/internal/store"
 	"encoding/json"
 	"errors"
@@ -269,6 +270,43 @@ func writeReport(e *forge.Event, secret, link string, d report.Data) (string, re
 		_ = deletePage(s, dir, v.SHA)
 	}
 	return ReportURL + "/r/" + dir, now
+}
+
+// cardTexts is the sentences on hs, the Guide's hunks, by place: those the PR's last report had, kept in cards.json
+// beside the reports, and what ask writes on the others. The file keeps the sentences of this head's hunks. A CI job
+// has no store: it asks for all.
+func cardTexts(e *forge.Event, secret string, hs []review.Hunk, ask func([]review.Hunk) map[string]string) map[string]string {
+	if len(hs) == 0 || reportFile.path != "" {
+		return ask(hs)
+	}
+	s, name := Reports(), reportPath(e)+"/"+secret+"/cards.json"
+	had := map[string]string{} // by review.Hunk.Key
+	b, err := s.Get(name)
+	if err == nil {
+		err = json.Unmarshal(b, &had)
+	}
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		log.Println(e.Key(), "cards:", Hide(err, secret))
+	}
+	var fresh []review.Hunk
+	for _, h := range hs {
+		if had[h.Key()] == "" {
+			fresh = append(fresh, h)
+		}
+	}
+	texts, keep := ask(fresh), map[string]string{}
+	for _, h := range hs {
+		if t := cmp.Or(texts[h.At], had[h.Key()]); t != "" {
+			texts[h.At], keep[h.Key()] = t, t
+		}
+	}
+	if b, err = json.Marshal(keep); err == nil {
+		err = s.Put(name, b)
+	}
+	if err != nil {
+		log.Println(e.Key(), "cards:", Hide(err, secret))
+	}
+	return texts
 }
 
 // writeFile writes the report to reportFile's path with what it loads inside it (report.Offline) and returns its link;

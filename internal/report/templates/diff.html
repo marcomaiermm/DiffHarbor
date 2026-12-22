@@ -34,7 +34,7 @@
 {{range .Findings}}<tr class="fnote-row"><td colspan="4">{{template "finding" .}}</td></tr>{{end}}{{end}}
 
 {{define "finding"}}<div class="fnote"{{with .ID}} id="{{.}}"{{end}} role="note">
-  <div class="fnote-h">{{template "sev" .Severity}}{{with .Proof}}<span class="dchip" data-{{if $.Shown}}shown{{else}}dash{{end}}{{with $.Evidence}} title="Verified: {{.}}"{{end}}>{{.}}</span>{{end}}{{with .Title}}<span class="fnote-t">{{.}}</span>{{end}}</div>
+  <div class="fnote-h">{{template "sev" .Severity}}{{with .Proof}}<span class="dchip" data-{{if $.Shown}}shown{{else}}dash{{end}}{{with $.Evidence}} title="Verified: {{.}}"{{end}}>{{.}}</span>{{end}}{{with .Title}}<span class="fnote-t">{{md .}}</span>{{end}}</div>
   {{with .Body}}<p class="fnote-b">{{md .}}</p>{{end}}
 </div>{{end}}
 

@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -476,6 +477,51 @@ func TestReportVersions(t *testing.T) {
 	gl.Repository.ID = 9
 	if u, _ := writeReport(gl, key, "", report.Data{Repo: "g/s/p", Number: 3, SHA: sha(1)}); u != ReportURL+"/r/gitlab.example.com/id:9/3/"+key {
 		t.Fatal(u)
+	}
+}
+
+// The next report asks only for the hunks whose lines changed, takes the others' sentences from the last one and drops
+// what this head no longer has; a closed PR leaves none.
+func TestCardTextsKept(t *testing.T) {
+	proc.DataDir = t.TempDir()
+	e := &forge.Event{}
+	e.Repository.ID, e.Repository.FullName, e.PullRequest.Number, e.PullRequest.HTMLURL = 5, "o/r", 7, "https://github.com/o/r/pull/7"
+	key := reportSecret("")
+	var asked []string
+	run := func(reply map[string]string, hs ...review.Hunk) map[string]string {
+		asked = nil
+		return cardTexts(e, key, hs, func(hs []review.Hunk) map[string]string {
+			out := map[string]string{}
+			for _, h := range hs {
+				asked = append(asked, h.At)
+				if t := reply[h.At]; t != "" {
+					out[h.At] = t
+				}
+			}
+			return out
+		})
+	}
+	a, b := review.Hunk{At: "a.go:1", Diff: "@@ -1 +1 @@\n+a"}, review.Hunk{At: "a.go:9", Diff: "@@ -9 +9 @@\n+b"}
+	if got := run(map[string]string{"a.go:1": "A."}, a, b); len(asked) != 2 || !maps.Equal(got, map[string]string{"a.go:1": "A."}) {
+		t.Fatal(asked, got)
+	}
+	a.At, a.Diff = "a.go:4", "@@ -1 +4 @@\n+a" // moved, and b still has none
+	if got := run(map[string]string{"a.go:9": "B."}, a, b); !slices.Equal(asked, []string{"a.go:9"}) || !maps.Equal(got, map[string]string{"a.go:4": "A.", "a.go:9": "B."}) {
+		t.Fatal(asked, got)
+	}
+	c := review.Hunk{At: "a.go:20", Diff: "@@ -20 +20 @@ func C() {\n+b"} // b's lines in another function
+	if run(nil, a, b, c); !slices.Equal(asked, []string{"a.go:20"}) {
+		t.Error("two functions shared a sentence:", asked)
+	}
+	run(nil, b)
+	if run(nil, a, b); !slices.Equal(asked, []string{"a.go:4"}) {
+		t.Error("kept a hunk the last head did not have:", asked)
+	}
+	if err := DeleteReports(e); err != nil {
+		t.Fatal(err)
+	}
+	if run(nil, b); len(asked) != 1 {
+		t.Error("a closed PR kept its sentences")
 	}
 }
 

@@ -12,23 +12,44 @@ import (
 	"strings"
 )
 
-// Langs is Shiki's language for a file extension, a Dockerfile's by its name: the syntax colors the page has
-// (syntax.html's lang), the grammars a CI report carries.
+// Langs is Shiki's language for a file's extension or its whole name, lowercase and without a leading dot: the syntax
+// colors the page has (syntax.html's lang), the grammars a CI report carries.
 var Langs = map[string]string{
-	"go": "go", "ts": "typescript", "tsx": "tsx", "js": "javascript", "jsx": "jsx", "mjs": "javascript", "cjs": "javascript",
-	"json": "json", "yml": "yaml", "yaml": "yaml", "md": "markdown", "mdx": "mdx", "sql": "sql", "sh": "shellscript", "bash": "shellscript",
-	"tf": "hcl", "hcl": "hcl", "lua": "lua", "py": "python", "rs": "rust", "css": "css", "scss": "scss", "html": "html", "vue": "vue",
-	"svelte": "svelte", "toml": "toml", "java": "java", "kt": "kotlin", "swift": "swift", "rb": "ruby", "php": "php", "c": "c", "h": "c",
-	"cpp": "cpp", "cs": "csharp", "proto": "proto", "graphql": "graphql", "xml": "xml", "dockerfile": "dockerfile",
+	"go": "go", "ts": "typescript", "mts": "typescript", "cts": "typescript", "tsx": "tsx", "js": "javascript", "jsx": "jsx",
+	"mjs": "javascript", "cjs": "javascript", "json": "json", "jsonc": "jsonc", "json5": "json5", "yml": "yaml", "yaml": "yaml",
+	"md": "markdown", "markdown": "markdown", "mdx": "mdx", "sql": "sql", "prisma": "prisma", "graphql": "graphql", "gql": "graphql",
+	"proto": "proto", "xml": "xml", "svg": "xml", "csproj": "xml", "toml": "toml", "ini": "ini", "cfg": "ini", "properties": "ini",
+	"editorconfig": "ini", "env": "dotenv", "nginx.conf": "nginx",
+	"html": "html", "htm": "html", "css": "css", "scss": "scss", "sass": "sass", "less": "less", "vue": "vue", "svelte": "svelte",
+	"astro": "astro", "erb": "erb", "blade.php": "blade", "twig": "twig", "hbs": "handlebars", "handlebars": "handlebars",
+	"cshtml": "razor", "razor": "razor",
+	"sh": "shellscript", "bash": "shellscript", "zsh": "shellscript", "fish": "fish", "ps1": "powershell", "psm1": "powershell",
+	"psd1": "powershell", "bat": "bat", "cmd": "bat", "dockerfile": "dockerfile", "containerfile": "dockerfile", "makefile": "make",
+	"gnumakefile": "make", "mk": "make", "cmake": "cmake", "cmakelists.txt": "cmake", "tf": "hcl", "tfvars": "hcl", "hcl": "hcl",
+	"bicep": "bicep", "nix": "nix", "groovy": "groovy", "gradle": "groovy", "jenkinsfile": "groovy",
+	"py": "python", "pyi": "python", "rb": "ruby", "rake": "ruby", "gemspec": "ruby", "gemfile": "ruby", "rakefile": "ruby",
+	"php": "php", "lua": "lua", "pl": "perl", "pm": "perl", "r": "r", "jl": "julia",
+	"rs": "rust", "c": "c", "h": "c", "cpp": "cpp", "cc": "cpp", "cxx": "cpp", "hpp": "cpp", "hh": "cpp", "hxx": "cpp", "zig": "zig",
+	"java": "java", "kt": "kotlin", "kts": "kotlin", "scala": "scala", "sc": "scala", "clj": "clojure", "cljs": "clojure",
+	"cljc": "clojure", "edn": "clojure", "cs": "csharp", "fs": "fsharp", "fsx": "fsharp", "fsi": "fsharp", "vb": "vb",
+	"swift": "swift", "m": "objective-c", "dart": "dart", "ex": "elixir", "exs": "elixir", "erl": "erlang",
+	"hrl": "erlang", "gleam": "gleam", "hs": "haskell", "ml": "ocaml", "mli": "ocaml", "sol": "solidity", "gd": "gdscript",
+	"glsl": "glsl", "vert": "glsl", "frag": "glsl", "wgsl": "wgsl",
 }
 
-// lang is syntax.html's lang: Shiki's language for the file p, "" for none.
+// lang is syntax.html's lang: Shiki's language for the file p, "" for none. The longest ending counts, x.blade.php
+// before .php; a Dockerfile's and an .env's may be anything.
 func lang(p string) string {
-	name := strings.ToLower(path.Base(p))
-	if name == "dockerfile" {
-		return "dockerfile"
+	name := strings.TrimPrefix(strings.ToLower(path.Base(p)), ".")
+	for end, more := name, true; more; _, end, more = strings.Cut(end, ".") {
+		if l, ok := Langs[end]; ok {
+			return l
+		}
 	}
-	return Langs[name[strings.LastIndexByte(name, '.')+1:]]
+	if first, _, _ := strings.Cut(name, "."); first == "dockerfile" || first == "env" {
+		return Langs[first]
+	}
+	return ""
 }
 
 // Jsdelivr is the CDN the page loads its styles, fonts and scripts from.

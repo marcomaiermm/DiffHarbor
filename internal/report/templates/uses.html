@@ -645,7 +645,8 @@ const cut = (ts, a, b) => {
 const morph = async (before, after, path) => {
   [before, after] = [before, after].map(l => l.replace(/\s*\{$/, ""));
   const [[o = []], [n = []]] = await Promise.all([colored(before, path), colored(after, path)]);
-  const [[p, ea], [, eb]] = changed(before, after) ?? [[0, before.length], [0, after.length]];
+  const x = pieces(before), y = pieces(after), [same, tail] = common(x, y), end = size(x.slice(x.length - tail));
+  const p = size(x.slice(0, same)), ea = before.length - end, eb = after.length - end;
   const cur = (cls, on, off) => {
     const c = el("span", "m-cur " + cls);
     c.style.setProperty("--on", on + "ms");
@@ -666,6 +667,8 @@ const morph = async (before, after, path) => {
 const newLine = span => {
   const tr = span.closest("tr");
   if (tr) return tr.matches(".add, .ctx") ? tr.cells[0].textContent : null;
+  const sx = span.closest(".sx-c"); // the Guide's side by side
+  if (sx) return sx.matches(".sx-r") ? sx.firstChild.textContent : null;
   const sl = span.closest(".sl"), pane = sl?.parentElement;
   return sl && pane === pane.parentElement.lastElementChild ? sl.firstChild.textContent : null;
 };
@@ -681,7 +684,9 @@ const pick = (span, list) => {
     const guessed = list.filter(s => !s.exact); // resolved ones the index doesn't see here aren't meant
     if (guessed.length) list = guessed;
   }
-  const prev = span.previousSibling?.textContent === "." ? span.previousSibling.previousSibling?.textContent : null;
+  let head = span; // a name cut by a mark is several spans: the dot stands before the first
+  while (head.previousSibling?.dataset?.sym === span.dataset.sym) head = head.previousSibling;
+  const prev = head.previousSibling?.textContent === "." ? head.previousSibling.previousSibling?.textContent : null;
   let c = list;
   if (prev) {
     const pkg = c.filter(s => s.pkg === prev);

@@ -71,7 +71,9 @@ type Data struct {
 	Sources     map[string]string // the head's text of changed files, for the lines between hunks (see Sources)
 	Map         *Map              // the map of the change (BuildMap); nil when there is none to draw
 	Drops       []MapTable        // without a map, the tables a migration drops and what the head still has (Drops)
+	Since       map[string][]int  // the lines changed since the last reviewed head, by path (SinceLines); nil: none known
 	Route       *Route            // the change at declaration level, the Guide's Sequence and Map (BuildRoute); nil without one
+	CardTexts   map[string]string // the Guide cards' sentences by "path:line" (review.CardTexts of CardHunks)
 	Bot         string            // the bot's handle: @Bot talks to it
 	File        bool              // a CI job's report file: no server beside it lists the versions
 	Threads     map[string]int64  // the comment id of each finding's inline thread, by ThreadKey; none for one not posted inline
@@ -186,6 +188,7 @@ var funcs = template.FuncMap{
 	"kindlook":  kindLook,
 	"filelook":  fileLook,
 	"md":        md,
+	"mdblock":   mdBlock,
 	"wb":        func(s string) template.HTML { return template.HTML(wbr(s)) }, //nolint:gosec // wbr escapes
 	"ev":        func(kind, label string) chip { return chip{kind, label} },
 	"thousands": thousands,
@@ -412,6 +415,9 @@ func Render(d Data) ([]byte, Version, error) {
 	return b.Bytes(), v.now, nil
 }
 
+// Bares is the changed files that have no lines to show, so no diff on the page.
+func (d Data) Bares() []diff.Bare { return diff.Bares(d.Diff) }
+
 // prepare is the page's view of d.
 func prepare(d Data) view {
 	v := view{Data: d, files: map[string]*file{}}
@@ -435,6 +441,13 @@ func prepare(d Data) view {
 		files[p] = parse(p, f, d.Walkthrough[p])
 		files[p].ID = ids[p]
 		files[p].Gone = true
+		var old []string
+		for _, l := range files[p].Lines {
+			if l.Class == "del" {
+				old = append(old, l.Text)
+			}
+		}
+		files[p].Generated = diff.GeneratedText(strings.Join(old, "\n"))
 		gone, v.Deleted = append(gone, p), append(v.Deleted, files[p])
 	})
 	skim := map[string]map[int]string{}

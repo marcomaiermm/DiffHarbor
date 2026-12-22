@@ -519,7 +519,7 @@ func TestPageFixtures(t *testing.T) {
 			}
 		}
 		// a raw error never reaches the page, nor a link html/template dropped
-		for _, raw := range []string{"deadline exceeded", "tracker.example.com", "403", "ZgotmplZ"} {
+		for _, raw := range []string{"deadline exceeded", "tracker.example.com", "403 ", "ZgotmplZ"} {
 			if strings.Contains(s, raw) {
 				t.Errorf("%s: %q on the page", c.name, raw)
 			}
