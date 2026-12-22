@@ -7,6 +7,7 @@ import (
 	"diffharbor/internal/forge"
 	"diffharbor/internal/knowledge"
 	"diffharbor/internal/report"
+	"diffharbor/internal/ticket"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -145,6 +146,27 @@ var wikiOnce sync.Once
 func (p *pr) Wiki() ([]knowledge.File, error) {
 	wikiOnce.Do(func() { log.Println("knowledge: wiki: GitHub App tokens cannot read wikis, none read") })
 	return nil, nil
+}
+
+// Issue takes a token that reads issues: the job's doesn't.
+func (p *pr) Issue(n int) (*ticket.Ticket, error) {
+	token, err := Mint(p.e, map[string]string{"issues": "read"})
+	if err != nil {
+		return nil, err
+	}
+	var is struct {
+		Title, Body, State string
+		URL                string    `json:"html_url"`
+		PR                 *struct{} `json:"pull_request"`
+	}
+	err = Call("GET", fmt.Sprintf("%s/issues/%d", p.api, n), token, nil, &is)
+	if ge := (*ghError)(nil); errors.As(err, &ge) && (ge.status == http.StatusNotFound || ge.status == http.StatusGone) {
+		return nil, nil // no such issue, a deleted one, or the repo has them off
+	}
+	if err != nil || is.PR != nil {
+		return nil, err
+	}
+	return ticket.Issue(is.Title, forge.Redact(is.Body), is.State, is.URL), nil
 }
 
 type comment struct {

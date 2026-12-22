@@ -64,6 +64,7 @@ Within that:
   - On a cloud VM, the metadata endpoint. Block `169.254.169.254` for the container there.
 - **The job's tokens** (same uid): it can spend model tokens, at most 100 requests per lent key, and fetch the repo it already has. It can't keep a key.
 - **The registries' packages** while the checks install. So a PR from a fork gets no `NPM_REGISTRIES`.
+- **The issue a PR closes** reaches the model like the PR's description: on a public repo a stranger may have written it. The prompt marks it as data, and what its HTML comments hide is cut.
 - **The docs the review reads** reach the model, so a finding can quote them into the PR's comments. So a PR from a fork gets no `KNOWLEDGE_ADAPTERS`, and a public repo none unless `knowledge_public`.
 - **Credentials Pi gets itself**, readable by the PR's code during the run:
   - A ChatGPT login: an access token that outlives the run, never the refresh token. Pi sends it only to OpenAI directly.

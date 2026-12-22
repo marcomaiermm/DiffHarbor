@@ -1219,3 +1219,28 @@ func TestConfigNote(t *testing.T) {
 		}
 	}
 }
+
+// Whose PR may have its issues read, and the repo's address they are named by.
+func TestIssues(t *testing.T) {
+	none := review.Settings{Tickets: []string{}}
+	for _, c := range []struct {
+		forge, vis, url string
+		cfg             review.Settings
+		own, want       bool
+		repo            string
+	}{
+		{"github", "private", "https://github.com/o/pull/pull/7", review.Settings{}, true, true, "https://github.com/o/pull"},
+		{"github", "public", "https://github.com/o/r/pull/7", review.Settings{}, false, true, "https://github.com/o/r"},
+		{"github", "public", "https://github.com/o/r/pull/7", none, true, false, ""},
+		{"gitlab", "private", "https://gl/g/s/p/-/merge_requests/3", review.Settings{}, true, true, "https://gl/g/s/p"},
+		{"gitlab", "public", "https://gl/g/s/p/-/merge_requests/3", review.Settings{}, false, false, ""},
+		{"forgejo", "public", "https://f/o/r/pulls/7", review.Settings{}, false, true, "https://f/o/r"},
+		{"forgejo", "private", "https://f/o/r/pulls/7", review.Settings{}, false, false, ""},
+	} {
+		e := &forge.Event{Forge: c.forge}
+		e.PullRequest.HTMLURL, e.PullRequest.Base.Repo.Visibility = c.url, c.vis
+		if is := issues(&skipPR{}, e, c.cfg, c.own); (is.Get != nil) != c.want || is.Repo != c.repo {
+			t.Errorf("%+v: read %v, repo %q", c, is.Get != nil, is.Repo)
+		}
+	}
+}

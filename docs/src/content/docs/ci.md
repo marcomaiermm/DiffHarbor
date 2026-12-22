@@ -20,6 +20,7 @@ permissions:
   contents: write # resolving the threads of fixed findings needs it; read works without that
   pull-requests: write
   statuses: write # the diffharbor status; leave it out for none
+  issues: read # the issue a PR closes
   checks: read # the report's CI section
   actions: read
 concurrency: # a push stops the review of the head before it

@@ -162,7 +162,11 @@ The report contains the PR's code. Put `/r/` behind your SSO anyway: links get f
 
 ## Tickets
 
-The ticket a PR names goes into the review as what the PR must do.
+The ticket a PR names goes into the review as what the PR must do: an issue of the repo, or a ticket of a tracker.
+
+**Issues** of the PR's repo on GitHub, GitLab or Forgejo need no setting. The PR's title, description or a commit subject says it closes one: `Fixes #12`, `Closes #4, #6`, `Resolves owner/repo#12` or the issue's URL. `See #12` alone names none, and other repos' issues aren't read. Confidential GitLab issues are never read. `"tickets": []` in `review.json` turns issues off too.
+
+**Trackers:**
 
 | Variable | |
 |---|---|
@@ -170,16 +174,16 @@ The ticket a PR names goes into the review as what the PR must do.
 | `LINEAR_API_KEY` | Linear. A personal API key, read-only is enough. |
 | `TICKET_PROVIDER` | `itsaplan` or `linear`. Required when both are configured, else the server doesn't start. |
 
-- The main ticket is named in title, branch or description: `ABC-12`.
+- The main ticket is named in title, branch or description: `ABC-12`. A tracker's ticket goes before an issue.
 - Up to 3 more it names (`closes ABC-7`, a link in the description) follow as context.
 - The report reads every ticket that title, branch, description and commit subjects name, at most 20 per review:
-  state, due date, blocking relations, and the sections `Outcome`, `Done when` (its list items, and an itsaplan
-  checklist named "Done when") and `Notes` of the description.
+  state, due date, blocking relations, and the sections `Outcome`, `Done when` or `Acceptance criteria` (its list items,
+  and an itsaplan checklist of that name) and `Notes` of the description.
 - Keys under a `## Follow-ups` heading of the description are follow-ups, not the PR's tickets: the report lists them
   with their states.
 - A ticket the tracker fails on is named in the report as not read; the others are still read, all within one minute
   per review. If the linked ticket fails, the review goes without one: no other ticket takes its place.
-- Never for PRs from forks.
+- Never a tracker's ticket for PRs from forks. Issues are read for them on GitHub, and on Forgejo in public repos.
 
 ## npm registries
 

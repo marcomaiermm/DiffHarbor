@@ -548,3 +548,27 @@ func TestCallBrokenAnswer(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestIssue(t *testing.T) {
+	serve(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/repos/owner/demo/issues/12":
+			fmt.Fprint(w, `{"title":"Export","body":"CSV","state":"closed","html_url":"https://f/owner/demo/issues/12","pull_request":null}`)
+		case "/repos/owner/demo/issues/13":
+			fmt.Fprint(w, `{"title":"A PR","body":"","state":"open","pull_request":{"merged":false}}`)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	e := &forge.Event{Forge: "forgejo"}
+	e.Repository.FullName, e.PullRequest.Number = "owner/demo", 3
+	p, _ := (&Hub{}).Open(e)
+	if is, err := p.Issue(12); err != nil || is.Title != "Export" || is.Body != "CSV" || !is.Done || is.URL != "https://f/owner/demo/issues/12" {
+		t.Fatalf("%+v %v", is, err)
+	}
+	for _, n := range []int{13, 14} {
+		if is, err := p.Issue(n); is != nil || err != nil {
+			t.Errorf("%d: %+v %v", n, is, err)
+		}
+	}
+}

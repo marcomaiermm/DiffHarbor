@@ -4,7 +4,7 @@ description: The steps of a DiffHarbor review and how to talk to the bot.
 ---
 
 1. **Diff.** On open, the whole PR against its merge base. On a push, only what changed since the last review.
-2. **Context.** Your [checks](#checks), codegraph, co-change from git history, the PR's commit messages, the repo's rules and skills from the base branch, learnings and optionally the linked ticket.
+2. **Context.** Your [checks](#checks), codegraph, co-change from git history, the PR's commit messages, the repo's rules and skills from the base branch, learnings and the linked issue or ticket.
 3. **Review.** The agent returns up to 10 findings. Then it looks at the diff again in the same session without tools: up to 10 more at about a tenth of the cost. [`passes`](../per-repo/#passes) add up to two more finders.
 4. **Verify.** A cheaper model checks each finding in the code and drops what it can't back up. See [Verification](#verification).
 5. **Result.** A walkthrough comment, inline comments and a commit status `diffharbor`.

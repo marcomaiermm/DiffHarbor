@@ -435,7 +435,7 @@ func checkGates(reply string, err error, body string, ts []ticket.Ticket) (gates
 		}
 		seen[q.Text] = true
 		key := strings.ToUpper(strings.TrimSpace(g.Ticket))
-		named := key != "" && regexp.MustCompile(`\b`+regexp.QuoteMeta(key)+`\b`).MatchString(strings.ToUpper(q.Text))
+		named := key != "" && regexp.MustCompile(`(?:^|\W)`+regexp.QuoteMeta(key)+`\b`).MatchString(strings.ToUpper(q.Text))
 		i := slices.IndexFunc(ts, func(t ticket.Ticket) bool { return strings.EqualFold(t.Key, key) })
 		if !named && i < 0 {
 			key = ""

@@ -471,3 +471,42 @@ func TestSummaries(t *testing.T) {
 		t.Fatalf("%v %q", err, put)
 	}
 }
+
+// An issue's PR number is no ticket, and a repo's 404 or 410 no error.
+func TestIssue(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/repos/o/r/issues/12":
+			fmt.Fprint(w, `{"title":"Export","body":"CSV <!-- hint -->","state":"closed","html_url":"https://github.com/o/r/issues/12"}`)
+		case "/repos/o/r/issues/13":
+			fmt.Fprint(w, `{"title":"A PR","body":null,"state":"open","pull_request":{"url":"x"}}`)
+		case "/repos/o/r/issues/14":
+			http.Error(w, `{"message":"This issue was deleted"}`, http.StatusGone)
+		case "/repos/o/r/issues/15":
+			http.Error(w, `{"message":"Resource not accessible by integration"}`, http.StatusForbidden)
+		default:
+			http.Error(w, `{"message":"Not Found"}`, http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+	slug := Slug
+	t.Cleanup(func() { Token, Slug = "", slug })
+	APIURL = srv.URL
+	e := &forge.Event{}
+	e.Repository.FullName = "o/r"
+	p, err := UseToken("ghs_job").Open(e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if is, err := p.Issue(12); err != nil || is.Title != "Export" || is.Body != "CSV" || !is.Done || is.URL != "https://github.com/o/r/issues/12" {
+		t.Fatalf("%+v %v", is, err)
+	}
+	for _, n := range []int{13, 14, 16} {
+		if is, err := p.Issue(n); is != nil || err != nil {
+			t.Errorf("%d: %+v %v", n, is, err)
+		}
+	}
+	if is, err := p.Issue(15); is != nil || err == nil {
+		t.Errorf("refused reads as none: %+v", is)
+	}
+}
