@@ -215,7 +215,7 @@ const refocus = table => {
     (bs[keep.i]?.hidden ? bs.findLast(b => !b.hidden) : bs[keep.i])?.focus();
   } else { // the gap is gone: the first line it showed
     const n = lineOf.get(keep.prev ? keep.prev.nextElementSibling : keep.body.rows[0]);
-    if (n) { n.tabIndex = -1; n.focus(); }
+    if (n) { n.tabIndex = -1; n.closest("[aria-hidden]")?.removeAttribute("aria-hidden"); n.focus(); } // a screen reader says what has the focus
   }
   keep = null;
 };

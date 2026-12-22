@@ -38,22 +38,24 @@ func TestGuideView(t *testing.T) {
 func TestGuideCoverage(t *testing.T) {
 	d := Data{
 		Diff: newFile("api/a.go", "package api\n") + newFile("api/b.go", "package api\n") + newFile("api/a_test.go", "package api\n") +
-			newFile("docs/x.md", "x\n") + goneFile("old/y.go") + goneFile("old/z.go"),
+			newFile("docs/x.md", "x\n") + goneFile("old/y.go") + goneFile("old/z.go") +
+			"diff --git a/m.go b/n.go\nsimilarity index 100%\nrename from m.go\nrename to n.go\n",
 		Flow:  []review.Step{{Title: "API", Files: []string{"api/a.go"}}},
 		Kinds: []FileKind{{Kind: "code", Files: []string{"api/a.go", "api/b.go"}}, {Kind: "tooling", Files: []string{"docs/x.md"}}, {Kind: "gone", Files: []string{"old/z.go"}}},
 	}
 	v := prepare(d)
 	g := v.guideView()
-	if g.NFiles != 6 || g.NWalk != 1 || g.NLeft != 5 {
+	if g.NFiles != 7 || g.NWalk != 1 || g.NLeft != 6 {
 		t.Fatalf("files %d, walk %d, left %d", g.NFiles, g.NWalk, g.NLeft)
 	}
-	want := []glink{{Text: "2 deleted", Href: "#old/z.go"}, {Text: "1 test", Href: "#api/a_test.go"}, {Text: "1 code file", Href: "#api/b.go"}, {Text: "1 doc or config file", Href: "#docs/x.md"}}
+	bare := glink{Text: "1 file without lines", Href: "#n.go"} // no stop can show it
+	want := []glink{{Text: "2 deleted", Href: "#old/z.go"}, {Text: "1 test", Href: "#api/a_test.go"}, {Text: "1 code file", Href: "#api/b.go"}, {Text: "1 doc or config file", Href: "#docs/x.md"}, bare}
 	if !slices.Equal(g.Left, want) {
 		t.Errorf("Left = %+v", g.Left)
 	}
 	d.Flow[0].Files = []string{"api/a.go", "api/b.go", "api/a_test.go", "docs/x.md", "old/y.go", "old/z.go"}
 	v = prepare(d)
-	if g := v.guideView(); g.NWalk != g.NFiles || g.Left != nil {
+	if g := v.guideView(); g.NWalk != 6 || !slices.Equal(g.Left, []glink{bare}) {
 		t.Errorf("all walked: %d of %d, %+v", g.NWalk, g.NFiles, g.Left)
 	}
 }
@@ -439,8 +441,8 @@ func TestGuideAllFiles(t *testing.T) {
 
 // A PR description: headings bold lines, lists, paragraphs, all of it escaped.
 func TestMdBlock(t *testing.T) {
-	got := string(mdBlock("## Description\n\nRemoves `A` and\nB.\n- one <b>\n- two\nafter"))
-	want := `<h4 class="gx-mh">Description</h4><p>Removes <code class="cd" translate="no">A</code> and B.</p><ul><li>one &lt;b&gt;</li><li>two</li></ul><p>after</p>`
+	got := string(mdBlock("## Description\n\n#123 fixes it\n\nRemoves `A` and\nB.\n- one <b>\n- two\nafter"))
+	want := `<h4 class="gx-mh">Description</h4><p>#123 fixes it</p><p>Removes <code class="cd" translate="no">A</code> and B.</p><ul><li>one &lt;b&gt;</li><li>two</li></ul><p>after</p>`
 	if got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}

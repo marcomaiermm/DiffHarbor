@@ -23,7 +23,7 @@ panel and a rail on the right. Each page scrolls in its own [data-gscroll]. */}}
   <a class="btn" data-variant="ghost" href="#report">{{ico "undo-2" 16}}Report</a>
   <span class="badge gx-pill" data-variant="secondary" title="The pull request's state when it was reviewed">{{ico "git-pull-request" 14}}Open</span>
   <div class="gx-tt"><p class="gx-title" title="{{$.Title}}">{{$.Title}}</p>
-    <p class="gx-sub"><span>{{$.Repo}} {{$.Forge.Ref}}{{$.Number}}</span>{{with $.PR.Commits}}<span class="gx-dotsep">{{plural . "commit" "commits"}}</span>{{else}}{{with $.Commits}}<span class="gx-dotsep">{{plural (len .) "commit" "commits"}}</span>{{end}}{{end}}{{with $.PR.Head}}<span class="gx-dotsep gx-br">{{ico "git-branch" 12}}<code translate="no">{{.}}</code><button type="button" class="btn" data-variant="ghost" data-size="icon-sm" data-copy="{{.}}" aria-label="Copy the branch name" title="Copy the branch name">{{ico "copy" 12}}</button></span>{{end}}<span class="gx-cur" data-gxcur hidden>{{ico "arrow-right" 12}}<span></span></span></p></div>
+    <p class="gx-sub"><span>{{$.Repo}} {{$.Forge.Ref}}{{$.Number}}</span>{{with $.PR.Commits}}<span class="gx-dotsep">{{plural . "commit" "commits"}}{{if $.PR.Merges}} without merges{{end}}</span>{{else}}{{with $.Commits}}<span class="gx-dotsep">{{plural (len .) "commit" "commits"}}</span>{{end}}{{end}}{{with $.PR.Head}}<span class="gx-dotsep gx-br">{{ico "git-branch" 12}}<code translate="no">{{.}}</code><button type="button" class="btn" data-variant="ghost" data-size="icon-sm" data-copy="{{.}}" aria-label="Copy the branch name" title="Copy the branch name">{{ico "copy" 12}}</button></span>{{end}}<span class="gx-cur" data-gxcur hidden>{{ico "arrow-right" 12}}<span></span></span></p></div>
   <div class="gx-act">{{with $.URL}}<a class="btn" data-variant="outline" href="{{.}}" target="_blank" rel="noopener">Open on {{or $.Forge.Name "GitHub"}}{{ico "external-link" 14}}<span class="vh"> (opens in a new tab)</span></a>{{end}}
     <ui-menu align="end" side-offset="8"><ui-menu-trigger><button type="button" class="btn" data-variant="outline" data-size="icon" aria-haspopup="menu" aria-expanded="false" aria-label="More" title="More">{{ico "ellipsis-vertical" 16}}</button></ui-menu-trigger>
     <ui-menu-content class="ui-menu-content" hidden><ui-menu-item as-child><a class="ui-menu-item" href="#report">{{ico "file-text" 16}}Report</a></ui-menu-item><ui-menu-item as-child><a class="ui-menu-item" href="#changes">{{ico "git-compare" 16}}Changes</a></ui-menu-item><ui-menu-item class="ui-menu-item" data-sheet="versions">{{ico "history" 16}}Versions</ui-menu-item><ui-menu-item class="ui-menu-item" data-gx="help">{{ico "keyboard" 16}}Keyboard shortcuts</ui-menu-item></ui-menu-content></ui-menu></div>
@@ -653,32 +653,40 @@ html.gkb .gv *, html.gkb .gv *::before { animation-duration: 0s !important; tran
       $(".fold-toggle", f).setAttribute("aria-expanded", true);
     }
     if (n) $(".hunk-in", hs[keep[0]])?.prepend(Object.assign(document.createElement("span"), { className: "dchip changed gmark", textContent: "Stop " + n }));
-    const firstOut = $("tr.hunk.gout", t), vis = [...t.rows].filter(r => r.matches("tr.gap:not(.gout)"));
-    const gap = firstOut && (vis.find(r => firstOut.compareDocumentPosition(r) & Node.DOCUMENT_POSITION_FOLLOWING) || vis.at(-1));
-    if (gap) { // the bar after the first hidden change says how many there are, and brings them back
-      const bar = $(".gap-bar", gap);
-      $("span", bar).dataset.other = `${out.size} other ${out.size === 1 ? "change" : "changes"} in this file`;
-      const show = Object.assign(document.createElement("button"), { type: "button", className: "btn gx-oth", textContent: "Show",
-        onclick: e => { // focus goes to the first line Show brought back, not to the page
-          e.stopPropagation();
-          const h = $("tr.hunk.gout", el);
-          unpick(el, true);
-          const r = h?.nextElementSibling, at = r && (window.inSplit?.(r) || r);
-          if (at) { at.tabIndex = -1; at.focus(); } else $(".gap-bar button:not([hidden])", window.inSplit?.(gap) || gap)?.focus();
-        } });
-      Object.assign(show.dataset, { variant: "outline", size: "xs" });
-      bar.append(show);
-    } else if (out.size) { // no bar to count them in: a row of their own
-      $(".diff", el).before(Object.assign(document.createElement("button"), { type: "button", className: "gother",
-        innerHTML: `<span>${out.size} other ${out.size === 1 ? "hunk" : "hunks"} in this file</span><span class="btn" data-variant="outline" data-size="sm">Show</span>`,
-        onclick: () => { // focus stays on the hunks Show brought back
-          const h = $("tr.hunk.gout", el);
-          unpick(el, true);
-          if (h) $(".hunk-seen", window.inSplit?.(h) || h)?.focus();
-        } }));
-    }
+    offer(el);
     window.inSplit?.(t);
   };
+  // the way back to the hunks left out: in the bar after the first of them, else a row of its own
+  const offer = el => {
+    const t = $("table[data-path]", el), out = $$("tr.hunk.gout", t), n = out.length;
+    if (!n) return;
+    const onclick = e => { // focus goes to the first line Show brought back, not to the page
+      e.stopPropagation();
+      unpick(el, true);
+      const rs = [...t.rows], r = rs[rs.indexOf(out[0]) + 1];
+      if (!r) return;
+      const at = window.inSplit?.(r) || r;
+      at.tabIndex = -1;
+      at.closest("[aria-hidden]")?.removeAttribute("aria-hidden"); // a side by side line: a screen reader says what has the focus
+      at.focus();
+    };
+    const vis = [...t.rows].filter(r => r.matches("tr.gap:not(.gout)"));
+    const gap = vis.find(r => out[0].compareDocumentPosition(r) & Node.DOCUMENT_POSITION_FOLLOWING) || vis.at(-1);
+    if (gap) { // the bar says how many there are
+      const bar = $(".gap-bar", gap);
+      $("span", bar).dataset.other = `${n} other ${n === 1 ? "change" : "changes"} in this file`;
+      const show = Object.assign(document.createElement("button"), { type: "button", className: "btn gx-oth", textContent: "Show", onclick });
+      Object.assign(show.dataset, { variant: "outline", size: "xs" });
+      bar.append(show);
+    } else { // no bar to count them in
+      $(".diff", el).before(Object.assign(document.createElement("button"), { type: "button", className: "gother", onclick,
+        innerHTML: `<span>${n} other ${n === 1 ? "hunk" : "hunks"} in this file</span><span class="btn" data-variant="outline" data-size="sm">Show</span>` }));
+    }
+  };
+  document.addEventListener("diff:rows", e => { // the gap whose bar had Show is all shown: another place for it
+    const t = e.detail.table, el = t.closest(".file");
+    if (el && !$(".gother", el) && !$(".gx-oth", t)) offer(el); // in the table: the drawn split still has a copy
+  });
   const unpick = (el, keepMark) => { // every hunk again: Show, or the file back in the report (its mark and opened folds go too)
     if (!keepMark) {
       $(".gmark", el)?.remove();
@@ -686,11 +694,11 @@ html.gkb .gv *, html.gkb .gv *::before { animation-duration: 0s !important; tran
       for (const r of $$("tr.eout", el)) r.classList.remove("eout");
       for (const f of $$("tbody.gopen", el)) { f.classList.remove("open", "gopen"); $(".fold-toggle", f).setAttribute("aria-expanded", false); }
     }
-    const o = $(".gother", el) || $(".gx-oth", el);
-    for (const x of $$(".gx-oth", el)) x.remove();
+    const out = $$("tr.gout", el);
+    for (const x of $$(".gother, .gx-oth", el)) x.remove();
     for (const x of $$(".gap-bar > span[data-other]", el)) delete x.dataset.other;
-    if (o) { o.remove(); for (const r of $$("tr.gout", el)) r.classList.remove("gout"); }
-    if (o || !keepMark) window.inSplit?.($("table[data-path]", el));
+    for (const r of out) r.classList.remove("gout");
+    if (out.length || !keepMark) window.inSplit?.($("table[data-path]", el));
   };
   const show = () => {
     let h = location.hash.slice(1);
@@ -977,10 +985,11 @@ html.gkb .gv *, html.gkb .gv *::before { animation-duration: 0s !important; tran
     grb.setPointerCapture(e.pointerId);
     let x = e.clientX, y = e.clientY, moved = 0;
     dragged = false;
+    const upDown = full(fig) || fig.cv.y < 0 || fig.cv.y + fig.cv.h * fig.cv.k > grb.clientHeight; // else all of it shows: the page scrolls up and down
     const move = ev => {
       moved += Math.abs(ev.clientX - x) + Math.abs(ev.clientY - y);
       fig.cv.x += ev.clientX - x;
-      if (full(fig)) fig.cv.y += ev.clientY - y; // in the page it pans sideways: the page scrolls it up and down
+      if (upDown) fig.cv.y += ev.clientY - y;
       x = ev.clientX;
       y = ev.clientY;
       if (moved > 4) { dragged = true; grb.classList.add("pan"); }
@@ -1102,7 +1111,7 @@ html.gkb .gv *, html.gkb .gv *::before { animation-duration: 0s !important; tran
     const a = e.target.closest("a[href^='#']"), on = $(".gpage.on", gv);
     let to = a?.getAttribute("href").slice(1);
     try { to = decodeURIComponent(to); } catch {}
-    if (!a || !on || !gv.contains(a) || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || ["", "guide", "guide-files", "changes"].includes(to) || /^stop-\d+$/.test(to)) return;
+    if (!a || !on || !gv.contains(a) || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || ["", "guide", "guide-files", "guide-route", "changes"].includes(to) || /^stop-\d+$/.test(to)) return;
     back = { page: on.id, to, y: app.sc().scrollTop };
     chip.href = on.dataset.stop ? "#" + on.id : on.id === "g-files" ? "#guide-files" : "#guide";
     chip.textContent = on.dataset.stop ? "← Back to stop " + on.dataset.stop : on.id === "g-files" ? "← Back to the files" : "← Back to the overview";
@@ -1341,6 +1350,7 @@ cards, the minimap, search and the keys. Runs inside guidejs: $, $$, gv, root, g
     if (!r) return;
     if (r.matches(".gout")) $(".gx-oth, .gother", s)?.click();
     if (r.matches(".eout")) for (const c of $$("tr.gx-ent.shut", t)) efold(c, false);
+    if (r.matches("tbody.fold:not(.open) tr")) $(".fold-toggle", r.closest("tbody")).click();
     (window.inSplit?.(r) || r).scrollIntoView({ block: "center" });
   };
   let pending = null; // [path, line, old] to land on once the page is turned
@@ -1583,6 +1593,7 @@ cards, the minimap, search and the keys. Runs inside guidejs: $, $$, gv, root, g
     }
     return out;
   };
+  document.addEventListener("diff:rows", () => { index = null; }); // the lines a gap showed are found too
   const mark = (t, s) => { const i = s ? t.toLowerCase().indexOf(s) : -1; return i < 0 ? esc(t) : esc(t.slice(0, i)) + `<mark>${esc(t.slice(i, i + s.length))}</mark>` + esc(t.slice(i + s.length)); };
   const near = (t, s) => { const i = t.toLowerCase().indexOf(s); return i > 40 ? "…" + t.slice(i - 30) : t; }; // a hit far to the right stays in view
   const list = () => {
@@ -1672,7 +1683,7 @@ cards, the minimap, search and the keys. Runs inside guidejs: $, $$, gv, root, g
       set(l ? "diffharbor:gl" : "diffharbor:gc", w + "px");
     };
     g.addEventListener("pointermove", move);
-    g.addEventListener("pointerup", () => { g.removeEventListener("pointermove", move); g.classList.remove("on"); mm(); }, { once: true });
+    g.addEventListener("lostpointercapture", () => { g.removeEventListener("pointermove", move); g.classList.remove("on"); mm(); }, { once: true });
   });
 
   // arrows move inside a toggle group before ← → turn the page
@@ -1747,9 +1758,9 @@ cards, the minimap, search and the keys. Runs inside guidejs: $, $$, gv, root, g
       case "showws": apply("ws", false); break;
       case "findings": ctx(true, true); $('.gx-ct [value="fnd"] button', cp())?.click(); break;
       case "follow": follow = !follow; b.setAttribute("aria-pressed", follow); track(); break;
-      case "cback": for (const x of cards()) { see(x, false); set(seenKey(x), "0"); } tally(); sc().scrollTop = 0; $(".gx-cards", cp()).scrollTop = 0; break;
+      case "cback": for (const x of $$(".gx-cw", cp())) { see(x, false); set(seenKey(x), "0"); } tally(); sc().scrollTop = 0; $(".gx-cards", cp()).scrollTop = 0; break;
       case "cfold": shut(w, !w.classList.contains("shut")); break;
-      case "cfoldall": for (const x of cards()) shut(x, true); break;
+      case "cfoldall": for (const x of $$(".gx-cw", cp())) shut(x, true); break;
       case "seen": { const v = !w.classList.contains("seen"); see(w, v); set(seenKey(w), v ? "1" : "0"); tally(); break; }
       case "details": case "desc": { const o = b.getAttribute("aria-expanded") !== "true", x = document.getElementById(b.getAttribute("aria-controls")); b.setAttribute("aria-expanded", o); if (b.dataset.gx === "desc") { x.classList.toggle("all", o); b.lastChild.textContent = o ? "Show less" : "Show full description"; } else x.hidden = !o; break; }
     }

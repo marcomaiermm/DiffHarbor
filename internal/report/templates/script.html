@@ -845,7 +845,6 @@
           return r;
         });
         row[where](...rs);
-        document.dispatchEvent(new CustomEvent("diff:rows", { detail: { table: t, rows: rs } }));
         return rs;
       };
       // the buttons are made once and hidden when they don't fit: the one clicked keeps the focus, else Show N
@@ -861,6 +860,7 @@
           e.stopPropagation();
           const had = row.contains(document.activeElement), rs = act();
           draw();
+          document.dispatchEvent(new CustomEvent("diff:rows", { detail: { table: t, rows: rs } }));
           if (had && !row.isConnected) rs[0].cells[2].tabIndex = -1, rs[0].cells[2].focus();
           else if (had && b.hidden) all.focus();
         };
