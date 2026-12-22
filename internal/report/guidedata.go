@@ -338,72 +338,133 @@ func kindOf(kw string) string {
 	return "type"
 }
 
+// moveEnd is a declaration that may be one end of a move: removed or added at path:at, the nth of all.
+type moveEnd struct {
+	*gentity
+	path  string
+	at, n int
+	lines []string // its text's, sorted: what share reads
+}
+
+// movePair is a move's two ends and the share of their lines that match.
+type movePair struct {
+	r, a  *moveEnd
+	share float64
+}
+
 // pairMoves pairs each removed declaration with an added one of its kind and name in another file, or the same file
 // moveApart lines away, moveShare of whose lines match at least, the closest pairs first; both turn "moved". The
 // move is listed at both files.
 func pairMoves(es map[string][]gentity) map[string][]gmove {
-	type pair struct {
-		r, a  *gentity
-		p, q  string // their files
-		share float64
-	}
-	var pairs []pair
-	paths := slices.Sorted(maps.Keys(es))
-	for _, p := range paths {
+	groups := map[[2]string][2][]*moveEnd{} // by kind and name: the removed ones, the added ones
+	n := 0
+	for _, p := range slices.Sorted(maps.Keys(es)) {
 		for i := range es[p] {
-			r := &es[p][i]
-			if r.Change != "removed" {
+			e := &es[p][i]
+			if e.Change != "removed" && e.Change != "added" {
 				continue
 			}
-			for _, q := range paths {
-				for j := range es[q] {
-					a := &es[q][j]
-					if a.Change != "added" || a.kw != r.kw || bare(a.Name) != bare(r.Name) || p == q && abs(a.To[0]-r.From[0]) < moveApart {
-						continue
-					}
-					if s := share(r.text, a.text); s >= moveShare {
-						pairs = append(pairs, pair{r, a, p, q, s})
-					}
-				}
+			side, at := 0, e.From[0]
+			if e.Change == "added" {
+				side, at = 1, e.To[0]
 			}
+			k := [2]string{e.kw, bare(e.Name)}
+			g := groups[k]
+			g[side] = append(g[side], &moveEnd{gentity: e, path: p, at: at, n: n})
+			groups[k], n = g, n+1
 		}
 	}
-	slices.SortStableFunc(pairs, func(x, y pair) int { return cmp.Compare(y.share, x.share) })
+	var pairs []movePair
+	for _, g := range groups {
+		pairs = append(pairs, pairGroup(g)...)
+	}
+	slices.SortFunc(pairs, func(x, y movePair) int { return cmp.Or(cmp.Compare(y.share, x.share), x.r.n-y.r.n) })
 	out := map[string][]gmove{}
 	for _, x := range pairs {
-		if x.r.Change == "moved" || x.a.Change == "moved" {
-			continue
-		}
-		x.r.Change, x.a.Change = "moved", "moved"
 		m := gmove{
-			Name: x.r.Name, From: x.p + ":" + strconv.Itoa(x.r.From[0]), To: x.q + ":" + strconv.Itoa(x.a.To[0]),
+			Name: x.r.Name, From: x.r.path + ":" + strconv.Itoa(x.r.at), To: x.a.path + ":" + strconv.Itoa(x.a.at),
 			Lines: x.a.To[1] - x.a.To[0] + 1, Exact: slices.Equal(x.r.text, x.a.text),
 		}
-		out[x.p] = append(out[x.p], m)
-		if x.q != x.p {
-			out[x.q] = append(out[x.q], m)
+		out[x.r.path] = append(out[x.r.path], m)
+		if x.a.path != x.r.path {
+			out[x.a.path] = append(out[x.a.path], m)
 		}
 	}
 	return out
 }
 
+// pairGroup is the moves among g's removed and added declarations: the pairs a walk over all of them, the closest
+// first, would take. Holding all of them takes memory for removed times added, so it follows a chain instead, each
+// one's closest the next: two that are each other's closest are a move, whatever the rest is.
+func pairGroup(g [2][]*moveEnd) []movePair {
+	if len(g[0]) == 0 || len(g[1]) == 0 {
+		return nil
+	}
+	for _, e := range slices.Concat(g[0], g[1]) {
+		e.lines = slices.Clone(e.text)
+		slices.Sort(e.lines)
+	}
+	var out []movePair
+	for _, r := range g[0] {
+		if r.Change == "moved" {
+			continue
+		}
+		chain := []*moveEnd{r} // a removed one, an added one, and so on
+		for len(chain) > 0 {
+			last := len(chain) - 1
+			x, most := closest(chain[last], g[1-last%2])
+			if x == nil { // only the first can have none: the others have the one before them
+				break
+			}
+			if last == 0 || x != chain[last-1] {
+				chain = append(chain, x)
+				continue
+			}
+			r, a := x, chain[last]
+			if last%2 == 0 {
+				r, a = a, r
+			}
+			r.Change, a.Change = "moved", "moved"
+			out, chain = append(out, movePair{r, a, most}), chain[:last-1]
+		}
+	}
+	return out
+}
+
+// closest is the one of the other side's declarations of that most of e's lines match, moveShare at least, and that
+// share: the first of several, nil for none. One already moved, or too near to be a move, is left out.
+func closest(e *moveEnd, of []*moveEnd) (best *moveEnd, most float64) {
+	for _, x := range of {
+		if x.Change == "moved" || x.path == e.path && abs(x.at-e.at) < moveApart {
+			continue
+		}
+		if s := share(e.lines, x.lines); s >= moveShare && s > most {
+			best, most = x, s
+		}
+		if most == 1 {
+			break
+		}
+	}
+	return best, most
+}
+
 // bare is a declaration's name without its owner or package.
 func bare(name string) string { return name[strings.LastIndex(name, ".")+1:] }
 
-// share is the part of a's and b's lines, the longer's count, that both have.
+// share is the part of a's and b's lines, both sorted, the longer's count, that both have.
 func share(a, b []string) float64 {
 	if len(a) == 0 || len(b) == 0 {
 		return 0
 	}
-	n := map[string]int{}
-	for _, l := range a {
-		n[l]++
-	}
 	same := 0
-	for _, l := range b {
-		if n[l] > 0 {
-			n[l]--
-			same++
+	for i, j := 0, 0; i < len(a) && j < len(b); {
+		switch cmp.Compare(a[i], b[j]) {
+		case 0:
+			same, i, j = same+1, i+1, j+1
+		case -1:
+			i++
+		default:
+			j++
 		}
 	}
 	return float64(same) / float64(max(len(a), len(b)))
@@ -411,10 +472,13 @@ func share(a, b []string) float64 {
 
 // spanText is src's lines s[0] to s[1], trimmed, the blank ones left out.
 func spanText(src string, s [2]int) []string {
-	ls := strings.Split(src, "\n")
 	var out []string
-	for i := max(s[0], 1); i <= min(s[1], len(ls)); i++ {
-		if t := strings.TrimSpace(ls[i-1]); t != "" {
+	n := 0
+	for l := range strings.SplitSeq(src, "\n") {
+		if n++; n > s[1] {
+			break
+		}
+		if t := strings.TrimSpace(l); n >= s[0] && t != "" {
 			out = append(out, t)
 		}
 	}

@@ -582,22 +582,25 @@ var commonWords = map[string]bool{"get": true, "set": true, "for": true, "with":
 // declEnd is the last line of the declaration that starts at line n of src: its closing bracket at its own indent,
 // else the line before the next one indented no deeper; n when src doesn't have it.
 func declEnd(src string, n int) int {
-	lines := strings.Split(src, "\n")
-	if n < 1 || n > len(lines) {
+	if n < 1 {
 		return n
 	}
-	base := indent(lines[n-1])
-	for i := n; i < len(lines); i++ {
-		t := strings.TrimSpace(lines[i])
-		if t == "" || indent(lines[i]) > base || strings.HasPrefix(t, ")") || strings.HasPrefix(t, "]") { // a signature's own lines
+	i, base := 0, 0
+	for l := range strings.SplitSeq(src, "\n") {
+		if i++; i <= n {
+			base = indent(l) // the last one's: line n's
 			continue
 		}
-		if (strings.HasPrefix(t, "}") || t == "end") && indent(lines[i]) == base {
-			return i + 1
+		t := strings.TrimSpace(l)
+		if t == "" || indent(l) > base || strings.HasPrefix(t, ")") || strings.HasPrefix(t, "]") { // a signature's own lines
+			continue
 		}
-		return i
+		if (strings.HasPrefix(t, "}") || t == "end") && indent(l) == base {
+			return i
+		}
+		return i - 1
 	}
-	return len(lines)
+	return max(i, n) // src's last line; n where src has fewer
 }
 
 // hunkSpans is the new lines each of f's hunks shows, first to last; one that only removes, the line it is at. A
