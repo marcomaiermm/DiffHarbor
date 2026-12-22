@@ -286,6 +286,8 @@ func TestObject(t *testing.T) {
 		{"prose around it", "Done.\n```json\n" + `{"verdicts":[{"i":0,"premise":"a"},{"i":1,"premise":""}]}` + "\n```", true},
 		{"stray empty string", `{"verdicts":[{"i":0,"premise":"a",""},{"i":1,"premise":"",""}]}`, true},
 		{"stray quote", `{"verdicts":[{"i":0,"premise":"a","},{"i":1,"premise":"","}]}`, true},
+		{"stray quote beside a text of one comma", `{"verdicts":[{"i":0,"premise":"a","only":","},{"i":1,"premise":"",""}]}`, true},
+		{"stray quote beside a text that quotes one", `{"verdicts":[{"i":0,"premise":"a","only":"abc\","},{"i":1,"premise":"","}]}`, true},
 		{"cut off", `{"verdicts":[{"i":0,"premise":"a"},{"i":1,"pre`, false},
 		{"no object", "nothing found", false},
 	} {
