@@ -59,6 +59,7 @@ func (p *skipPR) Notes() ([]forge.Note, error) {
 }
 func (p *skipPR) Status(_, state, desc string)          { p.status = state + " " + desc }
 func (p *skipPR) Note(_ int64, b string) (int64, error) { p.notes = append(p.notes, b); return 1, nil }
+func (*skipPR) CanWrite(login string) (bool, error)     { return login != "", nil }
 
 // A PR into a branch neither the default nor in base_branches gets no review, but a green status.
 func TestReviewSkipsBaseBranch(t *testing.T) {
@@ -68,8 +69,19 @@ func TestReviewSkipsBaseBranch(t *testing.T) {
 	e.Repository.DefaultBranch = "main"
 	e.PullRequest.State, e.PullRequest.Head.SHA, e.PullRequest.Base.Ref = "open", strings.Repeat("a", 40), "prod"
 	if err := Review(t.Context(), f, e, ""); err != nil || pr.status != "success Skipped: base branch" || len(pr.notes) != 1 ||
-		!strings.Contains(pr.notes[0], "Review skipped:** base branch `prod`") {
-		t.Fatalf("%v %q %q", err, pr.status, pr.notes)
+		!strings.Contains(pr.notes[0], "Review skipped:** base branch `prod`") || strings.Contains(pr.notes[0], "Review again") {
+		t.Fatalf("%v %q %q", err, pr.status, pr.notes) // the banner says how to ask: no box before a review
+	}
+}
+
+// The walkthrough a bot that answers comments loads carries the box for another review; a CI job's has none.
+func TestWalkthroughBox(t *testing.T) {
+	s, err := walkthrough(skipForge{pr: &skipPR{}}, &skipPR{})
+	if err != nil || s.Again != forge.AskAgain("bot") {
+		t.Fatalf("%v %q", err, s.Again)
+	}
+	if s, err = walkthrough(ciForge{}, &skipPR{}); err != nil || s.Again != "" {
+		t.Fatalf("CI: %v %q", err, s.Again)
 	}
 }
 
@@ -78,14 +90,15 @@ type ciForge struct{ skipForge }
 
 func (ciForge) Bot() string { return "" }
 
-// A CI job answers no comments: its walkthrough asks for a re-run of the job instead of `@bot review`.
+// A CI job answers no comments: its walkthrough asks for a re-run of the job instead of `@bot review`, and has no box.
 func TestReviewSkipCI(t *testing.T) {
 	pr := &skipPR{}
 	e := &forge.Event{Action: "opened"}
 	e.Repository.DefaultBranch = "main"
 	e.PullRequest.State, e.PullRequest.Head.SHA, e.PullRequest.Base.Ref = "open", strings.Repeat("a", 40), "prod"
 	if err := Review(t.Context(), ciForge{skipForge{pr: pr}}, e, ""); err != nil || len(pr.notes) != 1 ||
-		!strings.Contains(pr.notes[0], "For a review, re-run the DiffHarbor job.") || strings.Contains(pr.notes[0], "@bot") {
+		!strings.Contains(pr.notes[0], "For a review, re-run the DiffHarbor job.") || strings.Contains(pr.notes[0], "@bot") ||
+		strings.Contains(pr.notes[0], "Review again") {
 		t.Fatalf("%v %q", err, pr.notes)
 	}
 }
@@ -858,6 +871,27 @@ func TestReviewProfile(t *testing.T) {
 		e.PullRequest.State, e.PullRequest.Draft, e.PullRequest.Body, e.PullRequest.Head.SHA = "open", true, c.body, strings.Repeat("a", 40)
 		if err := Review(t.Context(), skipForge{pr: pr}, e, c.cmd); err != nil || inline(pr.settings) != c.want {
 			t.Errorf("%+v: %v %s", c, err, inline(pr.settings))
+		}
+	}
+}
+
+// A ticked box of the walkthrough asks for a review: AskAgain's a full one, AskLarge's one in parts. GitLab's edit has
+// no from and names nobody; on any other forge an edit by nobody asks for nothing.
+func TestChatTickedBox(t *testing.T) {
+	again, large := forge.AskAgain("bot"), forge.AskLarge(9, 9, 2, true, "bot")
+	tick := func(s string) string { return strings.Replace(s, "- [ ]", "- [x]", 1) }
+	for _, c := range []struct{ forge, from, to, sender, want string }{
+		{"gitlab", "", tick(again), "", "manual"},
+		{"github", again, tick(again), "", "edited"},
+		{"github", again + "\n" + large, tick(again) + "\n" + large, "ann", "manual"},
+		{"github", again + "\n" + large, again + "\n" + tick(large), "ann", "large"},
+	} {
+		pr := &skipPR{cfg: `{"drafts":"off"}`}
+		e := &forge.Event{Forge: c.forge, Kind: "issue_comment", Action: "edited"}
+		e.Comment.Body, e.Changes.Body.From, e.Sender.Login = c.to, c.from, c.sender
+		e.PullRequest.State, e.PullRequest.Draft, e.PullRequest.Head.SHA = "open", true, strings.Repeat("a", 40)
+		if err := Chat(t.Context(), skipForge{pr: pr}, regexp.MustCompile(`@bot`), e); err != nil || e.Action != c.want {
+			t.Errorf("%q → %q: %v %q", c.from, c.to, err, e.Action)
 		}
 	}
 }

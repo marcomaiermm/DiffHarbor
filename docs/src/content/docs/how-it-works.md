@@ -114,6 +114,8 @@ Runners for both:
 | `@<bot> learnings` | Lists the saved learnings of the repo and its owner. |
 | `@<bot> forget <text>` | Drops the learnings and declined findings containing the text. Only owners and members drop the owner's. |
 
+After a review the walkthrough ends with a box, **Review again**: ticking it does what `@<bot> review` does, and the review clears it. Ticking it edits the bot's comment, which GitHub and Forgejo allow everyone with write access and GitLab only maintainers and owners; anyone else comments instead.
+
 ## Learnings
 
 When a maintainer corrects the bot or states a convention, the bot saves the rule.

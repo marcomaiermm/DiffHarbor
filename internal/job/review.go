@@ -91,7 +91,7 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 		}
 		return nil // ready_for_review brings the review
 	}
-	s, err := forge.LoadSticky(p)
+	s, err := walkthrough(f, p)
 	if err != nil {
 		return err
 	}
@@ -707,7 +707,7 @@ func GiveUp(f forge.Forge, e *forge.Event, tries int) error {
 	if e.PullRequest.Head.SHA != queued {
 		return ErrMoved
 	}
-	s, err := forge.LoadSticky(p)
+	s, err := walkthrough(f, p)
 	if err != nil {
 		return err
 	}
@@ -741,6 +741,15 @@ func again(f forge.Forge) string {
 		return "re-run the DiffHarbor job"
 	}
 	return fmt.Sprintf("comment `@%s review`", f.Bot())
+}
+
+// walkthrough loads the PR's walkthrough, with AskAgain's box where the bot answers comments: a CI job's has none.
+func walkthrough(f forge.Forge, p forge.PR) (*forge.Sticky, error) {
+	s, err := forge.LoadSticky(p)
+	if err == nil && listens(f) {
+		s.Again = forge.AskAgain(f.Bot())
+	}
+	return s, err
 }
 
 // ReviewAuthors is REVIEW_AUTHORS: the logins whose PRs get reviewed without asking on every repo, each forge:login

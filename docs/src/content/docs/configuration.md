@@ -62,7 +62,8 @@ Differences to GitHub:
 
 - Findings are diff discussions, published as one review (`GITLAB_FINDINGS`), and fixes are `suggestion:-N+0` blocks.
 - A finding GitLab refuses to place goes into the summary note.
-- Large MRs in parts start with `@<bot> review all`. There is no checkbox.
+- Large MRs in parts start with `@<bot> review all`. There is no checkbox for it.
+- Only maintainers and owners can tick the walkthrough's **Review again** box: GitLab lets developers edit no one else's comment. They comment `@<bot> review`.
 - No redelivery. GitLab retries a failed webhook only briefly.
 - Maintainers count as members, Developers as collaborators.
 

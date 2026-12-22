@@ -31,6 +31,8 @@ var (
 	APIURL = "https://gitlab.com/api/v4"
 	// Bot is the token's user: @Bot in an MR comment talks to the bot.
 	Bot string
+	// BotID is its id: a note event names a note's author by it.
+	BotID int64
 	// Name is its display name: people type @Name when they skip the autocomplete.
 	Name string
 	// aliases are the bot's former usernames, GITLAB_BOT_ALIASES: their notes read as ours, but only Bot's are edited.
@@ -70,13 +72,14 @@ func Login(cfg Config) (*Hub, error) {
 	}
 	readToken = cfg.ReadToken // unset: git fetches with token, which stays in the vault like this one
 	var u struct {
+		ID       int64  `json:"id"`
 		Username string `json:"username"`
 		Name     string `json:"name"`
 	}
 	if err := call("GET", "/user", nil, &u); err != nil || u.Username == "" {
 		return nil, fmt.Errorf("gitlab GET /user: %w", err)
 	}
-	Bot, Name = u.Username, u.Name
+	Bot, BotID, Name = u.Username, u.ID, u.Name
 	aliases = nil
 	for a := range strings.SplitSeq(cfg.Aliases, ",") {
 		if a = strings.TrimPrefix(strings.TrimSpace(a), "@"); a != "" && !strings.EqualFold(a, Bot) {
@@ -95,7 +98,7 @@ func alias(user string) bool {
 // Bot is the token user's username.
 func (*Hub) Bot() string { return Bot }
 
-// Boxes is false: GitLab lets only a comment's author tick its boxes.
+// Boxes is false: GitLab lets only a comment's author and the maintainers tick its boxes, the developers not.
 func (*Hub) Boxes() bool { return false }
 
 // Instance is GITLAB_URL's host and path.
@@ -396,6 +399,7 @@ func (h *Hub) Parse(hd http.Header, body []byte) (*forge.Event, error) {
 			Type         string `json:"type"` // DiffNote, DiscussionNote; "" for a top-level comment
 			Discussion   string `json:"discussion_id"`
 			Action       string `json:"action"` // create, update; "" before GitLab 15
+			AuthorID     int64  `json:"author_id"`
 			Position     *struct {
 				NewPath string `json:"new_path"`
 			} `json:"position"`
@@ -403,8 +407,8 @@ func (h *Hub) Parse(hd http.Header, body []byte) (*forge.Event, error) {
 		if err := json.Unmarshal(w.Attrs, &a); err != nil {
 			return nil, err
 		}
-		if a.NoteableType != "MergeRequest" || a.Action == "update" {
-			return nil, nil // GitLab lets only the author tick a box in a note: no edits to watch
+		if a.NoteableType != "MergeRequest" || a.Action == "update" && a.AuthorID != BotID {
+			return nil, nil // of the edits only ours count: a maintainer may have ticked the walkthrough's box
 		}
 		w.MR.fill(e)
 		e.Kind, e.Action = "pull_request_review_comment", "created"
@@ -416,6 +420,12 @@ func (h *Hub) Parse(hd http.Header, body []byte) (*forge.Event, error) {
 		c.ID, c.Body, c.Discussion, c.User.Login = a.ID, a.Note, a.Discussion, w.User.Username
 		if a.Position != nil {
 			c.Path = a.Position.NewPath
+		}
+		if a.Action == "update" {
+			// The event's user is the note's author, us, not who edited it: the server goes by the ticked box
+			// (forge.AgainTicked), which only maintainers can tick and our renders never do.
+			e.Action, e.Sender.Login, c.User.Login, c.User.Type, c.Ours = "edited", "", Bot, "Bot", true
+			return e, nil
 		}
 		c.Ours = w.User.Username == Bot || alias(w.User.Username)
 		if c.Ours || otherBot.MatchString(w.User.Username) {

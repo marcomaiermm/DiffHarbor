@@ -572,3 +572,31 @@ func TestIssue(t *testing.T) {
 		}
 	}
 }
+
+// A box ticked in our walkthrough comes with the old body and who ticked it.
+func TestTickedBox(t *testing.T) {
+	bot := Bot
+	Bot = "dhbot"
+	t.Cleanup(func() { Bot = bot })
+	box := forge.AskAgain(Bot)
+	body, err := json.Marshal(map[string]any{
+		"action": "edited", "is_pull": true,
+		"issue":      map[string]any{"number": 3, "pull_request": map[string]any{}},
+		"comment":    map[string]any{"id": 9, "body": strings.Replace(box, "[ ]", "[x]", 1), "user": map[string]any{"login": "dhbot"}},
+		"changes":    map[string]any{"body": map[string]any{"from": box}},
+		"repository": map[string]any{"id": 5, "full_name": "o/r"},
+		"sender":     map[string]any{"login": "ann"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hd := signed(string(body))
+	hd.Set("X-Forgejo-Event", "issue_comment")
+	e, err := (&Hub{"s"}).Parse(hd, body)
+	if err != nil || e == nil {
+		t.Fatal(e, err)
+	}
+	if !e.Comment.Ours || e.Sender.Login != "ann" || e.Sender.Type == "Bot" || !forge.AgainTicked(e.Changes.Body.From, e.Comment.Body) {
+		t.Fatalf("%+v", e)
+	}
+}

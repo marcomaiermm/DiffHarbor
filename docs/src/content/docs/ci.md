@@ -103,7 +103,7 @@ The job writes `diffharbor-report.html` into its working directory. The page car
 
 ## What needs the server
 
-- Answers to comments and in finding threads, `@<bot>` commands, learnings and outcome stats.
+- Answers to comments and in finding threads, `@<bot>` commands and the walkthrough's **Review again** box, learnings and outcome stats.
 - `review all` for large PRs: a CI job reviews code first up to the size limit.
 - Caches: each run starts cold, so the checks install the PR's dependencies every time.
 

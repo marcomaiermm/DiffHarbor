@@ -81,16 +81,24 @@ type Sticky struct {
 	id      int64
 	State   State
 	Ask     string        // AskLarge's box under the banner, "" = none
+	Again   string        // AskAgain's box above the footer, "" = none
 	Outline *diff.Outline // of this review's whole diff: tests and mechanical edits folded away; nil = not known yet
 }
 
-const largeMark = "<!-- diffharbor:large -->"
+const (
+	largeMark = "<!-- diffharbor:large -->"
+	againMark = "<!-- diffharbor:again -->"
+)
 
-var largeBox = regexp.MustCompile(`(?m)^- \[([ xX])\] .*` + largeMark)
+var (
+	largeBox = regexp.MustCompile(`(?m)^- \[([ xX])\] .*` + largeMark)
+	againBox = regexp.MustCompile(`(?m)^- \[([ xX])\] .*` + againMark)
+)
 
 // AskLarge offers a review of the changed files in parts. On GitHub (box) it is a box: ticking it edits our
 // comment, which GitHub allows only users with write access, and sends an issue_comment "edited" webhook.
-// GitLab lets only the author tick boxes in a comment, so there it asks for a `@bot review all` comment.
+// GitLab lets only the author and maintainers tick boxes in a comment, developers not, so there it asks for a
+// `@bot review all` comment.
 func AskLarge(files, all, parts int, box bool, bot string) string {
 	what := fmt.Sprintf("all %d files", all)
 	if files < all {
@@ -106,6 +114,20 @@ func AskLarge(files, all, parts int, box bool, bot string) string {
 func LargeTicked(from, to string) bool {
 	f, t := largeBox.FindStringSubmatch(from), largeBox.FindStringSubmatch(to)
 	return f != nil && t != nil && f[1] == " " && t[1] != " "
+}
+
+// AskAgain is the walkthrough's box for a full review, as `@bot review` asks for one. Ticking it edits our comment,
+// which GitHub and Forgejo allow users with write access and GitLab the maintainers; anyone else comments. Only a
+// finished review shows it (render): the review's first render drops it, its last shows it unticked.
+func AskAgain(bot string) string {
+	return fmt.Sprintf("- [ ] **Review again**, or comment `@%s review` %s", bot, againMark)
+}
+
+// AgainTicked reports whether an edit of our walkthrough from → to ticked the AskAgain box. A GitLab note event has
+// no from (""): there a ticked box counts, as our renders never tick it.
+func AgainTicked(from, to string) bool {
+	f, t := againBox.FindStringSubmatch(from), againBox.FindStringSubmatch(to)
+	return t != nil && t[1] != " " && (from == "" || f != nil && f[1] == " ")
 }
 
 // LoadSticky finds the walkthrough comment. Only our bot's comment counts: its state decides what gets re-reviewed.
@@ -205,8 +227,9 @@ func (r Risk) String() string {
 const shown = 15
 
 // render: banner on top, what a person has to look at, then the walkthrough of the last finished review with
-// tests, data, docs and mechanical edits folded, the state hidden at the end.
-func (st State) render(banner, ask, footer string, o *diff.Outline) string {
+// tests, data, docs and mechanical edits folded, the box for another review under a footer's review, the state hidden
+// at the end.
+func (st State) render(banner, ask, again, footer string, o *diff.Outline) string {
 	var b strings.Builder
 	b.WriteString(stickyMark + "\n")
 	if banner != "" {
@@ -223,7 +246,8 @@ func (st State) render(banner, ask, footer string, o *diff.Outline) string {
 			fmt.Fprintf(&b, "📖 **[Read this PR with the report](%s)**: reading order with the diff, commits, tests as cases\n\n", st.Report)
 		}
 		if s := st.Story; s.Before != "" && s.After != "" {
-			fmt.Fprintf(&b, "**Before:** %s\n**After:** %s\n\n", text.OneLine(s.Before, 300), text.OneLine(s.After, 300))
+			// a backslash breaks the line on GitLab too, which joins two lines a plain newline separates
+			fmt.Fprintf(&b, "**Before:** %s\\\n**After:** %s\n\n", text.OneLine(s.Before, 300), text.OneLine(s.After, 300))
 		}
 		if len(st.Decisions) > 0 {
 			b.WriteString("**For you to decide**\n")
@@ -293,11 +317,16 @@ func (st State) render(banner, ask, footer string, o *diff.Outline) string {
 		if st.Effort > 0 && st.Effort < len(effort) {
 			w.WriteString("**Estimated code review effort:** " + effort[st.Effort] + "\n\n")
 		}
-		b.WriteString(fold("<strong>Walkthrough</strong>", strings.TrimSpace(w.String()), true, false) + "\n\n")
+		if walk := strings.TrimSpace(w.String()); walk != "" { // nothing to review: no empty fold
+			b.WriteString(fold("<strong>Walkthrough</strong>", walk, true, false) + "\n\n")
+		}
 		if st.Risk != nil {
 			fmt.Fprintf(&b, "**Merge Risk:** %s · up to `%s`\n\n", st.Risk, st.SHA[:min(len(st.SHA), 7)])
 		}
 		b.WriteString(st.findings())
+	}
+	if again != "" && footer != "" { // after a review: a banner alone (reviewing, skipped, failed) says what to do
+		b.WriteString(again + "\n\n")
 	}
 	if st.Replaces != "" {
 		b.WriteString("<sub>" + st.Replaces + "</sub>\n\n")
@@ -484,7 +513,7 @@ func (s *Sticky) Write(banner, footer string) {
 
 // Post is Write for a caller whose job is the comment.
 func (s *Sticky) Post(banner, footer string) error {
-	id, err := s.pr.Note(s.id, s.State.render(banner, s.Ask, footer, s.Outline))
+	id, err := s.pr.Note(s.id, s.State.render(banner, s.Ask, s.Again, footer, s.Outline))
 	if err != nil {
 		return err
 	}

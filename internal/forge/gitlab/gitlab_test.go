@@ -78,6 +78,18 @@ func TestParse(t *testing.T) {
 	if e, err = h.Parse(hd, []byte(top)); err != nil || e.Kind != "issue_comment" || e.Issue.Number != 3 || e.Issue.PullRequest == nil {
 		t.Fatalf("mention: %+v %v", e, err)
 	}
+	// An edit of our note is our comment edited by nobody named: GitLab sends the author as user. Others' aren't watched.
+	defer func(id int64) { BotID = id }(BotID)
+	BotID = 9
+	edit := `{"object_kind":"note","user":{"id":9,"username":"review-bot"},"project":{"id":5,"path_with_namespace":"g/s/p"},"merge_request":{"iid":3},
+"object_attributes":{"id":4,"note":"- [x] **Review again**","noteable_type":"MergeRequest","type":null,"action":"update","author_id":9}}`
+	if e, err = h.Parse(hd, []byte(edit)); err != nil || e == nil || e.Kind != "issue_comment" || e.Action != "edited" || e.Issue.Number != 3 ||
+		!e.Comment.Ours || e.Comment.ID != 4 || e.Sender.Login != "" {
+		t.Fatalf("edit: %+v %v", e, err)
+	}
+	if e, err = h.Parse(hd, []byte(strings.Replace(edit, `"author_id":9`, `"author_id":7`, 1))); e != nil || err != nil {
+		t.Fatalf("someone else's note edited: %+v %v", e, err)
+	}
 }
 
 func TestOlds(t *testing.T) {
