@@ -59,7 +59,7 @@ func (p *skipPR) Notes() ([]forge.Note, error) {
 }
 func (p *skipPR) Status(_, state, desc string)          { p.status = state + " " + desc }
 func (p *skipPR) Note(_ int64, b string) (int64, error) { p.notes = append(p.notes, b); return 1, nil }
-func (*skipPR) CanWrite(string) (bool, error)           { return true, nil }
+func (*skipPR) CanWrite(login string) (bool, error)     { return login != "", nil }
 
 // A PR into a branch neither the default nor in base_branches gets no review, but a green status.
 func TestReviewSkipsBaseBranch(t *testing.T) {
@@ -876,17 +876,18 @@ func TestReviewProfile(t *testing.T) {
 }
 
 // A ticked box of the walkthrough asks for a review: AskAgain's a full one, AskLarge's one in parts. GitLab's edit has
-// no from and names nobody.
+// no from and names nobody; on any other forge an edit by nobody asks for nothing.
 func TestChatTickedBox(t *testing.T) {
 	again, large := forge.AskAgain("bot"), forge.AskLarge(9, 9, 2, true, "bot")
 	tick := func(s string) string { return strings.Replace(s, "- [ ]", "- [x]", 1) }
-	for _, c := range []struct{ from, to, sender, want string }{
-		{"", tick(again), "", "manual"}, // GitLab
-		{again + "\n" + large, tick(again) + "\n" + large, "ann", "manual"},
-		{again + "\n" + large, again + "\n" + tick(large), "ann", "large"},
+	for _, c := range []struct{ forge, from, to, sender, want string }{
+		{"gitlab", "", tick(again), "", "manual"},
+		{"github", again, tick(again), "", "edited"},
+		{"github", again + "\n" + large, tick(again) + "\n" + large, "ann", "manual"},
+		{"github", again + "\n" + large, again + "\n" + tick(large), "ann", "large"},
 	} {
 		pr := &skipPR{cfg: `{"drafts":"off"}`}
-		e := &forge.Event{Kind: "issue_comment", Action: "edited"}
+		e := &forge.Event{Forge: c.forge, Kind: "issue_comment", Action: "edited"}
 		e.Comment.Body, e.Changes.Body.From, e.Sender.Login = c.to, c.from, c.sender
 		e.PullRequest.State, e.PullRequest.Draft, e.PullRequest.Head.SHA = "open", true, strings.Repeat("a", 40)
 		if err := Chat(t.Context(), skipForge{pr: pr}, regexp.MustCompile(`@bot`), e); err != nil || e.Action != c.want {
