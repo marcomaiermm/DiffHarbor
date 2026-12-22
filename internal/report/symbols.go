@@ -445,7 +445,10 @@ func attribute(ls []string) int {
 		if strings.HasPrefix(t, "#[") {
 			return n
 		}
-		if t == "" || n == 1 && !strings.HasSuffix(t, "]") {
+		if n == 1 && (!strings.HasSuffix(t, "]") || commentLine.MatchString(t)) { // a comment can end in "]" too
+			return 0
+		}
+		if t == "" {
 			return 0
 		}
 	}

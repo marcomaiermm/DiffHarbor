@@ -1014,10 +1014,16 @@ func TestLineDeclsAttribute(t *testing.T) {
 		"several lines": "/// Opens a menu.\n#[derive(\n    Clone,\n    Copy,\n)]\npub enum Trigger {\n    Slash,\n}\n",
 		"above":         "#[derive(Clone)]\n/// Opens a menu.\npub enum Trigger {\n    Slash,\n}\n",
 		"# comment":     "# Opens a menu.\ndef Trigger():\n",
+		"ends in ]":     "#[derive(Clone)]\n/// Opens a [menu]\npub enum Trigger {\n    Slash,\n}\n",
+		"past another":  "#[derive(Clone)]\nstruct A;\n/// Opens a [menu]\npub enum Trigger {\n    Slash,\n}\n",
 	} {
+		want := "Opens a menu."
+		if strings.Contains(src, "[menu]") {
+			want = "Opens a [menu]"
+		}
 		syms := map[string][]Symbol{}
 		lineDecls("a.rs", []byte(src), map[string]bool{"Trigger": true}, syms)
-		if s := syms["Trigger"]; len(s) != 1 || s[0].Doc != "Opens a menu." {
+		if s := syms["Trigger"]; len(s) != 1 || s[0].Doc != want {
 			t.Errorf("%s: %+v", name, s)
 		}
 	}
