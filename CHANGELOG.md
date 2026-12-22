@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.1](https://github.com/marcomaiermm/DiffHarbor/compare/v0.20.0...v0.20.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **report:** keep Rust attributes out of a declaration's description ([#215](https://github.com/marcomaiermm/DiffHarbor/issues/215)) ([90fcc87](https://github.com/marcomaiermm/DiffHarbor/commit/90fcc874931f18924e4c1c1c7d834c4b72ab2983))
+
 ## [0.20.0](https://github.com/marcomaiermm/DiffHarbor/compare/v0.19.1...v0.20.0) (2026-12-22)
 
 
