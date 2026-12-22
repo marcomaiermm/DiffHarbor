@@ -62,7 +62,7 @@ func TestCardTextsInCalls(t *testing.T) {
 
 // The bound is on bytes, a hunk's share on characters: text of several bytes each doesn't go past it.
 func TestCardsPromptBytes(t *testing.T) {
-	hs := slices.Repeat([]Hunk{{At: "a.go:1", Diff: "@@ -1 +1 @@\n+" + strings.Repeat("語", maxCardDiff)}}, 20)
+	hs := slices.Repeat([]Hunk{{At: "a.go:1", Step: strings.Repeat("why ", maxCardsPrompt), Diff: "@@ -1 +1 @@\n+" + strings.Repeat("語", maxCardDiff)}}, 20)
 	if p, n := cardsPrompt("", hs); n < 2 || len(p) > maxCardsPrompt {
 		t.Errorf("%d hunks in %d bytes", n, len(p))
 	}

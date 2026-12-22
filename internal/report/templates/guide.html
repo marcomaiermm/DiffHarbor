@@ -1177,11 +1177,18 @@ cards, the minimap, search and the keys. Runs inside guidejs: $, $$, gv, root, g
   };
   const beside = matchMedia("(min-width: 1280px)"); // narrower, the context panel lies over the page: only on demand
   const ctxAuto = () => ctx(!!cp() && pref[kind(on())] && beside.matches && !gv.classList.contains("fz"));
-  const strip = () => { // the left bar shut to a strip: its buttons say what their icons mean
-    const shut = gv.classList.contains("nl") && !narrow.matches, b = $('.gx-lh [data-gx="left"]', gv);
+  const isStrip = () => gv.classList.contains("nl") && !narrow.matches; // the left bar is shut to a strip
+  const leftTab = () => { // the tab of the page that is on; a strip has no tabs and keeps the stops
+    const lt = $(".gx-lt", gv), files = on()?.id === "g-files" && !isStrip();
+    if (files) $('[value="stops"] > [data-selected]', lt)?.removeAttribute("data-selected"); // the page came with it, and UI SDK only takes back what it set itself
+    lt.setAttribute("value", files ? "files" : "stops");
+  };
+  const strip = () => { // in a strip the buttons say what their icons mean
+    const shut = isStrip(), b = $('.gx-lh [data-gx="left"]', gv);
     b.title = shut ? "Show the sidebar ([)" : "Hide the sidebar ([)";
     b.setAttribute("aria-label", b.title);
     for (const x of $$(".gx-nav, .gx-tool", gv)) x.title = shut ? ($("b", x) || x).textContent.trim() : "";
+    leftTab();
   };
   const left = () => {
     if (narrow.matches) { gv.classList.toggle("ol"); return; }
@@ -1294,8 +1301,8 @@ cards, the minimap, search and the keys. Runs inside guidejs: $, $$, gv, root, g
       const lines = $$("tr.add, tr.del, tr.ctx", t);
       entsOf(h).forEach((x, i) => {
         const old = !(x.To?.[0] > 0), [a, b] = old ? x.From : x.To;
-        const own = lines.filter(r => { const n = num(r, old); return n >= a && n <= b; });
-        let at = own.find(r => !r.matches(".gout")) || own[0]; // a hunk this stop leaves out would hide it
+        const own = r => { const n = num(r, old); return n >= a && n <= b; };
+        let at = lines.find(r => !r.matches(".gout") && own(r)) || lines.find(own); // a hunk this stop leaves out would hide it
         if (!at) return;
         let top = at, mixed = false; // among removed and added lines it goes above them all: side by side they stay paired
         if (at.matches(".add, .del")) for (const d of ["previousElementSibling", "nextElementSibling"]) for (let r = at[d]; r?.matches(".add, .del, .gx-ent, .fnote-row"); r = r[d]) {
@@ -1436,8 +1443,7 @@ cards, the minimap, search and the keys. Runs inside guidejs: $, $$, gv, root, g
     gv.classList.remove("tbh");
     $(".gx-botf", gv).hidden = !shows(p);
     card(null);
-    if (p.id === "g-files") $('[value="stops"] > [data-selected]', lt)?.removeAttribute("data-selected"); // the page came with it, and UI SDK only takes back what it set itself
-    lt.setAttribute("value", p.id === "g-files" ? "files" : "stops");
+    leftTab();
     if (p.id !== "g-files") lastPage = location.hash.slice(1) || "guide";
     const cur2 = $("[data-gxcur]", gv), a = $(`[data-gp="${p.id}"]`, gv);
     cur2.hidden = !p.dataset.stop;

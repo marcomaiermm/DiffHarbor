@@ -107,7 +107,7 @@ func cardsPrompt(summary string, hs []Hunk) (string, int) {
 		entry := fmt.Sprintf("\n[%d] %s\n%s\n", i+1, h.At, Fence(text.Truncate(h.Diff, maxCardDiff)))
 		if i == 0 || h.Step != step {
 			step = h.Step
-			entry = fmt.Sprintf("\n## %s\n%s", cmp.Or(step, "Outside the reading steps"), entry)
+			entry = fmt.Sprintf("\n## %s\n%s", cmp.Or(text.OneLine(step, 600), "Outside the reading steps"), entry)
 		}
 		if i > 0 && b.Len()+len(entry) > maxCardsPrompt {
 			return b.String(), i

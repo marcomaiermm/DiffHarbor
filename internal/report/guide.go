@@ -267,7 +267,8 @@ func (v *view) allFiles(ents map[string][]gentity, moves map[string][]gmove) gst
 	v.countFound(&st)
 	st.Cards = v.stopCards(&st)
 	for _, b := range v.Bares() {
-		st.Files = append(st.Files, gfile{Path: b.Path, Bare: b.What, New: b.Change == "added", Gone: b.Change == "deleted", Renamed: b.Change == "renamed"})
+		_, since := v.Since[b.Path]
+		st.Files = append(st.Files, gfile{Path: b.Path, Bare: b.What, Since: since, New: b.Change == "added", Gone: b.Change == "deleted", Renamed: b.Change == "renamed"})
 	}
 	slices.SortStableFunc(st.Files, func(a, b gfile) int { return byTree(a.Path, b.Path) })
 	return st

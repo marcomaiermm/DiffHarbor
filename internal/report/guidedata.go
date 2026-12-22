@@ -571,9 +571,9 @@ func hunkTexts(f *file) map[[2]int]string {
 }
 
 // SinceLines is, by path, the new lines of the PR's diff raw that the diff since, from the last reviewed head to
-// this one, adds, or removes lines before (after its last one: that one); a file it deletes has none, one whose change
-// it doesn't touch no entry. A file whose change (diff.PatchIDs) is as was says is left out: a rebase marks nothing. nil
-// without since.
+// this one, adds, or removes lines before (after its last one: that one); a file it deletes, renames or changes without
+// lines (diff.Bares) has none, one whose change it doesn't touch no entry. A file whose change (diff.PatchIDs) is as
+// was says is left out: a rebase marks nothing. nil without since.
 func SinceLines(since, raw string, was map[string]string) map[string][]int {
 	if since == "" {
 		return nil
@@ -581,9 +581,16 @@ func SinceLines(since, raw string, was map[string]string) map[string][]int {
 	now := diff.PatchIDs(raw)
 	shown, added := diff.RightLines(raw, true), diff.RightLines(raw, false)
 	out := map[string][]int{}
-	gone := diff.Deleted(raw)
-	for _, p := range diff.Deleted(since) {
-		if slices.Contains(gone, p) {
+	lineless := func(d string) []string {
+		ps := diff.Deleted(d)
+		for _, b := range diff.Bares(d) {
+			ps = append(ps, b.Path)
+		}
+		return ps
+	}
+	inPR := lineless(raw)
+	for _, p := range lineless(since) {
+		if slices.Contains(inPR, p) {
 			out[p] = nil
 		}
 	}

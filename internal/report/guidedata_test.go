@@ -209,6 +209,11 @@ func TestSinceLines(t *testing.T) {
 	if ls, ok := got["c.go"]; !ok || len(ls) != 0 || len(got) != 2 { // base.go went with the base, not with the PR
 		t.Errorf("a file deleted since: %v", got)
 	}
+	logo := "diff --git a/logo.png b/logo.png\ndeleted file mode 100644\nindex 1111111..0000000\nBinary files a/logo.png and /dev/null differ\n"
+	got = SinceLines(logo+strings.ReplaceAll(logo, "logo", "base"), raw+logo, was)
+	if _, ok := got["logo.png"]; !ok || len(got) != 1 {
+		t.Errorf("a binary file deleted since: %v", got)
+	}
 	raw = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1,3 +1,4 @@\n x\n y\n z\n+one\n"
 	since = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1,4 +1,4 @@\n x\n-why\n+y\n z\n one\n"
 	if got := SinceLines(since, raw, was); !slices.Equal(got["a.go"], []int{2}) {
