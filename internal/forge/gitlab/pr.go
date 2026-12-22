@@ -8,6 +8,7 @@ import (
 	"diffharbor/internal/proc"
 	"diffharbor/internal/report"
 	"diffharbor/internal/review"
+	"diffharbor/internal/ticket"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -127,6 +128,22 @@ func (p *pr) Wiki() ([]knowledge.File, error) {
 		}
 	}
 	return fs, nil
+}
+
+func (p *pr) Issue(n int) (*ticket.Ticket, error) {
+	var is struct {
+		Title, Description, State string
+		URL                       string `json:"web_url"`
+		Confidential              bool
+	}
+	err := call("GET", fmt.Sprintf("%s/issues/%d", p.api, n), nil, &is)
+	if errors.Is(err, errNotFound) {
+		return nil, nil
+	}
+	if err != nil || is.Confidential { // the bot may read it, the MR's readers may not
+		return nil, err
+	}
+	return ticket.Issue(is.Title, forge.Redact(is.Description), is.State, is.URL), nil
 }
 
 func (p *pr) Notes() ([]forge.Note, error) {

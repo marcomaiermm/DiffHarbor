@@ -8,6 +8,7 @@ import (
 	"diffharbor/internal/proc"
 	"diffharbor/internal/report"
 	"diffharbor/internal/review"
+	"diffharbor/internal/ticket"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -170,6 +171,22 @@ func (p *pr) copy(ref, at, dst string, calls *int) {
 			log.Println("skill", at+":", err)
 		}
 	}
+}
+
+func (p *pr) Issue(n int) (*ticket.Ticket, error) {
+	var is struct {
+		Title, Body, State string
+		URL                string    `json:"html_url"`
+		PR                 *struct{} `json:"pull_request"`
+	}
+	err := call("GET", fmt.Sprintf("%s/issues/%d", p.repo, n), nil, &is)
+	if errors.Is(err, errNotFound) {
+		return nil, nil
+	}
+	if err != nil || is.PR != nil {
+		return nil, err
+	}
+	return ticket.Issue(is.Title, forge.Redact(is.Body), is.State, is.URL), nil
 }
 
 // Wiki reads the repo's wiki pages, the first 50: one call each. None when the wiki is off.

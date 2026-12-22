@@ -7,6 +7,7 @@ import (
 	"diffharbor/internal/report"
 	"diffharbor/internal/review"
 	"diffharbor/internal/text"
+	"diffharbor/internal/ticket"
 	"errors"
 	"fmt"
 	"log"
@@ -69,6 +70,8 @@ type PR interface {
 	Skills(ref string, dirs []string, dst string)
 	// Wiki returns the repo's wiki pages (markdown), none when the forge can't read them.
 	Wiki() ([]knowledge.File, error)
+	// Issue reads issue n of the repo; nil when there is none, or none to show: a confidential one, a PR's number.
+	Issue(n int) (*ticket.Ticket, error)
 	// Notes are the PR's top-level comments, oldest first.
 	Notes() ([]Note, error)
 	// Note posts a top-level comment (id 0) or edits ours, and returns its id.

@@ -77,6 +77,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  issues: read
 concurrency:
   group: diffharbor-${{ github.event.pull_request.number }}
   cancel-in-progress: true

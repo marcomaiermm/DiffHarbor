@@ -813,3 +813,28 @@ func TestHeader(t *testing.T) {
 		t.Fatalf("api: %+v %v", e.PullRequest, err)
 	}
 }
+
+// A confidential issue is none: the MR's readers may not see what the bot can.
+func TestIssue(t *testing.T) {
+	serve(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/projects/5/issues/12":
+			fmt.Fprint(w, `{"title":"Export","description":"CSV","state":"opened","web_url":"https://gl/g/p/-/issues/12","confidential":false}`)
+		case "/projects/5/issues/13":
+			fmt.Fprint(w, `{"title":"Leak","description":"secret","state":"opened","confidential":true}`)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	e := &forge.Event{Forge: "gitlab"}
+	e.Repository.ID, e.PullRequest.Number = 5, 3
+	p, _ := (&Hub{}).Open(e)
+	if is, err := p.Issue(12); err != nil || is.Title != "Export" || is.Body != "CSV" || is.Done || is.State != "Open" || is.URL != "https://gl/g/p/-/issues/12" {
+		t.Fatalf("%+v %v", is, err)
+	}
+	for _, n := range []int{13, 14} {
+		if is, err := p.Issue(n); is != nil || err != nil {
+			t.Errorf("%d: %+v %v", n, is, err)
+		}
+	}
+}

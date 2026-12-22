@@ -51,7 +51,8 @@ type Settings struct {
 	Rules  Files    `json:"rules"`  // rules in prose, a path or several; default .review/rules.md, else AGENTS.md or CLAUDE.md
 	Skills string   `json:"skills"` // dir of review skills, default .review/skills
 	Checks []string `json:"checks"` // scripts run after the built-in checks, default .review/checks.sh
-	// itsaplan projects whose tickets a PR may name ("WID"); unset = any, [] = none. Never for a PR from a fork.
+	// The tracker's projects whose tickets a PR may name ("WID"); unset = any, [] = none, the repo's own issues
+	// included. Never for a PR from a fork, but for issues.
 	Tickets []string `json:"tickets"`
 	// Reference docs for the review, by glob of changed files: "name" or "name:ref" of a docs adapter (see the docs). Names
 	// only, never URLs or tokens. Unset: off. Only for PRs from the repo itself, and for a private repo unless

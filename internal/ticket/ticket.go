@@ -1,5 +1,5 @@
-// Package ticket reads the itsaplan or Linear issues a PR names: whole for the report, as a prompt section for the
-// review.
+// Package ticket reads the itsaplan or Linear tickets and the forge's own issues a PR names: whole for the report, as a
+// prompt section for the review.
 package ticket
 
 import (
@@ -23,7 +23,8 @@ import (
 // A ticket the PR names ("WID-60" in title, branch or description) goes into the review as what the PR must do.
 // itsaplan: ITSAPLAN_URL (the API) and ITSAPLAN_API_KEY, an agent key with read access to the projects (x-api-key).
 // Linear: LINEAR_API_KEY, a personal API key (read). With both configured TICKET_PROVIDER (itsaplan or linear) must
-// say which one; with one configured it is that one. Unset = no ticket.
+// say which one; with one configured it is that one. Unset = no ticket. The issues of the PR's repo (Issues) need no
+// setting.
 var (
 	client    = &http.Client{Timeout: time.Minute}
 	URL       string
@@ -79,6 +80,62 @@ func Named(projects []string, texts ...string) []string {
 	return keys
 }
 
+// Issues are the PR's repo's own on its forge: "Fixes #12" names one. The zero value has none.
+type Issues struct {
+	Repo string                       // the repo's web address: a PR also names an issue by its URL
+	Get  func(n int) (*Ticket, error) // nil, nil: no issue n, or none a review may show
+}
+
+const issueRef = `(?:https?://[^\s()<>]+/(?:issues|work_items)/|[\w./-]*#)\d{1,9}\b`
+
+var (
+	// the forges' closing keywords, each with one issue or a list ("Closes #4, #6 and #7")
+	closing = regexp.MustCompile(`(?i)\b(?:clos(?:e[sd]?|ing)|fix(?:e[sd]|ing)?|resolv(?:e[sd]?|ing)|implement(?:s|ed|ing)?):?[ \t]+(` +
+		issueRef + `(?:(?:[ \t]*,)?[ \t]*(?:and[ \t]+)?` + issueRef + `)*)`)
+	issue    = regexp.MustCompile(issueRef)
+	comments = regexp.MustCompile(`(?s)<!--.*?(?:-->|$)`)
+)
+
+// Closed is the keys ("#12") of the repo's issues the texts say they close, in order, each once. Another repo's are
+// left out, and what an HTML comment says: PR templates show "Fixes #123" there.
+func (is Issues) Closed(texts ...string) []string {
+	var keys []string
+	for _, t := range texts {
+		for _, m := range closing.FindAllStringSubmatch(comments.ReplaceAllString(t, ""), -1) {
+			for _, ref := range issue.FindAllString(m[1], -1) {
+				i := strings.LastIndexAny(ref, "#/") + 1
+				n, _ := strconv.Atoi(ref[i:])
+				if key := "#" + strconv.Itoa(n); n > 0 && is.own(ref[:i]) && !slices.Contains(keys, key) {
+					keys = append(keys, key)
+				}
+			}
+		}
+	}
+	return keys
+}
+
+// own reports whether what stands before an issue's number, "#", "owner/repo#" or its URL, is the PR's repo.
+func (is Issues) own(at string) bool {
+	repo, at := strings.ToLower(is.Repo), strings.ToLower(at)
+	if name, ok := strings.CutSuffix(at, "#"); ok {
+		return name == "" || strings.Contains(name, "/") && strings.HasSuffix(repo, "/"+name)
+	}
+	rest, ok := strings.CutPrefix(at, repo+"/")
+	return ok && slices.Contains([]string{"issues/", "-/issues/", "-/work_items/"}, rest)
+}
+
+func isIssue(key string) bool { return strings.HasPrefix(key, "#") }
+
+// Issue is a forge's issue as a ticket. Its HTML comments go: a reader of the issue doesn't see them, and they are the
+// template's, or a stranger's words to the model.
+func Issue(title, body, state, url string) *Ticket {
+	t := &Ticket{Title: title, State: "Open", URL: url, Body: strings.TrimSpace(comments.ReplaceAllString(body, ""))}
+	if state == "closed" {
+		t.State, t.Done = "Closed", true
+	}
+	return t
+}
+
 // Found is what Lookup read.
 type Found struct {
 	Keys      []string          // the PR's ticket keys as the texts name them, less those the tracker doesn't know
@@ -91,26 +148,37 @@ type Found struct {
 }
 
 // Lookup reads every ticket of projects (nil = any) that title, branch, the description and the commit subjects
-// name, and the follow-ups the description lists. A ticket's error is kept in Failed and the others are read on.
+// name, every issue they close, and the follow-ups the description lists. A ticket's error is kept in Failed and the
+// others are read on.
 // The prompt section is the first ticket title, branch or description names, cut at 8,000 characters, and up to 3
 // more they name ("closes", "see", links) at 2,000 as context; commits only add to the report.
-func Lookup(ctx context.Context, projects []string, title, branch, body, subjects string) Found {
+func Lookup(ctx context.Context, projects []string, issues Issues, title, branch, body, subjects string) Found {
 	follow, rest := followUps(body)
-	keys := Named(projects, title, branch, rest)
+	named := func(texts ...string) []string {
+		keys := Named(projects, texts...)
+		if issues.Get != nil {
+			keys = append(keys, issues.Closed(texts...)...)
+		}
+		return keys
+	}
+	keys := named(title, branch, rest)
 	prompted := len(keys)
-	for _, k := range Named(projects, subjects) {
+	for _, k := range named(subjects) {
 		if !slices.Contains(keys, k) {
 			keys = append(keys, k)
 		}
 	}
 	f := Found{Keys: keys}
 	provider, err := Active()
-	if provider == "" || err != nil {
+	if err != nil {
+		provider = ""
+	}
+	if provider == "" && !slices.ContainsFunc(keys, isIssue) {
 		return f
 	}
 	ctx, cancel := context.WithTimeout(ctx, lookupTimeout)
 	defer cancel()
-	r := reader{provider: provider, columns: map[string]map[int]column{}}
+	r := reader{provider: provider, issues: issues, columns: map[string]map[int]column{}}
 	f.Keys = nil
 	reads := 0
 	read := func(key string) (*Ticket, string, bool) { // known: false when the tracker has no such ticket
@@ -135,6 +203,10 @@ func Lookup(ctx context.Context, projects []string, title, branch, body, subject
 	nrefs := 0
 	lost := false // a prompted key went unread before the linked ticket was set: the next is no stand-in for it
 	for i, k := range keys {
+		if provider == "" && !isIssue(k) {
+			f.Keys = append(f.Keys, k) // no tracker to ask
+			continue
+		}
 		t, prompt, known := read(k)
 		if !known {
 			continue
@@ -158,6 +230,9 @@ func Lookup(ctx context.Context, projects []string, title, branch, body, subject
 		}
 	}
 	f.Section += refs.String()
+	if provider == "" {
+		follow = ""
+	}
 	for _, k := range Named(projects, follow) {
 		if slices.Contains(keys, k) {
 			continue // a PR's ticket is no follow-up
@@ -184,18 +259,20 @@ func cmpBool(a, b bool) int {
 	return 1
 }
 
-// byKey orders keys by project, then by number: BIS-99 before BIS-100.
+// byKey orders keys by project, then by number: BIS-99 before BIS-100, #99 before #100.
 func byKey(a, b string) int {
-	pa, na, _ := strings.Cut(a, "-")
-	pb, nb, _ := strings.Cut(b, "-")
+	pa, na, _ := strings.Cut(strings.Replace(a, "#", "#-", 1), "-")
+	pb, nb, _ := strings.Cut(strings.Replace(b, "#", "#-", 1), "-")
 	ia, _ := strconv.Atoi(na)
 	ib, _ := strconv.Atoi(nb)
 	return cmp.Or(strings.Compare(pa, pb), cmp.Compare(ia, ib))
 }
 
-// reader reads tickets from one provider; columns caches each itsaplan project's states by column id.
+// reader reads tickets from one provider, and the repo's issues; columns caches each itsaplan project's states by
+// column id.
 type reader struct {
 	provider string
+	issues   Issues
 	columns  map[string]map[int]column
 }
 
@@ -209,9 +286,18 @@ func (r reader) get(ctx context.Context, key string) (*Ticket, string, error) {
 		prompt string
 		err    error
 	)
-	if r.provider == "linear" {
+	switch {
+	case isIssue(key):
+		if err = ctx.Err(); err == nil { // the forge's calls have their own timeouts
+			n, _ := strconv.Atoi(key[1:])
+			t, err = r.issues.Get(n)
+		}
+		if t != nil {
+			prompt = t.Title + "\n\n" + t.Body + "\n"
+		}
+	case r.provider == "linear":
 		t, prompt, err = linear(ctx, key)
-	} else {
+	default:
 		t, prompt, err = r.itsaplan(ctx, key)
 	}
 	if t != nil {
@@ -299,7 +385,7 @@ func (r reader) itsaplan(ctx context.Context, key string) (*Ticket, string, erro
 		fmt.Fprintf(&b, "\n### %s\n\n", c.Title)
 		for _, i := range c.Items {
 			fmt.Fprintf(&b, "- [%s] %s\n", map[bool]string{true: "x", false: " "}[i.Done], i.Content)
-			if title(c.Title) == "done when" {
+			if doneWhen(title(c.Title)) {
 				t.DoneWhen = append(t.DoneWhen, i.Content) // after the description's: see get
 			}
 		}
@@ -454,9 +540,13 @@ func title(s string) string {
 	return strings.ToLower(strings.TrimSpace(strings.TrimSuffix(strings.Trim(strings.TrimSpace(s), "*_"), ":")))
 }
 
+// doneWhen: issue templates call it the acceptance criteria.
+func doneWhen(title string) bool { return title == "done when" || title == "acceptance criteria" }
+
 func lines(md string) []string { return strings.Split(strings.ReplaceAll(md, "\r\n", "\n"), "\n") }
 
-// contract reads a description's sections "Outcome", "Done when" (its list items) and "Notes", the first of each.
+// contract reads a description's sections "Outcome", "Done when" or "Acceptance criteria" (its list items) and "Notes",
+// the first of each.
 func contract(md string) (outcome string, done []string, notes string) {
 	ls := lines(md)
 	var hasDone bool
@@ -465,7 +555,7 @@ func contract(md string) (outcome string, done []string, notes string) {
 		switch {
 		case s.title == "outcome" && outcome == "":
 			outcome = strings.TrimSpace(strings.Join(body, "\n"))
-		case s.title == "done when" && !hasDone:
+		case doneWhen(s.title) && !hasDone:
 			hasDone, done = true, items(body)
 		case s.title == "notes" && notes == "":
 			notes = strings.TrimSpace(strings.Join(body, "\n"))

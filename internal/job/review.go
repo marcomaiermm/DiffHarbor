@@ -303,14 +303,19 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	var docs []review.Doc
 	commits := forge.Redact(review.Messages(ctx, sb))
 	cfg.Authors = review.Authors(ctx, sb)
-	if pr.Head.Repo.ID == e.Repository.ID { // a fork's author could name any ticket and read it in the review, or fetch the internal packages
+	own := pr.Head.Repo.ID == e.Repository.ID // a fork's author could name any ticket and read it in the review, or fetch the internal packages
+	projects := []string{}
+	var subjects []string
+	if own {
+		projects = cfg.Tickets
 		changes = review.Changes(ctx, sb)
-		var subjects []string
 		for _, c := range changes {
 			subjects = append(subjects, c.Subject)
 		}
-		tickets = ticket.Lookup(ctx, cfg.Tickets, pr.Title, pr.Head.Ref, pr.Body, strings.Join(subjects, "\n"))
-		tid, tk = tickets.ID, tickets.Section
+	}
+	tickets = ticket.Lookup(ctx, projects, issues(p, e, cfg, own), pr.Title, pr.Head.Ref, pr.Body, strings.Join(subjects, "\n"))
+	tid, tk = tickets.ID, tickets.Section
+	if own {
 		regs, _ = checks.Registries(e.Owner()) // main checked them
 		// what a doc says reaches the PR's comments: private repos only unless review.json opts in. Before Analyze:
 		// docs reads the checkout as the merge base left it, its checks run the PR's code there.
@@ -788,6 +793,20 @@ func listed(authors []string, f, login string) bool {
 		}
 		return strings.EqualFold(a, login)
 	})
+}
+
+// prPath is what a PR's address has after its repo's.
+var prPath = regexp.MustCompile(`(?:/-)?/(?:pulls?|merge_requests)/\d+$`)
+
+// issues are the repo's own a review may read: none with "tickets": []. For a fork's PR only where whoever sees the
+// repo sees its issues: GitLab can hide a public project's.
+func issues(p forge.PR, e *forge.Event, cfg review.Settings, own bool) ticket.Issues {
+	off := cfg.Tickets != nil && len(cfg.Tickets) == 0
+	readable := own || e.Forge == "github" || e.Forge == "forgejo" && e.PullRequest.Base.Repo.Visibility == "public"
+	if off || !readable {
+		return ticket.Issues{}
+	}
+	return ticket.Issues{Repo: prPath.ReplaceAllString(e.PullRequest.HTMLURL, ""), Get: p.Issue}
 }
 
 // botBranch is the branch of a dependency bump, Renovate's or Dependabot's default prefix; botBody is the

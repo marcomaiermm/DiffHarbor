@@ -2,6 +2,7 @@ package ticket
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -36,12 +37,12 @@ func TestTicket(t *testing.T) {
 	}))
 	defer srv.Close()
 	URL, APIKey = srv.URL, ""
-	if f := Lookup(t.Context(), nil, "x", "me/wid-60-roles", "", ""); f.ID+f.Section != "" || len(asked) > 0 || !slices.Equal(f.Keys, []string{"WID-60"}) {
+	if f := Lookup(t.Context(), nil, Issues{}, "x", "me/wid-60-roles", "", ""); f.ID+f.Section != "" || len(asked) > 0 || !slices.Equal(f.Keys, []string{"WID-60"}) {
 		t.Fatalf("no key: %+v %v", f, asked)
 	}
 	APIKey = "k"
 	defer func() { APIKey = "" }()
-	f := Lookup(t.Context(), nil, "fix UTF-8 names", "me/wid-60-roles", "WID-60", "")
+	f := Lookup(t.Context(), nil, Issues{}, "fix UTF-8 names", "me/wid-60-roles", "WID-60", "")
 	want := "## Linked ticket WID-60: Roles\n\n## Done when\n- tests\n\n### AC\n\n- [x] a\n- [ ] b\n\n### Done when:\n\n- [ ] c\n\n\n"
 	if f.ID != "WID-60" || f.Section != want || !slices.Equal(asked, []string{"/projects/UTF/issues/8", "/projects/WID/issues/60", "/projects/WID"}) {
 		t.Fatalf("got %q, asked %v", f.Section, asked)
@@ -54,13 +55,13 @@ func TestTicket(t *testing.T) {
 		tk.BlockedBy != nil || !slices.Equal(tk.DoneWhen, []string{"tests", "c"}) || tk.Read.IsZero() || tk.Was != "" {
 		t.Fatalf("ticket: %+v", tk)
 	}
-	if f := Lookup(t.Context(), nil, "no key here", "main", "", ""); f.ID+f.Section != "" {
+	if f := Lookup(t.Context(), nil, Issues{}, "no key here", "main", "", ""); f.ID+f.Section != "" {
 		t.Fatalf("none: %q", f.Section)
 	}
-	if f := Lookup(t.Context(), nil, "Roles", "main", "Some text.\n\nCloses WID-60", ""); f.ID != "WID-60" {
+	if f := Lookup(t.Context(), nil, Issues{}, "Roles", "main", "Some text.\n\nCloses WID-60", ""); f.ID != "WID-60" {
 		t.Fatalf("description: %q", f.ID)
 	}
-	f = Lookup(t.Context(), nil, "Login", "feat/wid-61-login", "Needs [WID-60](https://x/WID-60) first, see WID-9.", "")
+	f = Lookup(t.Context(), nil, Issues{}, "Login", "feat/wid-61-login", "Needs [WID-60](https://x/WID-60) first, see WID-9.", "")
 	if f.ID != "WID-61" || !strings.HasPrefix(f.Section, "## Linked ticket WID-61: Login\n\nx\n\n\n## Referenced ticket WID-60 (context, not what this PR must do): Roles\n") {
 		t.Fatalf("branch first, description as reference: %+v", f)
 	}
@@ -68,14 +69,14 @@ func TestTicket(t *testing.T) {
 		t.Fatalf("open first: %+v", f.Tickets)
 	}
 	asked = nil
-	if f := Lookup(t.Context(), []string{"wid"}, "fix UTF-8 names", "WID-60", "", ""); f.ID != "WID-60" || len(asked) != 2 {
+	if f := Lookup(t.Context(), []string{"wid"}, Issues{}, "fix UTF-8 names", "WID-60", "", ""); f.ID != "WID-60" || len(asked) != 2 {
 		t.Fatalf("only WID asked, its project once: %q %v", f.ID, asked)
 	}
-	if f := Lookup(t.Context(), []string{}, "WID-60", "", "", ""); f.ID != "" || len(asked) != 2 {
+	if f := Lookup(t.Context(), []string{}, Issues{}, "WID-60", "", "", ""); f.ID != "" || len(asked) != 2 {
 		t.Fatalf("none allowed: %q %v", f.ID, asked)
 	}
 	// a commit's ticket is read for the report, not the prompt
-	f = Lookup(t.Context(), nil, "Roles", "main", "", "feat: WID-60 roles\nWID-61 login")
+	f = Lookup(t.Context(), nil, Issues{}, "Roles", "main", "", "feat: WID-60 roles\nWID-61 login")
 	if f.ID != "" || f.Section != "" || len(f.Tickets) != 2 {
 		t.Fatalf("commits: %+v", f)
 	}
@@ -98,12 +99,12 @@ func TestTicketError(t *testing.T) {
 	defer srv.Close()
 	URL, APIKey = srv.URL, "k"
 	defer func() { APIKey = "" }()
-	f := Lookup(t.Context(), nil, "WID-1 and WID-2", "", "", "")
+	f := Lookup(t.Context(), nil, Issues{}, "WID-1 and WID-2", "", "", "")
 	if f.ID != "" || len(f.Tickets) != 1 || !strings.Contains(f.Failed["WID-1"], "502") || !slices.Equal(f.Keys, []string{"WID-1", "WID-2"}) ||
 		!strings.HasPrefix(f.Section, "## Referenced ticket WID-2") {
 		t.Fatalf("%+v", f)
 	}
-	if f := Lookup(t.Context(), nil, "WID-1 roles", "", "Needs WID-9 merged first.", ""); f.ID != "" || strings.Contains(f.Section, "Linked") {
+	if f := Lookup(t.Context(), nil, Issues{}, "WID-1 roles", "", "Needs WID-9 merged first.", ""); f.ID != "" || strings.Contains(f.Section, "Linked") {
 		t.Fatalf("a dependency is no stand-in: %+v", f)
 	}
 }
@@ -120,7 +121,7 @@ func TestTicketTimeout(t *testing.T) {
 	defer func() { APIKey = "" }()
 	defer func(d time.Duration) { lookupTimeout = d }(lookupTimeout)
 	lookupTimeout = 50 * time.Millisecond
-	f := Lookup(t.Context(), nil, "WID-1 WID-2 WID-3 WID-4", "", "", "")
+	f := Lookup(t.Context(), nil, Issues{}, "WID-1 WID-2 WID-3 WID-4", "", "", "")
 	if n.Load() != 1 || len(f.Failed) != 4 || f.ID != "" {
 		t.Fatalf("%d requests: %+v", n.Load(), f)
 	}
@@ -145,7 +146,7 @@ func TestTicketCap(t *testing.T) {
 	for i := range maxReads + 2 {
 		title = append(title, fmt.Sprintf("WID-%d", i+1))
 	}
-	f := Lookup(t.Context(), nil, strings.Join(title, " "), "", "## Follow-ups\n- WID-99", "")
+	f := Lookup(t.Context(), nil, Issues{}, strings.Join(title, " "), "", "## Follow-ups\n- WID-99", "")
 	if !f.Capped || n != maxReads || len(f.Tickets) != maxReads || len(f.Keys) != maxReads+2 || f.FollowUps != nil {
 		t.Fatalf("capped: %v, %d reads, %d tickets, %d keys", f.Capped, n, len(f.Tickets), len(f.Keys))
 	}
@@ -168,7 +169,7 @@ func TestFollowUps(t *testing.T) {
 	URL, APIKey = srv.URL, "k"
 	defer func() { APIKey = "" }()
 	body := "Needs WID-5 (merged).\n\n## Follow-ups\n\n- WID-9: names.\n- WID-3: also a commit's.\n- WID-8 zones\n\n## Verification\n\nSee WID-7."
-	f := Lookup(t.Context(), nil, "WID-1", "", body, "WID-3 fix")
+	f := Lookup(t.Context(), nil, Issues{}, "WID-1", "", body, "WID-3 fix")
 	var keys, follow []string
 	for _, t := range f.Tickets {
 		keys = append(keys, t.Key)
@@ -226,7 +227,7 @@ func TestLinear(t *testing.T) {
 	defer srv.Close()
 	linearURL, LinearKey = srv.URL, "lin_k"
 	defer func() { LinearKey = "" }()
-	f := Lookup(t.Context(), nil, "fix UTF-8 names", "me/feat_eng-7_limit", "", "")
+	f := Lookup(t.Context(), nil, Issues{}, "fix UTF-8 names", "me/feat_eng-7_limit", "", "")
 	want := "## Linked ticket ENG-7: Rate limit\n\n## Outcome\nBursts get 429.\n\n## Done when\n- [ ] 429 on burst\n\n\n\n"
 	if f.ID != "ENG-7" || f.Section != want {
 		t.Fatalf("got %q %q", f.ID, f.Section)
@@ -236,16 +237,16 @@ func TestLinear(t *testing.T) {
 		!slices.Equal(tk.BlockedBy, []string{"ENG-3"}) || tk.Blocks != nil || tk.URL == "" || tk.Due.IsZero() {
 		t.Fatalf("ticket %+v", tk)
 	}
-	f = Lookup(t.Context(), nil, "OLD-7 ENG-8", "", "", "")
+	f = Lookup(t.Context(), nil, Issues{}, "OLD-7 ENG-8", "", "", "")
 	if len(f.Tickets) != 2 || f.Tickets[0].Key != "ENG-7" || f.Tickets[0].Was != "OLD-7" || f.Tickets[1].Was != "PYR-8" || !f.Tickets[1].Done {
 		t.Fatalf("moved: %+v", f.Tickets)
 	}
-	if f := Lookup(t.Context(), nil, "ENG-9 ENG-10 ENG-11", "", "", ""); len(f.Tickets) != 0 || !strings.Contains(f.Failed["ENG-9"], "Authentication") ||
+	if f := Lookup(t.Context(), nil, Issues{}, "ENG-9 ENG-10 ENG-11", "", "", ""); len(f.Tickets) != 0 || !strings.Contains(f.Failed["ENG-9"], "Authentication") ||
 		f.Failed["ENG-10"] != "" || !strings.Contains(f.Failed["ENG-11"], "partial") {
 		t.Fatalf("graphql errors: %+v %+v", f.Tickets, f.Failed)
 	}
 	LinearKey = "bad"
-	if f := Lookup(t.Context(), nil, "ENG-7", "", "", ""); !strings.Contains(f.Failed["ENG-7"], "401") {
+	if f := Lookup(t.Context(), nil, Issues{}, "ENG-7", "", "", ""); !strings.Contains(f.Failed["ENG-7"], "401") {
 		t.Fatalf("auth: %+v", f.Failed)
 	}
 }
@@ -268,5 +269,67 @@ func TestActive(t *testing.T) {
 		if got, err := Active(); got != c.want || (err != nil) != c.fail {
 			t.Errorf("%+v: %q %v", c, got, err)
 		}
+	}
+}
+
+func TestClosed(t *testing.T) {
+	is := Issues{Repo: "https://forge.example/Group/sub/app"}
+	for text, want := range map[string][]string{
+		"Fixes #12":                     {"#12"},
+		"fix: #7 and closes: #007":      {"#7"},
+		"Closes #4, #6 and #7, not #9":  {"#4", "#6", "#7"},
+		"Resolves group/sub/app#3":      {"#3"},
+		"Fixes other/app#3":             nil,
+		"Fixes app#3":                   nil,
+		"See #12, prefixes #13":         nil,
+		"fixes 12 bugs, fix #0":         nil,
+		"<!-- Fixes #123 -->\nFixes #5": {"#5"},
+		"<!-- Fixes #123":               nil,
+		"Closes https://forge.example/group/sub/app/issues/8.":            {"#8"},
+		"Implements https://forge.example/group/sub/app/-/work_items/9#x": {"#9"},
+		"Fixes https://forge.example/group/sub/app2/issues/8":             nil,
+		"Fixes https://elsewhere.example/group/sub/app/issues/8":          nil,
+	} {
+		if got := is.Closed(text); !slices.Equal(got, want) {
+			t.Errorf("%q: %q, want %q", text, got, want)
+		}
+	}
+	if got := is.Closed("Fixes #2", "fix #1, #2"); !slices.Equal(got, []string{"#2", "#1"}) {
+		t.Errorf("each once, in order: %q", got)
+	}
+}
+
+// Issues are read without a tracker, beside one's tickets, and not at all without Get.
+func TestLookupIssues(t *testing.T) {
+	var asked []int
+	is := Issues{Repo: "https://f/o/r", Get: func(n int) (*Ticket, error) {
+		asked = append(asked, n)
+		switch n {
+		case 12:
+			return Issue("Export", "<!-- describe it -->\nCSV.\n\n## Acceptance criteria\n- [ ] header row", "open", "https://f/o/r/issues/12"), nil
+		case 100, 99:
+			return Issue("Old", "", "closed", ""), nil
+		case 13:
+			return nil, errors.New("500 Internal Server Error")
+		}
+		return nil, nil
+	}}
+	f := Lookup(t.Context(), nil, is, "WID-60 export", "", "Fixes #12", "fix #100\nfix #99\nfix #404")
+	if f.ID != "#12" || f.Section != "## Linked ticket #12: Export\n\nCSV.\n\n## Acceptance criteria\n- [ ] header row\n\n\n" {
+		t.Fatalf("section of %s: %q", f.ID, f.Section)
+	}
+	if !slices.Equal(f.Keys, []string{"WID-60", "#12", "#100", "#99"}) || !slices.Equal(asked, []int{12, 100, 99, 404}) {
+		t.Fatalf("keys %q, asked %v", f.Keys, asked)
+	}
+	if tk := f.Tickets[0]; len(f.Tickets) != 3 || tk.Key != "#12" || tk.Done || !slices.Equal(tk.DoneWhen, []string{"header row"}) || tk.URL == "" ||
+		f.Tickets[1].Key != "#99" || !f.Tickets[1].Done {
+		t.Fatalf("open first, then by number: %+v", f.Tickets)
+	}
+	if f := Lookup(t.Context(), nil, is, "", "", "Fixes #13, #12", ""); f.ID != "" || strings.Contains(f.Section, "Linked") || f.Failed["#13"] == "" {
+		t.Fatalf("no stand-in for a linked issue that failed: %+v", f)
+	}
+	asked = nil
+	if f := Lookup(t.Context(), nil, Issues{}, "", "", "Fixes #12", ""); f.ID != "" || f.Keys != nil || asked != nil {
+		t.Fatalf("no issues: %+v", f)
 	}
 }
