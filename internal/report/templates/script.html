@@ -13,13 +13,13 @@
   const composing = e => e.isComposing || e.keyCode === 229 || e.key === "Process" || e.key === "Unidentified";
   const letter = e => /^[a-z]$/i.test(e.key) ? e.key.toLowerCase() : /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : e.key;
 
-  // the diff view: <html data-diff> unified or split, kept across PRs; the CSS and the split script do the rest
+  // the diff view: <html data-diff> unified or split; the CSS and the split script do the rest. Only a click is kept
+  // across PRs, not the default. "diffharbor:diff" held the default too, so it says nothing about what a reader chose
   const choose = v => {
     document.documentElement.dataset.diff = v;
     for (const b of $$("button[data-diff]")) b.setAttribute(b.matches("[role=menuitemradio]") ? "aria-checked" : "aria-pressed", b.dataset.diff === v);
-    set("diffharbor:diff", v);
   };
-  choose(get("diffharbor:diff") || (matchMedia("(min-width: 1280px)").matches ? "split" : "unified")); // wide: side by side first
+  choose(get("diffharbor:layout") || (matchMedia("(min-width: 1280px)").matches ? "split" : "unified")); // wide: side by side first
 
   // disclosures: a button with aria-expanded shows the region it controls, by id or the element after it
   const bodyOf = b => b.getAttribute("aria-controls") ? document.getElementById(b.getAttribute("aria-controls"))
@@ -781,7 +781,10 @@
   document.addEventListener("click", e => {
     const t = e.target;
     const d = t.closest("button[data-diff]");
-    if (d) return choose(d.dataset.diff);
+    if (d) {
+      set("diffharbor:layout", d.dataset.diff);
+      return choose(d.dataset.diff);
+    }
     const f = t.closest("button[data-filter]");
     if (f) return setMode(f.dataset.filter);
     const g = t.closest("a[data-gate]");

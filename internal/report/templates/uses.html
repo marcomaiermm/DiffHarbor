@@ -684,7 +684,9 @@ const pick = (span, list) => {
     const guessed = list.filter(s => !s.exact); // resolved ones the index doesn't see here aren't meant
     if (guessed.length) list = guessed;
   }
-  const prev = span.previousSibling?.textContent === "." ? span.previousSibling.previousSibling?.textContent : null;
+  let head = span; // a name cut by a mark is several spans: the dot stands before the first
+  while (head.previousSibling?.dataset?.sym === span.dataset.sym) head = head.previousSibling;
+  const prev = head.previousSibling?.textContent === "." ? head.previousSibling.previousSibling?.textContent : null;
   let c = list;
   if (prev) {
     const pkg = c.filter(s => s.pkg === prev);
