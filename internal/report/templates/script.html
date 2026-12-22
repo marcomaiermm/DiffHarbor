@@ -79,7 +79,7 @@
     b.addEventListener("change", () => {
       set(prefix + b.dataset.key, b.checked);
       const d = b.closest(".file");
-      if (b.checked && d.hasAttribute("open")) {
+      if (b.checked && d.hasAttribute("open") && !d.closest(".gv")) { // the Guide folds its own section
         fileOpen(d, false);
         if (d.getBoundingClientRect().top < 0) d.scrollIntoView(); // the next file starts where this one did
       }

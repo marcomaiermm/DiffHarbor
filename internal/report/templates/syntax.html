@@ -207,6 +207,18 @@ const linear = (table, rows) => el("div", "vh", el("table", "", table.tHead.clon
   c.removeAttribute("id");
   return c;
 })))); // in a div: a table grows past the 1 px clip and turns the diff into a scroller
+// refocus gives the focus back to the gap button that was clicked, once the table is drawn anew
+const refocus = table => {
+  if (keep?.table !== table) return;
+  if (keep.row.isConnected) {
+    const bs = [...lineOf.get(keep.row)?.querySelectorAll("button") || []];
+    (bs[keep.i]?.hidden ? bs.findLast(b => !b.hidden) : bs[keep.i])?.focus();
+  } else { // the gap is gone: the first line it showed
+    const n = lineOf.get(keep.prev ? keep.prev.nextElementSibling : keep.body.rows[0]);
+    if (n) { n.tabIndex = -1; n.focus(); }
+  }
+  keep = null;
+};
 // In the Guide the two sides line up instead, row by row (Guide stack spec 4): a removed line beside the added one it
 // pairs with, the side without a line hatched, a wrapped line as tall as it needs on both sides.
 const pairs = table => {
@@ -225,7 +237,8 @@ const pairs = table => {
   const beside = (ds, as) => {
     for (let i = 0; i < Math.max(ds.length, as.length); i++) {
       const d = ds[i], a = as[i];
-      box.append(d ? cell("l", d, d.dataset.old, "del") : cell("l", null, "", "e"), a ? cell("r", a, a.cells[0].textContent, "add") : cell("r", null, "", "e"));
+      const ws = [d, a].some(r => r?.cells[2].textContent.trim()) ? "" : " ws"; // blank on both sides: Hide whitespace leaves it out
+      box.append(d ? cell("l", d, d.dataset.old, "del" + ws) : cell("l", null, "", "e" + ws), a ? cell("r", a, a.cells[0].textContent, "add" + ws) : cell("r", null, "", "e" + ws));
     }
   };
   const flush = () => {
@@ -251,7 +264,7 @@ const pairs = table => {
   const bar = (b, row) => { flush(); b.classList.add("sx-bar"); box.append(b); lineOf.set(row, b); };
   for (const row of [...table.tBodies].flatMap(b => [...b.rows])) {
     const fold = row.closest("tbody.fold");
-    if (row.matches("tr.gone, tr.gout, tr.eout") || fold && !fold.classList.contains("open") && !row.matches("tr.fold-head")) continue;
+    if (row.matches("tr.gout, tr.eout") || fold && !fold.classList.contains("open") && !row.matches("tr.fold-head")) continue;
     if (row.matches("tr.fold-head")) {
       const b = el("button", "split-fold" + (fold.classList.contains("open") ? " open" : ""), ...clone(row.querySelector(".fold-toggle")));
       b.type = "button";
@@ -290,11 +303,7 @@ const pairs = table => {
   built.add(table);
   table.parentElement.querySelector(":scope > .split")?.remove();
   table.after(box);
-  if (keep?.table === table) {
-    const bs = keep.row.isConnected ? [...lineOf.get(keep.row)?.querySelectorAll("button") || []] : [];
-    (bs[keep.i]?.hidden ? bs.findLast(b => !b.hidden) : bs[keep.i])?.focus();
-    keep = null;
-  }
+  refocus(table);
 };
 const split = table => {
   if (table.closest(".gv")) return pairs(table);
@@ -393,16 +402,7 @@ const split = table => {
   old?.remove();
   table.after(box);
   if (had >= 0) box.querySelectorAll(".split-bar .hunk-seen")[had]?.focus();
-  if (keep?.table === table) {
-    if (keep.row.isConnected) {
-      const bs = [...lineOf.get(keep.row)?.querySelectorAll("button") || []];
-      (bs[keep.i]?.hidden ? bs.findLast(b => !b.hidden) : bs[keep.i])?.focus();
-    } else { // the gap is gone: the first line it showed
-      const n = lineOf.get(keep.prev ? keep.prev.nextElementSibling : keep.body.rows[0]);
-      if (n) { n.tabIndex = -1; n.focus(); }
-    }
-    keep = null;
-  }
+  refocus(table);
 };
 // whether Split shows is the stylesheet's to say (the width): the jump asks it
 window.inSplit = el => {

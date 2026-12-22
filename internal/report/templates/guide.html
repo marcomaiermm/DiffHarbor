@@ -151,7 +151,7 @@ panel and a rail on the right. Each page scrolls in its own [data-gscroll]. */}}
   <div class="dropdown-separator" role="separator"></div><div role="group" aria-label="Content"><p class="dropdown-label">Content</p><button type="button" class="dropdown-item" role="menuitemcheckbox" tabindex="-1" aria-checked="true" data-set="wrap">{{ico "text-align-start" 16}}Word wrap{{ico "check" 16}}</button><button type="button" class="dropdown-item" role="menuitemcheckbox" tabindex="-1" aria-checked="false" data-set="ws">{{ico "eye-off" 16}}Hide whitespace-only edits{{ico "check" 16}}</button><button type="button" class="dropdown-item" role="menuitemcheckbox" tabindex="-1" aria-checked="true" data-set="ent">{{ico "code-xml" 16}}Show declaration headers{{ico "check" 16}}</button></div></div>
 <template id="gx-i"><i data-i="check">{{ico "check" 14}}</i><i data-i="chev">{{ico "chevron-down" 16}}</i><i data-i="note">{{ico "message-square" 12}}</i><i data-i="Stops">{{ico "layers" 16}}</i><i data-i="Files">{{ico "file" 16}}</i><i data-i="Findings">{{ico "message-square" 16}}</i><i data-i="Symbols">{{ico "code-xml" 16}}</i><i data-i="Code">{{ico "git-compare" 16}}</i></template>
 <dialog class="gx-dlg gx-help" id="gx-help" aria-labelledby="gx-help-h"><h2 id="gx-help-h">Keyboard shortcuts</h2><dl>
-  <dt><kbd>j</kbd> <kbd>k</kbd></dt><dd>Next and previous stop</dd><dt><kbd>h</kbd> <kbd>l</kbd></dt><dd>Previous and next file</dd><dt><kbd>Shift</kbd> <kbd>J</kbd> <kbd>K</kbd></dt><dd>Next and previous finding</dd><dt><kbd>Shift</kbd> <kbd>N</kbd></dt><dd>Next card not seen yet</dd><dt><kbd>f</kbd></dt><dd>All files, and back to the stops</dd><dt><kbd>d</kbd></dt><dd>Diagram</dd>
+  <dt><kbd>j</kbd> <kbd>k</kbd></dt><dd>Next and previous stop</dd><dt><kbd>h</kbd> <kbd>l</kbd></dt><dd>Previous and next file</dd><dt><kbd>Shift</kbd> <kbd>J</kbd> <kbd>K</kbd></dt><dd>Next and previous finding</dd><dt><kbd>v</kbd></dt><dd>Mark the file viewed</dd><dt><kbd>Shift</kbd> <kbd>N</kbd></dt><dd>Next card not seen yet</dd><dt><kbd>f</kbd></dt><dd>All files, and back to the stops</dd><dt><kbd>d</kbd></dt><dd>Diagram</dd>
   <dt><kbd>[</kbd></dt><dd>Sidebar</dd><dt><kbd>]</kbd></dt><dd>Context panel</dd><dt><kbd>u</kbd></dt><dd>Split or unified diff</dd><dt><kbd>w</kbd></dt><dd>Wrap long lines</dd><dt><kbd>z</kbd></dt><dd>Focus: hide the bars</dd>
   <dt><kbd>/</kbd></dt><dd>Search</dd><dt><kbd>?</kbd></dt><dd>This list</dd></dl><form method="dialog"><button class="btn" data-variant="outline" data-size="sm">Close</button></form></dialog>
 </div>
@@ -543,7 +543,7 @@ html[data-cb] .gv .diff :is(tr.add, tr.del) > td:nth-child(2) { color: var(--ink
 .gv .diff tr.add .chg, .gv .sx .add .chg { background: color-mix(in oklab, var(--gadd) 22%, transparent); border-radius: 3px } .gv .diff tr.del .chg, .gv .sx .del .chg { background: color-mix(in oklab, var(--gdel) 22%, transparent); border-radius: 3px }
 .gv .diff .chg { color: inherit !important }
 html[data-chg="none"] .gv .diff .chg, html[data-chg="char"] .gv .diff .chg:not(.chc) { background: none !important }
-html[data-ws] .gv .diff tr.ws, html[data-ws] .gx-wso > .file, .gx-ws0 { display: none } .gx-bare { margin: 0; padding: 12px 16px; font: 13px/20px var(--sans); color: var(--ink2); overflow-wrap: anywhere } .gx-bare::first-letter { text-transform: uppercase } html[data-ws] .gx-wso:not(.folded) > .gx-ws0 { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 0; padding: 20px; font: 14px/20px var(--sans); color: var(--ink2) }
+html[data-ws] .gv .diff :is(tr, .sx-c).ws, html[data-ws] .gx-wso > .file, .gx-ws0 { display: none } .gx-bare { margin: 0; padding: 12px 16px; font: 13px/20px var(--sans); color: var(--ink2); overflow-wrap: anywhere } .gx-bare::first-letter { text-transform: uppercase } html[data-ws] .gx-wso:not(.folded) > .gx-ws0 { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 0; padding: 20px; font: 14px/20px var(--sans); color: var(--ink2) }
 .gv :is(.gap-bar, .gother) { min-height: 32px; padding-block: 0; border-top: 0; background: color-mix(in oklab, var(--ink) 14%, var(--diff-bg)); color: var(--ink2); font: 13px/20px var(--sans) }
 .gv .gap-bar:hover, .gv .gother:hover { background: color-mix(in oklab, var(--ink) 18%, var(--diff-bg)) }
 .gv :is(.hunk-in, .split-bar) { min-height: 32px; padding-block: 0; font: 12px/20px var(--mono); background: color-mix(in oklab, var(--ink) 6%, var(--diff-bg)) }
@@ -572,9 +572,12 @@ html[data-ws] .gv .diff tr.ws, html[data-ws] .gx-wso > .file, .gx-ws0 { display:
 .sx-c { display: grid; grid-template-columns: calc(var(--gd, 4) * 1ch + 25px) minmax(0, 1fr); background: var(--diff-bg); min-width: 0 }
 .sx-c > .no { box-sizing: border-box; padding: 0 8px 0 17px; text-align: right; color: var(--diff-dim); font-variant-numeric: tabular-nums; user-select: none; border-right: 2px solid var(--surface) }
 .sx-c > .code { padding: 0 12px 0 8px; white-space: pre; min-width: 0; overflow: hidden } html:not([data-wrap="off"]) .sx-c > .code { white-space: pre-wrap; overflow-wrap: anywhere }
+/* unwrapped, a side is as wide as its longest line and the box scrolls; the bars and notes stay in view */
+html[data-wrap="off"] .sx { grid-template-columns: minmax(max-content, calc(var(--sxp, 50%) - 20px)) 40px minmax(max-content, 1fr); overflow-x: auto }
+html[data-wrap="off"] .gv .sx > .sx-bar { position: sticky; left: 0; width: 100cqw; box-sizing: border-box } html[data-wrap="off"] .gv .sx > .split-gap { background: var(--gbar) }
 .sx-c.add { background: var(--g-ab) } .sx-c.add > .no { background: var(--g-am) } .sx-c.del { background: var(--g-db) } .sx-c.del > .no { background: var(--g-dm) }
 .sx-c.e > .code { background: repeating-linear-gradient(-45deg, transparent 0 4.24px, color-mix(in oklab, var(--ink) 11%, transparent) 4.24px 5.66px) }
-.sx-grip { position: absolute; z-index: 3; top: 6px; left: var(--sxp, 50%); width: 6px; height: 20px; margin-left: -3px; box-sizing: border-box; border: 1px solid var(--line3); border-radius: 999px; background: var(--raised); cursor: col-resize; touch-action: none }
+.sx-grip { position: absolute; grid-column: 2 / 3; z-index: 3; top: 6px; left: 50%; width: 6px; height: 20px; margin-left: -3px; box-sizing: border-box; border: 1px solid var(--line3); border-radius: 999px; background: var(--raised); cursor: col-resize; touch-action: none }
 .sx-grip:hover { border-color: var(--ink3) }
 .sx .split-note { grid-column: 1 / -1 }
 
@@ -952,6 +955,7 @@ html.gkb .gv *, html.gkb .gv *::before { animation-duration: 0s !important; tran
     grb.style.height = "";
     grb.classList.remove("clip");
     $(".gmorefl", grb)?.remove();
+    fig.cv = null;
     if (!on) return;
     const w = st.scrollWidth, h = st.scrollHeight;
     fig.cv = { k: 1, x: 8, y: 8, w, h }; // at full size, from its start: Fit shows all of it
@@ -1245,7 +1249,7 @@ cards, the minimap, search and the keys. Runs inside guidejs: $, $$, gv, root, g
     const all = $$(".gx-fs", p), ss = secs(), top = sc().getBoundingClientRect().top + 40;
     cur = Math.max(0, ss.findLastIndex(x => x.getBoundingClientRect().top <= top));
     if (sc().scrollTop + sc().clientHeight >= sc().scrollHeight - 2) cur = Math.max(cur, ss.indexOf(aimed));
-    const i = all.indexOf(ss[cur]) + 1 || 1, left = all.filter(x => !x.classList.contains("gx-vw")).length;
+    const i = all.indexOf(ss[cur]) + 1 || 1, left = all.filter(x => $('[data-gx="mark"]', x) && !x.classList.contains("gx-vw")).length;
     if (p.dataset.stop) { $("[data-fi]", p).textContent = i; $("[data-fleft]", p).textContent = left ? left + " left" : "all viewed"; }
     const bn = $(".gx-botn", gv);
     bn.firstChild.textContent = ss[cur] ? baseOf(fileOf(ss[cur])) : "";
@@ -1324,12 +1328,13 @@ cards, the minimap, search and the keys. Runs inside guidejs: $, $$, gv, root, g
       $(".gx-fc", c)?.remove();
       if (!c.classList.contains("shut")) continue;
       const x = xs[c.dataset.i], was = "was" in c.dataset;
-      let out = false, found = 0; // a finding goes with the line above it
+      let out = false, found = 0, held = []; // a finding goes with the line above it, a gap only between two lines inside
       for (const r of rs.slice(rs.indexOf(c) + 1)) {
-        if (r.matches("tr.hunk, tr.gap")) break;
+        if (r.matches("tr.hunk, tr.gap")) { held.push(r); continue; }
         if (r.matches(".gx-ent")) { if ("was" in r.dataset === was && within(+r.dataset.from, was ? x.From : x.To)) r.classList.add("eout"); continue; }
         if (r.matches(".add, .del, .ctx")) out = was || r.matches(".del") ? within(num(r, true), x.From) : within(num(r), x.To);
-        if (out) { r.classList.add("eout"); found += r.matches(".fnote-row"); }
+        if (out) { for (const x of [...held, r]) x.classList.add("eout"); found += r.matches(".fnote-row"); }
+        held = [];
       }
       if (found) $(".i3", c).insertAdjacentHTML("afterend", `<span class="badge gx-fc" data-variant="outline" title="${plural(found, "finding")} inside"><i></i>${found}</span>`);
     }
@@ -1493,6 +1498,10 @@ cards, the minimap, search and the keys. Runs inside guidejs: $, $$, gv, root, g
     for (const li of $$("li:not([data-path], .gx-nof)", tree).reverse()) li.hidden = !!q && !$("li[data-path]:not([hidden])", li);
     const n = fs.filter(li => !li.hidden).length;
     $(".gx-nof", tree).hidden = n > 0;
+    for (const b of $$("button[aria-expanded]", tree)) { // a hit in a folded folder shows; after the search it folds again
+      if (q) { b.dataset.was ??= b.ariaExpanded; b.ariaExpanded = "true"; }
+      else if (b.dataset.was) { b.ariaExpanded = b.dataset.was; b.removeAttribute("data-was"); }
+    }
     $("[data-fn]", gv).textContent = q ? n : "";
     $(".gx-fsearch [data-fclear]", gv).hidden = !q;
   };
@@ -1765,6 +1774,7 @@ cards, the minimap, search and the keys. Runs inside guidejs: $, $$, gv, root, g
     const go = (k, f) => { if (e.key !== k) return false; e.preventDefault(); f(); return true; };
     return go("j", () => { if (i + 1 < ps.length) location.hash = ps[i + 1]; }) || go("k", () => { if (i > 0) location.hash = ps[i - 1]; })
       || go("l", () => step(1)) || go("h", () => step(-1))
+      || go("v", () => { const f = secs()[cur]; if (f && !e.repeat && shows(on())) $('[data-gx="mark"]', f)?.click(); })
       || go("J", () => finding(1)) || go("K", () => finding(-1))
       || go("N", () => { const ws = cards(), w = [...ws.slice(ws.indexOf(here) + 1), ...ws].find(w => !w.classList.contains("seen")); if (shows(on()) && w) { ctx(true, true); goFile(w.dataset.path, +w.dataset.from); } })
       || go("f", () => { location.hash = on()?.id === "g-files" ? lastPage : "guide-files"; }) || go("d", () => $('[data-gx="diagram"]', on())?.click())

@@ -19,9 +19,10 @@ const common = (x, y) => {
 // because their change has no other line, so they must be more alike to be marked.
 const words = (a, b, alone) => {
   const x = pieces(a), y = pieces(b), [p, s] = common(x, y), n = x.length - p - s, m = y.length - p - s;
-  // the longest run of pieces both keep; past 4 million cells (a minified line) all between the ends counts as changed
-  const L = n * m > 4e6 ? null : Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
-  for (let i = n - 1; L && i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = x[p + i] === y[p + j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  // the longest run of pieces both keep; past 4 million cells (a minified line) all between the ends counts as changed.
+  // One array, i's rows after each other: a row of its own each costs more than its cells when m is small
+  const w = m + 1, L = n * m > 4e6 ? null : new Uint16Array((n + 1) * w);
+  for (let i = n - 1; L && i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i * w + j] = x[p + i] === y[p + j] ? L[(i + 1) * w + j + 1] + 1 : Math.max(L[(i + 1) * w + j], L[i * w + j + 1]);
   const gaps = []; // [from, to] in a, [from, to] in b
   let i = 0, j = 0, at = size(x.slice(0, p)), bt = at, gap = null;
   while (i < n || j < m) {
@@ -34,7 +35,7 @@ const words = (a, b, alone) => {
       gap = gaps.at(-1); // one blank between two changes joins them
       if (!gap || gap[0][1] !== at - 1 || gap[1][1] !== bt - 1 || !/\s/.test(a[at - 1])) gaps.push(gap = [[at, at], [bt, bt]]);
     }
-    if (j >= m || i < n && (!L || L[i + 1][j] >= L[i][j + 1])) at += x[p + i++].length; else bt += y[p + j++].length;
+    if (j >= m || i < n && (!L || L[(i + 1) * w + j] >= L[i * w + j + 1])) at += x[p + i++].length; else bt += y[p + j++].length;
     gap[0][1] = at; gap[1][1] = bt;
   }
   const solid = l => l.replace(/\s/g, "").length;

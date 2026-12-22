@@ -95,7 +95,7 @@
 .diff a.trace-icon { color: var(--diff-link); }
 .diff tbody.fold:not(.open) > tr:not(.fold-head) { display: none; }
 /* a hunk read: its lines go, its header stays to bring them back */
-.diff tr.gone { display: none; }
+.diff tr.gone:not(.gv *) { display: none; } /* the Guide has no hunk head to unfold it with */
 /* the unchanged lines between hunks: a band that shows them. The diff is its container: the band keeps to the
    width in view and stays put while a wide file scrolls, its buttons at the right edge. */
 .diff { container-type: inline-size; }

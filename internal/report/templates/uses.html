@@ -667,6 +667,8 @@ const morph = async (before, after, path) => {
 const newLine = span => {
   const tr = span.closest("tr");
   if (tr) return tr.matches(".add, .ctx") ? tr.cells[0].textContent : null;
+  const sx = span.closest(".sx-c"); // the Guide's side by side
+  if (sx) return sx.matches(".sx-r") ? sx.firstChild.textContent : null;
   const sl = span.closest(".sl"), pane = sl?.parentElement;
   return sl && pane === pane.parentElement.lastElementChild ? sl.firstChild.textContent : null;
 };
