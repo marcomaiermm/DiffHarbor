@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -54,8 +55,16 @@ func TestCardTextsInCalls(t *testing.T) {
 	if len(f.cont) != maxCardCalls || len(got) != maxCardCalls-1 || got[hs[0].At] != "call 1" || got[hs[2*per].At] != "call 3" {
 		t.Errorf("%d calls of %d hunks: %v", len(f.cont), per, got)
 	}
-	if p := f.contTask["cards-3"]; !strings.Contains(p, "[1] "+hs[2*per].At+"\n") || !strings.Contains(p, "## Outside the reading steps") || len(p) > maxCardsPrompt+maxCardDiff {
+	if p := f.contTask["cards-3"]; !strings.Contains(p, "[1] "+hs[2*per].At+"\n") || !strings.Contains(p, "## Outside the reading steps") || len(p) > maxCardsPrompt {
 		t.Errorf("the third call's prompt: %.300s", p)
+	}
+}
+
+// The bound is on bytes, a hunk's share on characters: text of several bytes each doesn't go past it.
+func TestCardsPromptBytes(t *testing.T) {
+	hs := slices.Repeat([]Hunk{{At: "a.go:1", Diff: "@@ -1 +1 @@\n+" + strings.Repeat("語", maxCardDiff)}}, 20)
+	if p, n := cardsPrompt("", hs); n < 2 || len(p) > maxCardsPrompt {
+		t.Errorf("%d hunks in %d bytes", n, len(p))
 	}
 }
 

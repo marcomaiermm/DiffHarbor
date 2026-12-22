@@ -20,6 +20,7 @@ type gentity struct {
 	kw                 string   // its keyword's kind: a move pairs only the same
 	hunks              []int    // the file's hunks it has changed lines in
 	text               []string // its lines, trimmed, blank ones left out: the new side's, a removed one's the old
+	head               bool     // its first line is new: known only of the index's
 }
 
 // gmove is a declaration the PR moved: removed at From, added at To ("path:line"), Lines its lines at To; Exact when
@@ -222,7 +223,7 @@ func (v *view) indexEntities(path, src string, chg []changedLine) []gentity {
 				top--
 			}
 			top++
-			dels, head, old := 0, false, false
+			dels, old := 0, false
 			for _, c := range chg {
 				old = !c.add && c.at == top && top < e.To[0] && (old || name.MatchString(c.text)) // its old head, removed above those
 				if !old && (c.at < e.To[0] || c.at > e.To[1] || !c.add && c.at == e.To[0] && !before) {
@@ -232,7 +233,7 @@ func (v *view) indexEntities(path, src string, chg []changedLine) []gentity {
 					e.hunks = append(e.hunks, c.h)
 				}
 				if c.add {
-					head = head || c.at == s.Line
+					e.head = e.head || c.at == s.Line
 					continue
 				}
 				dels++
@@ -241,7 +242,7 @@ func (v *view) indexEntities(path, src string, chg []changedLine) []gentity {
 			if e.hunks == nil {
 				continue
 			}
-			if dels == 0 && (s.State == "new" || head) {
+			if dels == 0 && (s.State == "new" || e.head) {
 				e.Change = "added"
 			}
 			e.text = spanText(src, e.To)
@@ -249,8 +250,11 @@ func (v *view) indexEntities(path, src string, chg []changedLine) []gentity {
 		}
 	}
 	slices.SortFunc(out, func(a, b gentity) int { return cmp.Compare(a.To[0], b.To[0]) })
-	// a type around changed methods says no more than they do
+	// a type around changed methods says no more than they do, unless its own first line changed
 	return slices.DeleteFunc(out, func(e gentity) bool {
+		if e.head && e.Change == "modified" {
+			return false
+		}
 		return slices.ContainsFunc(out, func(x gentity) bool { return x.To != e.To && e.To[0] <= x.To[0] && x.To[1] <= e.To[1] })
 	})
 }
@@ -312,42 +316,49 @@ func kindOf(kw string) string {
 }
 
 // pairMoves pairs each removed declaration with an added one of its kind and name in another file, or the same file
-// moveApart lines away, whose lines match it most, moveShare at least; both turn "moved". The move is listed at
-// both files.
+// moveApart lines away, moveShare of whose lines match at least, the closest pairs first; both turn "moved". The
+// move is listed at both files.
 func pairMoves(es map[string][]gentity) map[string][]gmove {
+	type pair struct {
+		r, a  *gentity
+		p, q  string // their files
+		share float64
+	}
+	var pairs []pair
 	paths := slices.Sorted(maps.Keys(es))
-	out := map[string][]gmove{}
 	for _, p := range paths {
 		for i := range es[p] {
 			r := &es[p][i]
 			if r.Change != "removed" {
 				continue
 			}
-			var best *gentity
-			bp, bs := "", 0.0
 			for _, q := range paths {
 				for j := range es[q] {
 					a := &es[q][j]
 					if a.Change != "added" || a.kw != r.kw || bare(a.Name) != bare(r.Name) || p == q && abs(a.To[0]-r.From[0]) < moveApart {
 						continue
 					}
-					if s := share(r.text, a.text); s >= moveShare && s > bs {
-						best, bp, bs = a, q, s
+					if s := share(r.text, a.text); s >= moveShare {
+						pairs = append(pairs, pair{r, a, p, q, s})
 					}
 				}
 			}
-			if best == nil {
-				continue
-			}
-			m := gmove{
-				Name: r.Name, From: p + ":" + strconv.Itoa(r.From[0]), To: bp + ":" + strconv.Itoa(best.To[0]),
-				Lines: best.To[1] - best.To[0] + 1, Exact: slices.Equal(r.text, best.text),
-			}
-			r.Change, best.Change = "moved", "moved"
-			out[p] = append(out[p], m)
-			if bp != p {
-				out[bp] = append(out[bp], m)
-			}
+		}
+	}
+	slices.SortStableFunc(pairs, func(x, y pair) int { return cmp.Compare(y.share, x.share) })
+	out := map[string][]gmove{}
+	for _, x := range pairs {
+		if x.r.Change == "moved" || x.a.Change == "moved" {
+			continue
+		}
+		x.r.Change, x.a.Change = "moved", "moved"
+		m := gmove{
+			Name: x.r.Name, From: x.p + ":" + strconv.Itoa(x.r.From[0]), To: x.q + ":" + strconv.Itoa(x.a.To[0]),
+			Lines: x.a.To[1] - x.a.To[0] + 1, Exact: slices.Equal(x.r.text, x.a.text),
+		}
+		out[x.p] = append(out[x.p], m)
+		if x.q != x.p {
+			out[x.q] = append(out[x.q], m)
 		}
 	}
 	return out
@@ -387,11 +398,18 @@ func spanText(src string, s [2]int) []string {
 	return out
 }
 
-// joinLines is a text with each of m's lines at its number, the others blank: what declEnd reads where no file is.
+// maxJoined is the most lines joinLines builds: a small diff can name any line.
+const maxJoined = 1_000_000
+
+// joinLines is a text with each of m's lines at its number, the others blank: what declEnd reads where no file is. ""
+// when one is past maxJoined.
 func joinLines(m map[int]string) string {
 	n := 0
 	for k := range m {
 		n = max(n, k)
+	}
+	if n > maxJoined {
+		return ""
 	}
 	ls := make([]string, n)
 	for k, t := range m {
@@ -553,8 +571,9 @@ func hunkTexts(f *file) map[[2]int]string {
 }
 
 // SinceLines is, by path, the new lines of the PR's diff raw that the diff since, from the last reviewed head to
-// this one, adds, or removes lines before (after its last one: that one); a file whose change it doesn't touch has no
-// entry. A file whose change (diff.PatchIDs) is as was says is left out: a rebase marks nothing. nil without since.
+// this one, adds, or removes lines before (after its last one: that one); a file it deletes has none, one whose change
+// it doesn't touch no entry. A file whose change (diff.PatchIDs) is as was says is left out: a rebase marks nothing. nil
+// without since.
 func SinceLines(since, raw string, was map[string]string) map[string][]int {
 	if since == "" {
 		return nil
@@ -562,6 +581,12 @@ func SinceLines(since, raw string, was map[string]string) map[string][]int {
 	now := diff.PatchIDs(raw)
 	shown, added := diff.RightLines(raw, true), diff.RightLines(raw, false)
 	out := map[string][]int{}
+	gone := diff.Deleted(raw)
+	for _, p := range diff.Deleted(since) {
+		if slices.Contains(gone, p) {
+			out[p] = nil
+		}
+	}
 	diff.EachLine(since, func(at, l string) {
 		i := strings.LastIndex(at, ":")
 		p := at[:i]

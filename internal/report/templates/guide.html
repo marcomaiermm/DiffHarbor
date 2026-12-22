@@ -1285,7 +1285,8 @@ cards, the minimap, search and the keys. Runs inside guidejs: $, $$, gv, root, g
       const lines = $$("tr.add, tr.del, tr.ctx", t);
       entsOf(h).forEach((x, i) => {
         const old = !(x.To?.[0] > 0), [a, b] = old ? x.From : x.To;
-        let at = lines.find(r => { const n = num(r, old); return n >= a && n <= b; });
+        const own = lines.filter(r => { const n = num(r, old); return n >= a && n <= b; });
+        let at = own.find(r => !r.matches(".gout")) || own[0]; // a hunk this stop leaves out would hide it
         if (!at) return;
         let top = at, mixed = false; // among removed and added lines it goes above them all: side by side they stay paired
         if (at.matches(".add, .del")) for (const d of ["previousElementSibling", "nextElementSibling"]) for (let r = at[d]; r?.matches(".add, .del, .gx-ent, .fnote-row"); r = r[d]) {
@@ -1697,9 +1698,9 @@ cards, the minimap, search and the keys. Runs inside guidejs: $, $$, gv, root, g
     if (tl) { if (!plain) return; e.preventDefault(); openFile(tl.dataset.tree); return; }
     const gt = e.target.closest("[data-goto]");
     if (gt) { goFile(gt.dataset.goto); return; }
-    const oe = e.target.closest("[data-ent]"), oa = e.target.closest("[data-at]");
-    if (oe && outOf) { const x = entsOf(outOf)[+oe.dataset.ent], old = !(x.To?.[0] > 0), [a, b] = old ? x.From : x.To; const r = $$("tr.add, tr.del, tr.ctx", outOf.parentElement).find(r => { const n = num(r, old); return n >= a && n <= b; }); goFile(outOf.dataset.file, r ? num(r, old) : 0, old); return; }
-    if (oa) { if (oa.dataset.to !== on().id) { pending = [oa.dataset.at]; location.hash = oa.dataset.to; } return; }
+    const oi = e.target.closest("#gx-out ui-menu-item");
+    if (oi?.dataset.ent) { const x = entsOf(outOf)[+oi.dataset.ent], old = !(x.To?.[0] > 0), [a, b] = old ? x.From : x.To; const r = $$("tr.add, tr.del, tr.ctx", outOf.parentElement).find(r => { const n = num(r, old); return n >= a && n <= b; }); goFile(outOf.dataset.file, r ? num(r, old) : 0, old); return; }
+    if (oi) { if (oi.dataset.to !== on().id) { pending = [oi.dataset.at]; location.hash = oi.dataset.to; } return; }
     const cx = e.target.closest("[data-cx]");
     if (cx?.matches("button")) { cx.setAttribute("aria-pressed", cx.getAttribute("aria-pressed") !== "true"); levels(cx.closest(".gx-cp")); return; }
     const pc = e.target.closest("[data-act], [data-actall]");
