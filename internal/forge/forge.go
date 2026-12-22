@@ -73,6 +73,8 @@ type PR interface {
 	Wiki() ([]knowledge.File, error)
 	// Issue reads issue n of the repo; nil when there is none, or none to show: a confidential one, a PR's number.
 	Issue(n int) (*ticket.Ticket, error)
+	// OpenIssue opens an issue in the repo and returns its address.
+	OpenIssue(title, body string) (string, error)
 	// Notes are the PR's top-level comments, oldest first.
 	Notes() ([]Note, error)
 	// Note posts a top-level comment (id 0) or edits ours, and returns its id.

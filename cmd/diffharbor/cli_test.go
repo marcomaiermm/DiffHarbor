@@ -42,7 +42,8 @@ var result = review.Result{
 		{Path: "a.go", Line: 12, Severity: "critical", Title: "Nil map", Body: "Writes to a nil map <panics>.", Fix: "m := map[string]int{}"},
 		{Path: "b.go", Line: 3, Severity: "major", Title: "Leak", Body: "The file stays open."},
 	},
-	Failed: []string{"c.go"},
+	FollowUps: []review.Comment{{Path: "d.go", Line: 7, Severity: "major", Title: "Old race", Body: "Two writers."}},
+	Failed:    []string{"c.go"},
 }
 
 // Text: the file with the worst finding first, in a file by severity; agent: the most severe first, then a summary
@@ -69,6 +70,10 @@ b.go
     Say what it is.
 
 4 finding(s): 1 critical, 1 major, 1 minor, 1 nit
+
+Out of scope, for an issue of its own:
+  d.go :7  Old race
+    Two writers.
 Not reviewed, the review of their part failed: c.go
 `
 	if b.String() != want {

@@ -351,7 +351,7 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	sp.stage("analyze")
 	r, stats, err := review.Analyze(ctx, review.Input{
 		Agent: agent.Pi{}, Sandbox: sb, Title: forge.Redact(pr.Title), Body: forge.Redact(pr.Body), Commits: commits, Ticket: tk, Docs: docs, Parts: parts, Deleted: diff.Deleted(raw),
-		Trusted: review.TrustedContext(rules, readLearnings(e.Owner(), e.Repo(), cfg.Learnings), readDeclined(e.Repo(), cfg.Learnings)), Checks: scripts, Registries: regs, Prior: prior, Addressed: addressed, Closed: closed, Near: near, Settings: cfg, Risk: class,
+		Trusted: review.TrustedContext(rules, readLearnings(e.Owner(), e.Repo(), cfg.Learnings), readDeclined(e.Repo(), cfg.Learnings)), Checks: scripts, Registries: regs, Prior: prior, Addressed: addressed, Closed: closed, Noted: s.State.Noted(), Near: near, Settings: cfg, Risk: class,
 		Guide:     guide && only == nil, // an incremental review sees a few files: the last full one's reading order stays
 		PriorFlow: last.Flow,
 	})
@@ -451,6 +451,13 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	}
 	log.Printf("%s %s %s %s: %s", key, sha[:7], kind, stats, desc)
 	s.State = s.State.Update(r, sha, prFiles, only == nil)
+	if cfg.FollowUps == "off" {
+		s.State.FollowUps = nil
+	}
+	s.State.Offer = ""
+	if len(s.State.FollowUps) > 0 && listens(f) {
+		s.State.Offer = ticketsTo(cfg, tickets).offer(f.Bot())
+	}
 	left := slices.Concat(omitted, r.Failed)
 	slices.Sort(left)
 	s.State.Unreviewed = slices.Compact(left)

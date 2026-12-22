@@ -49,7 +49,7 @@ diffharbor review --json          # the review as JSON
 diffharbor review --agent         # a JSON line per finding, then a summary line
 ```
 
-The text output groups the findings by file, the file with the worst finding first. Progress goes to stderr. A review takes 3–4 minutes. Ctrl-C stops it on the server too.
+The text output groups the findings by file, the file with the worst finding first. Real defects [out of the change's scope](../how-it-works/#out-of-scope) come last, each with the text for an issue. Progress goes to stderr. A review takes 3–4 minutes. Ctrl-C stops it on the server too.
 
 ## Coding agents
 

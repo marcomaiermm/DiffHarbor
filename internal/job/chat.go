@@ -10,6 +10,7 @@ import (
 	"diffharbor/internal/proc"
 	"diffharbor/internal/review"
 	"diffharbor/internal/text"
+	"diffharbor/internal/ticket"
 	"errors"
 	"fmt"
 	"log"
@@ -33,7 +34,7 @@ Disagreement on whether the finding is correct: re-check it. If the maintainer i
 A minor finding or nit the maintainer declines (with or without a reason) or disputes: their call, concede in one sentence, "resolved" true, no pushback.
 Pushed back once already to this same maintainer and they still decline with no new argument or evidence: the decision is theirs, concede in one or two friendly sentences, "resolved" true.
 Conceding while you still see a risk: put it and its evidence, briefly, in a collapsed "<details><summary>Why I still see a risk</summary>…</details>" block so they can look again; do not repeat it in the open text.
-Deferred or not worth fixing (a follow-up ticket, too unlikely, too much code): the maintainer's call, accept it, "resolved" true.
+Deferred or not worth fixing (a follow-up ticket, too unlikely, too much code): the maintainer's call, accept it, "resolved" true. Deferred with no issue named: add that a reply of ` + "`issue`" + ` opens one.
 Except the first time on a major or critical finding if merging as is loses or leaks data, opens a security hole or breaks what works today, and you have evidence the finding didn't give yet: say what and how to avoid it, "resolved" false. Pushed back once already in this thread: accept.
 Maintainers disagree with each other: your evidence if asked, the decision is theirs, "resolved" false.
 "reply" "" when the last message needs no answer (thanks, ok, agreed, will fix), or the thread is resolved and the message asks or disputes nothing.
@@ -74,10 +75,17 @@ func bareCommand(mention *regexp.Regexp, body string) string {
 }
 
 // AsksReview reports whether e, a comment, asks for a review rather than an answer: `@bot review …` or the
-// walkthrough's ticked box (an edit). Chat runs it as a review, so the server queues it with the repo's reviews.
+// walkthrough's ticked box (an edit), but a follow-up's. Chat runs it as a review, so the server queues it with the
+// repo's reviews.
 func AsksReview(mention *regexp.Regexp, e *forge.Event) bool {
 	_, _, ok := reviewCommand(bareCommand(mention, e.Comment.Body))
-	return e.Kind == "issue_comment" && (ok || e.Action == "edited")
+	return e.Kind == "issue_comment" && (ok || e.Action == "edited" && !ticketTicked(e))
+}
+
+// ticketTicked reports whether e ticked a follow-up's box, and none that asks for a review.
+func ticketTicked(e *forge.Event) bool {
+	from, to := e.Changes.Body.From, e.Comment.Body
+	return e.Action == "edited" && !forge.LargeTicked(from, to) && !forge.AgainTicked(from, to) && len(forge.TicketTicked(from, to)) > 0
 }
 
 // AnswersUID marks the repo id of the uid answers run as: their own, so they run beside the repo's reviews, whose
@@ -146,11 +154,12 @@ func newer(mention *regexp.Regexp, d forge.Discussion, id int64, login string, m
 
 // answer is the chat pass's JSON.
 type answer struct {
-	Reply    *string `json:"reply"` // nil: not our JSON; "": nothing to say
-	Learning string  `json:"learning"`
-	Shared   bool    `json:"shared"`
-	Resolved bool    `json:"resolved"`
-	Decision any     `json:"decision"` // one of decisions; any: a wrong type here isn't worth a repair turn
+	Reply    *string     `json:"reply"` // nil: not our JSON; "": nothing to say
+	Learning string      `json:"learning"`
+	Shared   bool        `json:"shared"`
+	Resolved bool        `json:"resolved"`
+	Decision any         `json:"decision"` // one of decisions; any: a wrong type here isn't worth a repair turn
+	Ticket   *ticketText `json:"ticket"`   // only with ticketPrompt
 }
 
 // parseAnswer reads out fresh each time: a failed decode can leave fields set.
@@ -482,11 +491,15 @@ func Chat(ctx context.Context, f forge.Forge, mention *regexp.Regexp, e *forge.E
 	maintainer := false // the commenter has write access: only they decide on a finding
 	var finding int64   // the first comment of our thread, our finding: a decision is filed under it
 	var found string    // and its text: resolved here, its prompt leaves the reviews' prompt for all issues
+	later := 0          // the walkthrough's follow-up to open a ticket for
+	var s *forge.Sticky // the walkthrough, with later
+	ticked := ticketTicked(e)
+	asks := false // a maintainer's comment that may ask for a ticket
 
 	if e.Kind == "issue_comment" {
 		cmd, bare := command(mention, c.Body), bareCommand(mention, c.Body)
-		ticked := e.Action == "edited"     // a box of the walkthrough: AskLarge's for a review in parts, or AskAgain's
-		if ticked && e.Forge != "gitlab" { // it doesn't name who edited, and lets only maintainers edit our note
+		edited := e.Action == "edited"     // a box of the walkthrough: AskLarge's for a review in parts, AskAgain's, or a follow-up's
+		if edited && e.Forge != "gitlab" { // it doesn't name who edited, and lets only maintainers edit our note
 			// GitHub lets only users with write access edit our comment; asked once more, the cost is on the server.
 			ok, err := p.CanWrite(e.Sender.Login)
 			if err != nil {
@@ -498,9 +511,9 @@ func Chat(ctx context.Context, f forge.Forge, mention *regexp.Regexp, e *forge.E
 			}
 		}
 		// "review again and check …" asks for a review too: answered as a question it posts no findings
-		if large, profile, ok := reviewCommand(bare); ok || ticked {
+		if large, profile, ok := reviewCommand(bare); ok || edited && !ticked {
 			e.Action = "manual" // anything but synchronize: full review
-			if large || ticked && forge.LargeTicked(e.Changes.Body.From, c.Body) {
+			if large || edited && forge.LargeTicked(e.Changes.Body.From, c.Body) {
 				e.Action = "large"
 			}
 			return Review(ctx, f, e, profile)
@@ -508,12 +521,33 @@ func Chat(ctx context.Context, f forge.Forge, mention *regexp.Regexp, e *forge.E
 		if bare == "learnings" || strings.HasPrefix(cmd, "forget ") {
 			return p.Reply(learningsCommand(cmd, f.Bot(), e) + "\n\n" + forge.Mark)
 		}
-		ns, err := p.Notes()
-		if err != nil {
-			return err
-		}
-		for _, n := range ns[max(0, len(ns)-8):] {
-			fmt.Fprintf(&convo, "**@%s**: %s\n\n", n.Login, forge.Clean(n.Body))
+		if ticked || ticketCommand.MatchString(bare) {
+			var say string
+			if later, s, say, err = followUpAsked(p, e, bare); err != nil {
+				return err
+			}
+			if say != "" {
+				return p.Reply(say + "\n\n" + forge.Mark)
+			}
+			if later == 0 {
+				return nil
+			}
+			fu := s.State.FollowUps[later-1]
+			fmt.Fprintf(&about, "## The follow-up, found by your review\n\n%s (%s)\n\n%s\n\n", fu.Title, fu.Place(), forge.Redact(fu.Body))
+			convo.WriteString("**A maintainer**: Open an issue for this follow-up.\n\n")
+			asks = true
+		} else {
+			ns, err := p.Notes()
+			if err != nil {
+				return err
+			}
+			for _, n := range ns[max(0, len(ns)-8):] {
+				fmt.Fprintf(&convo, "**@%s**: %s\n\n", n.Login, forge.Clean(n.Body))
+			}
+			if asksTicket.MatchString(c.Body) {
+				ok, err := p.CanWrite(c.User.Login)
+				asks = err == nil && ok
+			}
 		}
 	} else {
 		d, err := p.Discussion()
@@ -561,9 +595,18 @@ func Chat(ctx context.Context, f forge.Forge, mention *regexp.Regexp, e *forge.E
 		if i := slices.IndexFunc(notes, func(n forge.Note) bool { return n.ID == c.ID }); i >= 0 {
 			notes = notes[:i+1] // later ones chat doesn't answer: "reply to the last message" is this one
 		}
-		for _, n := range notes {
+		for i, n := range notes {
 			fmt.Fprintf(&convo, "**@%s**: %s\n\n", n.Login, forge.Clean(n.Body))
+			asks = asks || maintainer && i >= len(notes)-2 && asksTicket.MatchString(n.Body) // "yes" to our offer of one too
 		}
+	}
+	if ticked {
+		defer func() { // nothing retries a chat job: the box is free to tick again
+			if err != nil {
+				_ = s.Filed(later, "")
+				_ = p.Reply(fmt.Sprintf("⚠️ Couldn't write the issue for follow-up %d. Tick its box again in a while.\n\n%s", later, forge.Mark))
+			}
+		}()
 	}
 
 	id, err := forge.RepoID(f, e)
@@ -589,7 +632,7 @@ func Chat(ctx context.Context, f forge.Forge, mention *regexp.Regexp, e *forge.E
 	if err != nil {
 		return err
 	}
-	if e.Kind == "issue_comment" { // a review thread has its hunk
+	if e.Kind == "issue_comment" && later == 0 { // a review thread has its hunk, a follow-up its place
 		d, _ := diff.Filter(raw, "", nil, nil, 1)
 		fmt.Fprintf(&about, "## Diff (may be cut; read files for more)\n\n```diff\n%s\n```\n\n", text.Truncate(strings.Join(d, ""), 20_000))
 	}
@@ -597,6 +640,9 @@ func Chat(ctx context.Context, f forge.Forge, mention *regexp.Regexp, e *forge.E
 	rules := cfg.ReadRules(func(n ...string) string { return p.File(pr.Base.SHA, n...) })
 	p.Skills(pr.Base.SHA, cfg.SkillPaths(), filepath.Join(sb.Dir, "skills"))
 	system := chatSystem + review.TrustedContext(rules, readLearnings(e.Owner(), e.Repo(), cfg.Learnings), readDeclined(e.Repo(), cfg.Learnings))
+	if asks {
+		system += ticketPrompt + ticketTemplates(baseFiles{ctx: ctx, p: p, sb: sb, sha: pr.Base.SHA, token: read}, cfg)
+	}
 	rm, _ := cfg.Models()
 	m := agent.PassModel(rm, "medium")
 	out, err := chatAgent.Run(ctx, sb, "chat", system,
@@ -627,7 +673,30 @@ func Chat(ctx context.Context, f forge.Forge, mention *regexp.Regexp, e *forge.E
 		}
 	}
 	body := strings.TrimSpace(*a.Reply)
+	if asks && a.Ticket != nil && strings.TrimSpace(a.Ticket.Title) != "" {
+		projects := []string{}
+		if pr.Head.Repo.ID == e.Repository.ID { // as for the review: a fork's author could name any ticket
+			projects = cfg.Tickets
+		}
+		to := ticketsTo(cfg, ticket.Lookup(ctx, projects, ticket.Issues{}, pr.Title, pr.Head.Ref, pr.Body, ""))
+		link, why, said := to.open(ctx, p, e.Key(), *a.Ticket, pr.HTMLURL)
+		if later > 0 {
+			err := s.Filed(later, link)
+			if err != nil {
+				log.Println(e.Key(), "walkthrough:", err)
+			}
+			if ticked && link != "" && why == "" && err == nil {
+				said = "" // the walkthrough shows it where the box was
+			}
+		}
+		body = strings.TrimSpace(body + "\n\n" + said)
+	} else if ticked { // nothing to open: the answer says why
+		_ = s.Filed(later, "")
+	}
 	l := text.OneLine(a.Learning, 300)
+	if later > 0 { // nobody taught us anything: a box, or a number
+		l = ""
+	}
 	if l != "" && e.Kind == "issue_comment" { // a review thread asked already
 		ok, err := p.CanWrite(c.User.Login)
 		maintainer = err == nil && ok

@@ -5,6 +5,7 @@ import (
 	"diffharbor/internal/job"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -283,7 +284,10 @@ func TestSchedulerAnswersBeside(t *testing.T) {
 	reviewLane, _, _, _ := s.next()
 	tick := say(4, "")
 	tick.Action = "edited"
-	queued(s, say(1, "@bot why?"), say(2, "@bot why?"), say(3, "@bot review all"), tick, say(5, "@bot why?"))
+	box := "- [ ] **1.** t <!-- diffharbor:ticket 1 -->" // a follow-up's: a ticket, no review
+	ticket := say(5, strings.Replace(box, "[ ]", "[x]", 1))
+	ticket.Action, ticket.Changes.Body.From = "edited", box
+	queued(s, say(1, "@bot why?"), say(2, "@bot why?"), say(3, "@bot review all"), tick, ticket)
 	answerLane, _, e, _ := s.next()
 	if e.Key() != "a#2" || answerLane == reviewLane { // a#1's answer waits for a#1's review
 		t.Fatal(answerLane, e.Key())

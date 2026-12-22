@@ -169,6 +169,19 @@ func (p *pr) Issue(n int) (*ticket.Ticket, error) {
 	return ticket.Issue(is.Title, forge.Redact(is.Body), is.State, is.URL), nil
 }
 
+// OpenIssue takes a token that writes issues, which an App made before it asked for that lacks.
+func (p *pr) OpenIssue(title, body string) (string, error) {
+	token, err := Mint(p.e, map[string]string{"issues": "write"})
+	if err != nil {
+		return "", fmt.Errorf("no token with \"Issues: write\": %w", err)
+	}
+	var is struct {
+		URL string `json:"html_url"`
+	}
+	err = Call("POST", p.api+"/issues", token, map[string]string{"title": title, "body": body}, &is)
+	return is.URL, err
+}
+
 type comment struct {
 	ID        int64  `json:"id"`
 	InReplyTo int64  `json:"in_reply_to_id"`

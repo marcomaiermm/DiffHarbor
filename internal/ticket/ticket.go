@@ -1,5 +1,5 @@
 // Package ticket reads the itsaplan or Linear tickets and the forge's own issues a PR names: whole for the report, as a
-// prompt section for the review.
+// prompt section for the review. Open opens a new one, for what is out of the PR's scope.
 package ticket
 
 import (
@@ -22,9 +22,9 @@ import (
 
 // A ticket the PR names ("WID-60" in title, branch or description) goes into the review as what the PR must do.
 // itsaplan: ITSAPLAN_URL (the API) and ITSAPLAN_API_KEY, an agent key with read access to the projects (x-api-key).
-// Linear: LINEAR_API_KEY, a personal API key (read). With both configured TICKET_PROVIDER (itsaplan or linear) must
-// say which one; with one configured it is that one. Unset = no ticket. The issues of the PR's repo (Issues) need no
-// setting.
+// Linear: LINEAR_API_KEY, a personal API key (read). Open needs write access with either. With both configured
+// TICKET_PROVIDER (itsaplan or linear) must say which one; with one configured it is that one. Unset = no ticket. The
+// issues of the PR's repo (Issues) need no setting.
 var (
 	client    = &http.Client{Timeout: time.Minute}
 	URL       string
@@ -324,7 +324,7 @@ func fetch(req *http.Request, v any) (found bool, err error) {
 	}
 	defer res.Body.Close()
 	switch res.StatusCode {
-	case 200:
+	case 200, 201:
 	case 403, 404:
 		return false, nil
 	default:
@@ -402,31 +402,37 @@ func (r reader) states(ctx context.Context, project string) (map[int]column, err
 		}
 		return cols, nil
 	}
-	var p struct {
-		Columns []struct {
-			ID int
-			column
-		}
-	}
-	req, err := http.NewRequestWithContext(ctx, "GET", fmt.Sprintf("%s/projects/%s", URL, project), nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("x-api-key", APIKey)
-	found, err := fetch(req, &p)
-	if !found && err == nil {
-		err = fmt.Errorf("not found")
-	}
+	list, err := projectColumns(ctx, project)
 	if err != nil {
 		r.columns[project] = nil // read once: an outage of the project costs one call, not one per ticket
 		return nil, err
 	}
 	cols := map[int]column{}
-	for _, c := range p.Columns {
+	for _, c := range list {
 		cols[c.ID] = c.column
 	}
 	r.columns[project] = cols
 	return cols, nil
+}
+
+type idColumn struct {
+	ID int
+	column
+}
+
+// projectColumns reads an itsaplan project's columns, in the board's order.
+func projectColumns(ctx context.Context, project string) ([]idColumn, error) {
+	req, err := http.NewRequestWithContext(ctx, "GET", fmt.Sprintf("%s/projects/%s", URL, project), nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("x-api-key", APIKey)
+	var p struct{ Columns []idColumn }
+	found, err := fetch(req, &p)
+	if !found && err == nil {
+		err = ErrRefused
+	}
+	return p.Columns, err
 }
 
 func wrap(what string, err error) error {

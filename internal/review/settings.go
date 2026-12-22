@@ -54,6 +54,11 @@ type Settings struct {
 	// The tracker's projects whose tickets a PR may name ("WID"); unset = any, [] = none, the repo's own issues
 	// included. Never for a PR from a fork, but for issues.
 	Tickets []string `json:"tickets"`
+	// What is real but out of a PR's scope: unset, the walkthrough lists it and opens an issue for it when asked;
+	// "text": it writes the issue to copy instead, nothing is created; "off": not reported.
+	FollowUps string `json:"follow_ups"`
+	// The template such an issue follows, a path from the root; unset: the repo's issue templates, else our own.
+	IssueTemplate string `json:"issue_template"`
 	// Reference docs for the review, by glob of changed files: "name" or "name:ref" of a docs adapter (see the docs). Names
 	// only, never URLs or tokens. Unset: off. Only for PRs from the repo itself, and for a private repo unless
 	// KnowledgePublic: what a doc says reaches the model, and so the PR's comments.
@@ -468,9 +473,9 @@ func LoadSettings(s string) (Settings, error) {
 	if len(cfg.Rules) > 8 {
 		return Settings{}, fmt.Errorf("rules: %d files, want at most 8", len(cfg.Rules))
 	}
-	for i, p := range slices.Concat([]string{cfg.Skills}, cfg.Rules, cfg.Checks) {
-		// Paths go into API URLs and the checkout: in the repo, no query. Only skills may be unset.
-		if (p != "" || i > 0) && (!filepath.IsLocal(p) || strings.ContainsAny(p, "?#\\")) {
+	for i, p := range slices.Concat([]string{cfg.Skills, cfg.IssueTemplate}, cfg.Rules, cfg.Checks) {
+		// Paths go into API URLs and the checkout: in the repo, no query. Only skills and issue_template may be unset.
+		if (p != "" || i > 1) && (!filepath.IsLocal(p) || strings.ContainsAny(p, "?#\\")) {
 			return Settings{}, fmt.Errorf("path %q: want one inside the repo, from its root", p)
 		}
 	}
@@ -526,6 +531,9 @@ func LoadSettings(s string) (Settings, error) {
 	}
 	if !slices.Contains([]string{"", "manual", "opt_in", "off"}, cfg.Drafts) {
 		return Settings{}, fmt.Errorf("drafts %q: want manual, opt_in or off", cfg.Drafts)
+	}
+	if !slices.Contains([]string{"", "text", "off"}, cfg.FollowUps) {
+		return Settings{}, fmt.Errorf("follow_ups %q: want text or off", cfg.FollowUps)
 	}
 	if f := cfg.GitLabFindings; f != "" && f != "review" && f != "discussions" {
 		return Settings{}, fmt.Errorf("gitlab_findings %q: want review or discussions", f)
@@ -690,6 +698,9 @@ func (cfg Settings) Ignored(path string) bool {
 // Keep reports whether c reaches the min_severity for its file.
 func (cfg Settings) Keep(c Comment) bool {
 	if c.Kind == "design" && cfg.at(c.Path).Design == "off" { // the verifier may have moved it into such a file
+		return false
+	}
+	if c.Kind == "followup" && cfg.FollowUps == "off" { // the verifier may have made it one
 		return false
 	}
 	m, _ := cfg.At(c.Path)

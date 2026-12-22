@@ -581,6 +581,42 @@ func TestDesigned(t *testing.T) {
 	}
 }
 
+// What is out of the PR's scope: the reviewer's follow-ups and what the verifier found real but there before leave the
+// findings, take none of their slots and have no fix; an unverified or repeated one goes.
+func TestFollowUps(t *testing.T) {
+	later := Comment{Kind: "followup", Severity: "major", Path: "b.go", Line: 9, Title: "t", Existing: "a", Fix: "b"}
+	cs := designed([]Comment{later}, Settings{})
+	if cs[0].Kind != "followup" || cs[0].Fix != "" || cs[0].Existing != "" {
+		t.Errorf("settled: %+v", cs[0])
+	}
+	for range 11 {
+		cs = append(cs, Comment{Severity: "major"})
+	}
+	if got := capped(append(cs, later, later, later)); len(got) != 10+maxFollowUps {
+		t.Errorf("%d capped", len(got))
+	}
+	before := []Comment{{Severity: "major", Path: "a.go", Line: 3, Existing: "a", Fix: "b"}, {Severity: "nit", Path: "a.go", Line: 4}, {Severity: "major", Path: "a.go", Line: 5}}
+	kept, dropped, _, _ := verdicts(before, nil, `{"verdicts":[{"i":0,"keep":false,"followup":true,"evidence":"a.go:3 did so before","fix":true},
+		{"i":1,"keep":false,"followup":true,"evidence":"e"},{"i":2,"keep":true,"followup":true,"evidence":"e"}]}`, nil, nil, nil)
+	if len(kept) != 2 || kept[0].Kind != "followup" || kept[0].Fix != "" || kept[1].Kind != "" || len(dropped) != 1 {
+		t.Fatalf("verdicts: %+v, dropped %+v", kept, dropped)
+	}
+	if off, _ := LoadSettings(`{"follow_ups":"off"}`); off.Keep(kept[0]) || !off.Keep(kept[1]) {
+		t.Error("follow_ups off keeps one, or drops a finding")
+	}
+	again, unverified := kept[0], later
+	again.Line += 2
+	r, _, _ := merge([]part{{r: Result{Comments: []Comment{kept[0], kept[1], unverified}}}, {r: Result{Comments: []Comment{again}}}}, "m", "m", "")
+	if len(r.Comments) != 1 || r.Comments[0].Kind != "" || len(r.FollowUps) != 1 {
+		t.Errorf("merged: %+v, follow-ups %+v", r.Comments, r.FollowUps)
+	}
+	for s, ok := range map[string]bool{`{"follow_ups":"text","issue_template":".github/bug.md"}`: true, `{"follow_ups":"on"}`: false, `{"issue_template":"../x"}`: false} {
+		if _, err := LoadSettings(s); (err == nil) != ok {
+			t.Errorf("%s: %v", s, err)
+		}
+	}
+}
+
 // A run posts at most 5 inline findings, the blocking ones never folded past that; the rest fold,
 // the most severe stay inline.
 func TestCapInline(t *testing.T) {

@@ -556,6 +556,9 @@ func TestIssue(t *testing.T) {
 			fmt.Fprint(w, `{"title":"Export","body":"CSV","state":"closed","html_url":"https://f/owner/demo/issues/12","pull_request":null}`)
 		case "/repos/owner/demo/issues/13":
 			fmt.Fprint(w, `{"title":"A PR","body":"","state":"open","pull_request":{"merged":false}}`)
+		case "/repos/owner/demo/issues":
+			w.WriteHeader(http.StatusCreated)
+			fmt.Fprint(w, `{"html_url":"https://f/owner/demo/issues/15"}`)
 		default:
 			http.NotFound(w, r)
 		}
@@ -565,6 +568,9 @@ func TestIssue(t *testing.T) {
 	p, _ := (&Hub{}).Open(e)
 	if is, err := p.Issue(12); err != nil || is.Title != "Export" || is.Body != "CSV" || !is.Done || is.URL != "https://f/owner/demo/issues/12" {
 		t.Fatalf("%+v %v", is, err)
+	}
+	if u, err := p.OpenIssue("t", "b"); u != "https://f/owner/demo/issues/15" || err != nil {
+		t.Errorf("opened %q %v", u, err)
 	}
 	for _, n := range []int{13, 14} {
 		if is, err := p.Issue(n); is != nil || err != nil {

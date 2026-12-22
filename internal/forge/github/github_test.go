@@ -433,7 +433,10 @@ func TestUseToken(t *testing.T) {
 	if err := ResolveThread(e, "T"); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"POST /repos/o/r/statuses/abc Bearer ghs_job", "POST /graphql Bearer ghs_job"}; !slices.Equal(sent, want) {
+	if _, err := p.OpenIssue("t", "b"); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"POST /repos/o/r/statuses/abc Bearer ghs_job", "POST /graphql Bearer ghs_job", "POST /repos/o/r/issues Bearer ghs_job"}; !slices.Equal(sent, want) {
 		t.Fatalf("sent %q, want %q", sent, want)
 	}
 	var c comment
