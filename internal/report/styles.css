@@ -1,7 +1,9 @@
-/* The page's own CSS: the diff, the popover and the sheets on shadcn-html's components, the v4 page after them.
-   Tailwind compiles it with the classes the templates use:
+/* The page's own CSS: the diff, the popover and the sheets, the v4 page after them. shadcn.css is shadcn/ui's classes,
+   ui.css the parts we put together from them. Tailwind compiles it with the classes the templates use:
    go generate ./internal/report writes styles.gen.css, the page carries that; with TEMPLATE_DIR, start compiles it again. */
 @import "tailwindcss" source(none);
+@import "./shadcn.css";
+@import "./ui.css";
 @source "./templates/*.html";
 @source inline("size-7 shrink-0"); /* icon.go's logo */
 @custom-variant dark (&:where(.dark, .dark *));
@@ -9,10 +11,18 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-input: var(--input);
   --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
   --color-destructive: var(--destructive);
   --color-border: var(--border);
   --color-ring: var(--ring);
@@ -27,7 +37,7 @@
   a { @apply underline-offset-4; }
   a:where(:not([class])):hover { @apply underline; }
   ::selection { background: color-mix(in oklab, var(--ring) 30%, transparent); }
-  html { scrollbar-color: color-mix(in oklab, var(--muted-foreground) 45%, transparent) transparent; }
+  html { color-scheme: dark; scrollbar-color: color-mix(in oklab, var(--muted-foreground) 45%, transparent) transparent; }
   /* a jump lands under the sticky header and a file's sticky head */
   [id] { scroll-margin-top: 4.5rem; }
   .diff [id] { scroll-margin-top: 7.5rem; }
@@ -35,7 +45,8 @@
   .diff :focus-visible, .file-toggle:focus-visible { outline-offset: -2px; }
 }
 /* a file: GitHub's sticky header, Geist's restraint */
-.collapsible.file { overflow: clip; }
+.collapsible.file { @apply rounded-lg border; overflow: clip; }
+.collapsible-chevron { @apply size-4 shrink-0 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none; }
 .file-head { @apply sticky top-14 z-10 flex items-center gap-3 bg-background py-2.5 pr-3 pl-3; }
 .file-head:hover { @apply bg-accent; }
 .file-toggle { @apply flex min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 rounded-sm text-left text-sm font-medium; }
@@ -43,9 +54,6 @@
 .file:not([open]) > .collapsible-content { display: none; }
 .file .collapsible-chevron { transform: rotate(-90deg); }
 .file[open] .file-toggle > .collapsible-chevron { transform: none; }
-.collapsible.file > .collapsible-content { padding: 0; color: inherit; font-size: inherit; }
-/* shadcn's badge, at the height of a line of the page */
-.badge { @apply h-5 shrink-0 gap-1 px-2 leading-none; }
 .viewed { @apply flex h-7 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs font-normal whitespace-nowrap text-muted-foreground; }
 .viewed:hover { @apply text-foreground; }
 .viewed:has(:checked) { @apply bg-accent text-foreground; }
@@ -156,9 +164,8 @@
 .graph:fullscreen { @apply rounded-none border-0; }
 .graph:fullscreen > .cy { flex: 1; height: auto !important; }
 .graph-tools { @apply absolute top-2 right-2 z-10 shadow-xs; }
-.graph-tools > .btn { @apply size-7 bg-background text-muted-foreground hover:text-foreground; }
-.graph-tools svg { @apply size-3.5; }
-.graph-bar { @apply flex min-h-8 flex-wrap items-center gap-x-4 gap-y-1 border-t bg-muted/40 px-3 py-1.5 text-[11.5px] text-muted-foreground; }
+.graph-tools > .btn { @apply bg-background text-muted-foreground hover:text-foreground; }
+.graph-bar { @apply flex min-h-8 flex-wrap items-center gap-x-4 gap-y-1 border-t bg-(--raised)/40 px-3 py-1.5 text-[11.5px] text-muted-foreground; }
 .graph-status { @apply min-w-0 flex-1 truncate; }
 .graph-status b { @apply font-mono font-medium text-foreground; }
 .graph-legend { @apply flex flex-wrap items-center gap-x-3 gap-y-1; }
@@ -166,9 +173,7 @@
 .graph-legend i { @apply inline-block h-3 w-4 rounded-[3px] border; }
 .graph-legend i.line { @apply h-0.5 rounded-none border-0; }
 .graph:not([data-drawn]) > :not(.cy) { visibility: hidden; }
-/* shadcn's contains the wheel (a sideways one kept it from the page) and draws the thumb in --border, which vanishes
-   on the code's background: a thumb mixed from the text it scrolls */
-.scroll-area { overscroll-behavior: auto; scrollbar-color: color-mix(in oklab, var(--muted-foreground) 45%, transparent) transparent; }
+.scroll-area { overflow: auto; scrollbar-gutter: stable; scrollbar-width: thin; }
 .inv-lines, .sym-sig { scrollbar-color: color-mix(in oklab, var(--diff-fg) 35%, transparent) transparent; }
 .dchip { @apply inline-flex h-5 items-center gap-1 rounded-md border px-2 text-xs leading-none font-medium whitespace-nowrap text-muted-foreground; }
 .dchip[data-dash] { @apply border-dashed; border-color: color-mix(in oklab, var(--foreground) 35%, transparent); }
@@ -184,11 +189,11 @@
 .dchip svg { @apply size-3 shrink-0; }
 .summary .dchip.loc { @apply mx-0.5; }
 .dchip[data-major] { @apply border-transparent; background: color-mix(in oklab, var(--major) 12%, transparent); color: var(--major); }
-.sev { @apply inline-flex h-[22px] items-center justify-self-start rounded-md bg-muted px-2 text-xs font-medium text-muted-foreground; }
+.sev { @apply inline-flex h-[22px] items-center justify-self-start rounded-md bg-(--raised) px-2 text-xs font-medium text-muted-foreground; }
 .sev[data-sev="critical"] { background: color-mix(in oklab, var(--destructive) 14%, transparent); color: var(--destructive); }
 .sev[data-sev="major"] { background: color-mix(in oklab, var(--major) 12%, transparent); color: var(--major); }
 /* a finding where it sits: its weight, why to believe it, what it says; in a diff it keeps to the width in view */
-.fnote { @apply sticky left-3 my-2 max-w-[min(820px,calc(100cqw-24px))] rounded-lg border bg-muted px-3.5 py-3 font-sans text-[13px] leading-[1.6] whitespace-normal; }
+.fnote { @apply sticky left-3 my-2 max-w-[min(820px,calc(100cqw-24px))] rounded-lg border bg-(--raised) px-3.5 py-3 font-sans text-[13px] leading-[1.6] whitespace-normal; }
 .fnotes { @apply px-3; }
 .fnotes > .fnote { @apply max-w-[820px]; }
 .diff tr.fnote-row > td { @apply px-3; }
@@ -202,11 +207,9 @@
 .empty p { @apply mt-1.5 max-w-[68ch] text-muted-foreground; }
 .merge-row[data-major] > h3, .merge-row[data-major] > h3 svg { color: var(--major); }
 /* a graph's right-click menu, shadcn's dropdown */
-.gmenu { position: fixed; inset: auto; @apply min-w-56; box-shadow: 0 12px 32px -8px rgb(0 0 0 / 0.25); }
-.gmenu > p { @apply max-w-80 truncate px-2 pt-1 pb-1.5 font-mono text-xs text-muted-foreground; }
-.gmenu > button:focus { @apply bg-accent; }
-.gmenu > button > svg { @apply size-3.5 shrink-0 text-muted-foreground; }
-.gmenu > button > kbd { @apply ml-auto; }
+.gmenu { position: fixed; inset: auto; @apply min-w-56; }
+.gmenu > p { @apply max-w-80 truncate font-mono; }
+.gmenu > button { @apply w-full; }
 /* the declarations a file changes, each a jump to its first changed line, and those it only moved in */
 .cnav { @apply flex flex-wrap items-center gap-x-1.5 gap-y-6 border-b px-3 py-3 text-xs text-muted-foreground; }
 .cnav .change { position: relative; }
@@ -253,8 +256,6 @@
 @keyframes m-cur { from, to { visibility: visible; } }
 .sym-sig { @apply rounded-lg px-3 py-2.5 font-mono text-xs leading-5 whitespace-pre; tab-size: 4; background: var(--diff-bg); color: var(--diff-fg);
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--diff-fg) 8%, transparent); }
-kbd { @apply inline-flex h-[18px] min-w-[18px] items-center justify-center gap-0.5 rounded border bg-background px-1 font-sans text-[10.5px] text-muted-foreground; box-shadow: 0 1px 0 var(--border); }
-kbd > svg { @apply size-2.5; }
 /* motion only where it tells where you are: the page settling in, folds opening, rings filling, the jump target lighting up */
 :root { interpolate-size: allow-keywords; }
 html { scroll-padding-top: 5rem; }
@@ -265,11 +266,9 @@ html { scroll-padding-top: 5rem; }
   @keyframes flash { from { background-color: rgb(82 168 255 / 0.3); } }
 }
 /* the v4 page (spec section 10): Harbor Night's components, as the boards draw them */
-.pg{min-height:100vh;background:var(--ground);color:var(--ink);font:400 15px/1.6 var(--sans);-webkit-font-smoothing:antialiased;color-scheme:dark}
-:where(.pg) :where(h1,h2,h3,h4,p,figure,blockquote,ul,ol,table,dl,dd){margin:0}
+.pg{min-height:100vh;background:var(--ground);color:var(--ink);font:400 15px/1.6 var(--sans);-webkit-font-smoothing:antialiased}
 .pg ul,.pg ol{padding:0;list-style:none}
-:where(.pg) :where(button,input){font:inherit;color:inherit}
-.pg :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+@layer base{.pg :focus-visible{outline:2px solid var(--acc);outline-offset:2px}} /* under the ring that shadcn/ui's parts draw themselves */
 .pg [tabindex="-1"]:focus{outline:none}
 .pg [tabindex="-1"]:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .vh{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
@@ -812,7 +811,6 @@ a.gh:hover{color:var(--inkhi);text-decoration-color:var(--ink2)}
 .gate h3{font:600 15px/1.5 var(--sans);color:var(--inkhi);scroll-margin-top:80px}
 .gate .slines{margin-top:12px;gap:12px}
 .chip.st svg{color:var(--ink2)}
-.chip.badge{border:1px solid var(--line3);color:var(--ink2);font-weight:400}
 /* test-change group (18) */
 .tg-stats{font-size:13px;color:var(--ink2)}
 .tbl{width:100%;border-collapse:collapse;font-size:13px}
@@ -1162,7 +1160,7 @@ a.cs-r:hover{background:var(--hover)}
 .us-lh h3{font:600 13px/1.55 var(--sans);color:var(--ink)}
 .us-nt{font:400 12px/1.5 var(--sans);color:var(--ink3)}
 .us-dt{align-self:flex-start;min-height:44px}
-@media (prefers-reduced-motion:reduce){dialog.us,dialog.us::backdrop{transition:none}.us-v,.cs{animation:none}.pa-j1 svg{transition:none}}
+@media (prefers-reduced-motion:reduce){.us-v,.cs{animation:none}.pa-j1 svg{transition:none}}
 @media (max-width:767px){.pa{--g:20px;--rx:10px;--bi:12px}.pa-sd{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:8px;flex-basis:100%;min-width:0}.pa-pl{margin-left:0;white-space:normal;overflow-wrap:anywhere}.pa-sp.dk{display:none}.pa-sp.ph{display:block}.pa-j2{white-space:pre}.cs{--ci:14px}.cs-hd a{font-size:12px}.on>.cs-h>.cs-r .cs-t,.on>.cs-h>a.cs-r .cs-t{white-space:normal;overflow-wrap:break-word;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}.cs-cn{white-space:normal}.us-b{padding:0 16px 24px}.us-bn{display:none}}
 @media (max-width:359px){.pa-j2 i{display:none}.cs{--ci:12px}.cs-r,a.cs-r{grid-template-columns:16px minmax(0,1fr)}.cs-n{display:none}.cs-n2{display:inline}}
 /* the page's own: the card holds one .nc per declaration, the sheet is a modal dialog */
@@ -1175,10 +1173,9 @@ a.cs-r:hover{background:var(--hover)}
 .nc-f kbd{margin-left:4px}
 .sig-more{margin-top:4px;font-size:13px}
 .xcode .gap .lnk{font:400 12px/22px var(--sans);color:var(--ink3)}
-/* shadcn's Sheet (sheet.css) places it, slides it in and draws the backdrop; the page's own: its width, scroll and
-   surface. Ours is unlayered, so it beats the component layer: sizes go per side */
-dialog.us{overflow:auto;overscroll-behavior:contain;background:var(--surface);color:var(--ink);border-color:var(--line2)}
-dialog.us[data-side="right"]{width:min(44rem,100vw);height:100dvh}
+/* the sheet places it, slides it in and draws the backdrop (ui.css); the page's own: its width, scroll and surface */
+dialog.us{gap:0;max-width:none;overflow:auto;overscroll-behavior:contain;background:var(--surface);color:var(--ink);border-color:var(--line2)}
+dialog.us[data-side="right"]{width:min(44rem,100vw)}
 dialog.us[data-side="bottom"]{max-height:85dvh;border-radius:12px 12px 0 0}
 dialog.us[data-side="bottom"] .us-h{border-radius:12px 12px 0 0}
 .us-h .us-k:empty{display:none}

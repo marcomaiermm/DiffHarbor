@@ -196,7 +196,7 @@ func TestCardHunks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(page), `<div class="gx-cardb"><div><p>It returns <code`) {
+	if !strings.Contains(string(page), `gx-cardb"><div><p>It returns <code`) {
 		t.Error("the sentence isn't on the card")
 	}
 	if s := string(page); !strings.Contains(s, `href="#a%2fz.go%3a1">L1-31</a>`) || strings.Contains(s, ">L0<") {

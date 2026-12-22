@@ -68,12 +68,21 @@ var (
 	cssLink = regexp.MustCompile(`<link rel="stylesheet" href="(https://cdn\.jsdelivr\.net/[^"]+)">`)
 	cdnURL  = regexp.MustCompile(`https://cdn\.jsdelivr\.net/[^"'\s)]+`)
 	cssURL  = regexp.MustCompile(`url\(["']?([^)"':]+)["']?\)`) // relative: a font next to its stylesheet
-	// jsdelivr's +esm modules import each other by path: from"/npm/…", import"/npm/…", import("/npm/…")
-	esImport = regexp.MustCompile(`\b(from|import)(\s*(\()?\s*["'])(/npm/[^"']+)`)
+	// jsdelivr's modules import each other by path, its +esm ones from the root, a package's own files next to them:
+	// from"/npm/…", import"./…", import("/npm/…")
+	esImport = regexp.MustCompile(`\b(from|import)(\s*(\()?\s*["'])((?:/npm|\.\.?)/[^"']+)`)
 	shikiOne = regexp.MustCompile(`/@shikijs/(langs|themes)@[^/]+/([^/]+)/\+esm$`) // a grammar's or a theme's module
 	// where the page's scripts find a file to color: data-path, data-at, and the "p" or "path" of the sheets' JSON
 	pathOf = regexp.MustCompile(`(?:data-(?:path|at)=|"(?:p|path)":)"([^"]+)"`)
 )
+
+// absImport is the URL of what the module u imports as i: "/npm/…", or "./…" next to it.
+func absImport(u, i string) string {
+	if !strings.HasPrefix(i, "/") {
+		i = path.Join("/", path.Dir(strings.TrimPrefix(u, Jsdelivr)), i)
+	}
+	return Jsdelivr + i[1:]
+}
 
 // Roots is the jsdelivr URLs the templates load: where fetch walks from.
 func Roots() []string {
@@ -112,7 +121,7 @@ func Walk(roots []string, read func(u string) ([]byte, error), keep func(kind, n
 		case ".woff2", ".woff": // a font needs nothing
 		default:
 			for _, m := range esImport.FindAllSubmatch(b, -1) {
-				i := strings.TrimSuffix(Jsdelivr, "/") + string(m[4])
+				i := absImport(u, string(m[4]))
 				s := shikiOne.FindStringSubmatch(i)
 				if dynamic := len(m[3]) > 0; !dynamic || s != nil && keep(s[1], s[2]) {
 					visit(i)
@@ -171,8 +180,11 @@ func Offline(page []byte, themes ...string) []byte {
 	Walk(roots, func(u string) ([]byte, error) {
 		b, err := fs.ReadFile(cdn, strings.TrimPrefix(u, Jsdelivr))
 		if err == nil {
-			// absolute, so the import map has them: a data: URL is no base for "/npm/…"
-			js := esImport.ReplaceAll(b, []byte("$1${2}"+strings.TrimSuffix(Jsdelivr, "/")+"$4"))
+			// absolute, so the import map has them: a data: URL is no base for "/npm/…" or "./…"
+			js := esImport.ReplaceAllFunc(b, func(m []byte) []byte {
+				i := string(esImport.FindSubmatch(m)[4]) // the match's end
+				return []byte(strings.TrimSuffix(string(m), i) + absImport(u, i))
+			})
 			mods[u] = "data:text/javascript;base64," + base64.StdEncoding.EncodeToString(js)
 		}
 		return b, err

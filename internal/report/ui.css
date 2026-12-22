@@ -1,0 +1,86 @@
+/* The report's own parts, put together from shadcn/ui's classes in shadcn.css: a part applies shadcn's first and its
+   changes after them, so ours win. They sit in the component layer: a utility on an element still beats its part. */
+
+/* The states shadcn/ui styles, for the browser's own elements too: a checkbox, a listbox's option, a dialog */
+@custom-variant data-horizontal (&:where([data-orientation="horizontal"]));
+@custom-variant data-vertical (&:where([data-orientation="vertical"]));
+@custom-variant data-checked (&:is([data-checked], :checked));
+@custom-variant data-selected (&:is([data-selected], [aria-selected="true"]));
+@custom-variant data-ending-style (&:is([data-ending-style], dialog:not([open])));
+@custom-variant data-starting-style {
+  &[data-starting-style] { @slot; }
+  @starting-style { &:is(dialog[open]) { @slot; } }
+}
+
+@layer components {
+  .btn { @apply cn-button; @apply cursor-pointer aria-disabled:cursor-default aria-disabled:opacity-50; }
+  .btn[data-variant="default"] { @apply cn-button-variant-default; }
+  .btn[data-variant="outline"] { @apply cn-button-variant-outline; }
+  .btn[data-variant="ghost"] { @apply cn-button-variant-ghost; }
+  .btn:not([data-size]) { @apply cn-button-size-default; }
+  .btn[data-size="sm"] { @apply cn-button-size-sm; }
+  .btn[data-size="lg"] { @apply cn-button-size-lg; }
+  .btn[data-size="icon"] { @apply cn-button-size-icon; }
+  .btn[data-size="icon-sm"] { @apply cn-button-size-icon-sm; }
+  .btn[data-size="icon-lg"] { @apply cn-button-size-icon-lg; }
+  .btn-group { @apply cn-button-group cn-button-group-orientation-horizontal; }
+
+  .toggle { @apply cn-toggle; @apply cursor-pointer; }
+  .toggle[data-variant="outline"] { @apply cn-toggle-variant-outline; }
+  .toggle:not([data-size]) { @apply cn-toggle-size-default; }
+  .toggle[data-size="sm"] { @apply cn-toggle-size-sm; }
+  .toggle[aria-pressed="true"] { @apply bg-accent text-accent-foreground; }
+  .toggle-group { @apply cn-toggle-group; }
+  .toggle-group > .toggle { @apply cn-toggle-group-item; }
+
+  .badge { @apply cn-badge; }
+  .badge[data-variant="outline"] { @apply cn-badge-variant-outline; }
+  .badge[data-variant="secondary"] { @apply cn-badge-variant-secondary; }
+
+  .ui-input-group-input { @apply cn-input; @apply cn-input-group-input; }
+  kbd { @apply cn-kbd; @apply border; }
+
+  /* the browser's checkbox: the mark is a mask, an input holds no icon */
+  .checkbox { @apply cn-checkbox; @apply appearance-none cursor-pointer; }
+  .checkbox:checked::before {
+    content: ""; @apply size-full bg-current;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / 85% no-repeat;
+  }
+
+  /* the browser's dialog: it keeps the focus, closes on Esc and lies above the page without a script */
+  .sheet { @apply cn-sheet-content; @apply max-h-none data-[side=bottom]:top-auto data-[side=bottom]:w-auto data-[side=right]:left-auto; }
+  .dialog { @apply cn-dialog-content; @apply right-auto bottom-auto max-h-[calc(100dvh-2rem)] overflow-y-auto transition data-starting-style:scale-95 data-starting-style:opacity-0 data-ending-style:scale-95 data-ending-style:opacity-0; }
+  :is(.sheet, .dialog) { transition-property: opacity, translate, scale, display, overlay; transition-behavior: allow-discrete; }
+  :is(.sheet, .dialog):not([open]) { display: none; }
+  :is(.sheet, .dialog)::backdrop { @apply bg-black/40 backdrop-blur-xs; transition: opacity 150ms, display 150ms allow-discrete, overlay 150ms allow-discrete; }
+  :is(.sheet, .dialog):not([open])::backdrop { opacity: 0; }
+  @starting-style { :is(.sheet, .dialog)[open]::backdrop { opacity: 0; } }
+
+  /* tabs and menus: UI SDK's elements */
+  .ui-tabs { @apply cn-tabs; @apply min-h-0 flex-1 gap-0; }
+  .ui-tabs-list { @apply cn-tabs-list cn-tabs-list-variant-default; }
+  .ui-tabs-trigger { @apply cn-tabs-trigger; @apply cursor-pointer px-2.5; }
+  .ui-tabs-panel { @apply flex min-h-0 flex-1 flex-col; }
+  .ui-menu-content { @apply cn-dropdown-menu-content; @apply w-max max-w-[calc(100vw-16px)] min-w-50 text-left; }
+  .ui-menu-item { @apply cn-dropdown-menu-item; }
+  .ui-menu-check { @apply cn-dropdown-menu-checkbox-item; }
+  .ui-menu-radio { @apply cn-dropdown-menu-radio-item; }
+  :is(.ui-menu-item, .ui-menu-check, .ui-menu-radio) { @apply min-h-8 cursor-pointer gap-2; }
+}
+
+/* What shadcn/ui leaves to the app: no motion where the reader asks for none, edges where they ask for contrast, and a
+   focus ring and a pressed state that forced colours don't drop with the shadows and backgrounds */
+@layer components {
+  @media (prefers-reduced-motion: reduce) {
+    :is(.btn, .toggle, .badge, .checkbox, .sheet, .dialog), :is(.sheet, .dialog)::backdrop { transition: none; }
+  }
+  @media (prefers-contrast: more) {
+    :is(.btn, .toggle, .badge, .checkbox, .sheet, .dialog) { border: 1px solid currentColor; }
+  }
+  @media (forced-colors: active) {
+    :is(.btn, .toggle, .checkbox):focus-visible { outline: 2px solid Highlight; }
+    .toggle[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+    .checkbox { appearance: auto; }
+    .checkbox::before { content: none; }
+  }
+}

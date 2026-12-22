@@ -5,7 +5,9 @@ shows, one after the other. */}}
 
 {{define "gnote"}}<div class="gnote gn-{{.Sev}}"><b>{{.Sev}}: {{md .Title}}</b>{{with .Place}}<span class="where">{{template "fic" .}}{{wb .}}</span>{{end}}{{with .Line}}<span class="gnb">{{md .}}</span>{{end}}<a class="lnk" href="#{{.ID}}">Open the finding</a></div>{{end}}
 
-{{define "groute"}}<figure class="groute" data-here="{{.}}" hidden><div class="grh"><div class="grt">{{if .}}<h3 class="gwh">Where this stop sits on the route</h3>{{else}}<h2>Route of the change</h2><span class="ghint">How the stops call each other; a numbered box opens its stop.</span>{{end}}</div>{{if .}}<button type="button" class="toggle" data-variant="outline" data-size="sm" data-whole aria-pressed="false">Whole route</button>{{end}}<span class="toggle-group" data-variant="outline" data-size="sm" role="group" aria-label="Route view"><button type="button" class="toggle" data-rv="seq" aria-pressed="true">Sequence</button><button type="button" class="toggle" data-rv="map" aria-pressed="false">Map</button><button type="button" class="toggle" data-rv="list" aria-pressed="false">List</button></span></div><p class="grk"><span class="gk-d" data-k=".rn.new, .re.new"><i class="gk-new"></i>+ new</span><span class="gk-d" data-k=".rn.changed"><i class="gk-chg"></i>~ changed</span><span class="gk-d" data-k=".rn.signature"><i class="gk-sig"></i>( ) signature changed</span><span data-k=".gbdg, .gnum"><b class="gnum">1</b> belongs to stop 1</span><span data-k=".rn.affected, .gcaller">▲ called from outside the PR</span><span class="gk-d" data-k=".re.interface">dotted: through an interface</span>{{if .}}<span class="gk-d"><i class="gk-here"></i>this stop · paler: the calls into and out of it</span>{{else}}<span class="gk-seq">A1, A2 …: the calls of flow A, in order</span>{{end}}<span class="gdrag" hidden><b>Drag</b> sideways · <b>Ctrl+scroll</b> zoom</span></p><div class="grb"></div><span class="gtools btn-group" role="group" aria-label="Zoom"><button type="button" class="btn" data-variant="outline" data-size="icon-sm" data-gact="out" title="Zoom out" aria-label="Zoom out">{{ico "zoom-out" 16}}</button><button type="button" class="btn" data-variant="outline" data-size="sm" data-gact="fit" title="Fit to view">Fit</button><button type="button" class="btn" data-variant="outline" data-size="icon-sm" data-gact="in" title="Zoom in" aria-label="Zoom in">{{ico "zoom-in" 16}}</button><button type="button" class="btn" data-variant="outline" data-size="icon-sm" data-gact="reset" title="Reset" aria-label="Reset">{{ico "rotate-ccw" 16}}</button><button type="button" class="btn" data-variant="outline" data-size="sm" data-gact="full" title="Full screen">{{ico "expand" 16}}Expand</button></span><p class="gcut" hidden></p></figure>{{end}}
+{{define "ui-menu-mark"}}<ui-menu-item-indicator class="pointer-events-none absolute right-2 flex items-center justify-center text-primary">{{ico "check" 16}}</ui-menu-item-indicator>{{end}}
+{{define "ui-menu-separator"}}<ui-menu-separator class="cn-dropdown-menu-separator block"></ui-menu-separator>{{end}}
+{{define "groute"}}<figure class="groute" data-here="{{.}}" hidden><div class="grh"><div class="grt">{{if .}}<h3 class="gwh">Where this stop sits on the route</h3>{{else}}<h2>Route of the change</h2><span class="ghint">How the stops call each other; a numbered box opens its stop.</span>{{end}}</div>{{if .}}<button type="button" class="toggle" data-variant="outline" data-whole aria-pressed="false">Whole route</button>{{end}}<span class="toggle-group group/toggle-group" data-spacing="0" data-orientation="horizontal" role="group" aria-label="Route view"><button type="button" class="toggle" data-variant="outline" data-spacing="0" data-rv="seq" aria-pressed="true">Sequence</button><button type="button" class="toggle" data-variant="outline" data-spacing="0" data-rv="map" aria-pressed="false">Map</button><button type="button" class="toggle" data-variant="outline" data-spacing="0" data-rv="list" aria-pressed="false">List</button></span></div><p class="grk"><span class="gk-d" data-k=".rn.new, .re.new"><i class="gk-new"></i>+ new</span><span class="gk-d" data-k=".rn.changed"><i class="gk-chg"></i>~ changed</span><span class="gk-d" data-k=".rn.signature"><i class="gk-sig"></i>( ) signature changed</span><span data-k=".gbdg, .gnum"><b class="gnum">1</b> belongs to stop 1</span><span data-k=".rn.affected, .gcaller">▲ called from outside the PR</span><span class="gk-d" data-k=".re.interface">dotted: through an interface</span>{{if .}}<span class="gk-d"><i class="gk-here"></i>this stop · paler: the calls into and out of it</span>{{else}}<span class="gk-seq">A1, A2 …: the calls of flow A, in order</span>{{end}}<span class="gdrag" hidden><b>Drag</b> sideways · <b>Ctrl+scroll</b> zoom</span></p><div class="grb"></div><span class="gtools btn-group" data-slot="button-group" role="group" aria-label="Zoom"><button type="button" data-slot="button" class="btn" data-variant="outline" data-size="icon" data-gact="out" title="Zoom out" aria-label="Zoom out">{{ico "zoom-out" 16}}</button><button type="button" data-slot="button" class="btn" data-variant="outline" data-gact="fit" title="Fit to view">Fit</button><button type="button" data-slot="button" class="btn" data-variant="outline" data-size="icon" data-gact="in" title="Zoom in" aria-label="Zoom in">{{ico "zoom-in" 16}}</button><button type="button" data-slot="button" class="btn" data-variant="outline" data-size="icon" data-gact="reset" title="Reset" aria-label="Reset">{{ico "rotate-ccw" 16}}</button><button type="button" data-slot="button" class="btn" data-variant="outline" data-gact="full" title="Full screen">{{ico "expand" 16}}Expand</button></span><p class="gcut" hidden></p></figure>{{end}}
 
 {{define "gleft"}}{{range $i, $l := .}}{{sep $i (len $)}}<a class="lnk" href="{{.Href}}" data-tree="{{slice .Href 1}}" aria-label="{{.Text}}, in no stop">{{.Text}}</a>{{end}}{{end}}
 
@@ -18,33 +20,33 @@ panel and a rail on the right. Each page scrolls in its own [data-gscroll]. */}}
 {{define "guide"}}{{with .Page.Guide}}{{$n := len .Stops}}{{$g := .}}<div class="gv" data-view="guide" id="guide">
 <svg width="0" height="0" style="position: absolute;" aria-hidden="true"><defs><marker id="g-ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 8 4 0 8z" fill="context-stroke"/></marker></defs></svg>
 <header class="gx-top">
-  <a class="btn" data-variant="ghost" data-size="sm" href="#report">{{ico "undo-2" 16}}Report</a>
-  <span class="badge gx-pill" title="The pull request's state when it was reviewed">{{ico "git-pull-request" 14}}Open</span>
+  <a class="btn" data-variant="ghost" href="#report">{{ico "undo-2" 16}}Report</a>
+  <span class="badge gx-pill" data-variant="secondary" title="The pull request's state when it was reviewed">{{ico "git-pull-request" 14}}Open</span>
   <div class="gx-tt"><p class="gx-title" title="{{$.Title}}">{{$.Title}}</p>
-    <p class="gx-sub"><span>{{$.Repo}} {{$.Forge.Ref}}{{$.Number}}</span>{{with $.PR.Commits}}<span class="gx-dotsep">{{plural . "commit" "commits"}}</span>{{else}}{{with $.Commits}}<span class="gx-dotsep">{{plural (len .) "commit" "commits"}}</span>{{end}}{{end}}{{with $.PR.Head}}<span class="gx-dotsep gx-br">{{ico "git-branch" 12}}<code translate="no">{{.}}</code><button type="button" class="btn" data-variant="ghost" data-size="icon-xs" data-copy="{{.}}" aria-label="Copy the branch name" title="Copy the branch name">{{ico "copy" 12}}</button></span>{{end}}<span class="gx-cur" data-gxcur hidden>{{ico "arrow-right" 12}}<span></span></span></p></div>
-  <div class="gx-act">{{with $.URL}}<a class="btn" data-variant="outline" data-size="sm" href="{{.}}" target="_blank" rel="noopener">Open on {{or $.Forge.Name "GitHub"}}{{ico "external-link" 14}}<span class="vh"> (opens in a new tab)</span></a>{{end}}
-    <button type="button" class="btn" data-variant="outline" data-size="icon-sm" popovertarget="gx-more" aria-haspopup="menu" aria-label="More" title="More">{{ico "ellipsis-vertical" 16}}</button>
-    <div popover id="gx-more" class="dropdown-content" role="menu" aria-label="More"><a class="dropdown-item" role="menuitem" tabindex="-1" href="#report" autofocus>{{ico "file-text" 16}}Report</a><a class="dropdown-item" role="menuitem" tabindex="-1" href="#changes">{{ico "git-compare" 16}}Changes</a><button type="button" class="dropdown-item" role="menuitem" tabindex="-1" data-sheet="versions">{{ico "history" 16}}Versions</button><button type="button" class="dropdown-item" role="menuitem" tabindex="-1" data-gx="help">{{ico "keyboard" 16}}Keyboard shortcuts</button></div></div>
+    <p class="gx-sub"><span>{{$.Repo}} {{$.Forge.Ref}}{{$.Number}}</span>{{with $.PR.Commits}}<span class="gx-dotsep">{{plural . "commit" "commits"}}</span>{{else}}{{with $.Commits}}<span class="gx-dotsep">{{plural (len .) "commit" "commits"}}</span>{{end}}{{end}}{{with $.PR.Head}}<span class="gx-dotsep gx-br">{{ico "git-branch" 12}}<code translate="no">{{.}}</code><button type="button" class="btn" data-variant="ghost" data-size="icon-sm" data-copy="{{.}}" aria-label="Copy the branch name" title="Copy the branch name">{{ico "copy" 12}}</button></span>{{end}}<span class="gx-cur" data-gxcur hidden>{{ico "arrow-right" 12}}<span></span></span></p></div>
+  <div class="gx-act">{{with $.URL}}<a class="btn" data-variant="outline" href="{{.}}" target="_blank" rel="noopener">Open on {{or $.Forge.Name "GitHub"}}{{ico "external-link" 14}}<span class="vh"> (opens in a new tab)</span></a>{{end}}
+    <ui-menu align="end" side-offset="8"><ui-menu-trigger><button type="button" class="btn" data-variant="outline" data-size="icon" aria-haspopup="menu" aria-expanded="false" aria-label="More" title="More">{{ico "ellipsis-vertical" 16}}</button></ui-menu-trigger>
+    <ui-menu-content class="ui-menu-content" hidden><ui-menu-item as-child><a class="ui-menu-item" href="#report">{{ico "file-text" 16}}Report</a></ui-menu-item><ui-menu-item as-child><a class="ui-menu-item" href="#changes">{{ico "git-compare" 16}}Changes</a></ui-menu-item><ui-menu-item class="ui-menu-item" data-sheet="versions">{{ico "history" 16}}Versions</ui-menu-item><ui-menu-item class="ui-menu-item" data-gx="help">{{ico "keyboard" 16}}Keyboard shortcuts</ui-menu-item></ui-menu-content></ui-menu></div>
 </header>
 <aside class="gx-left" id="gx-left" aria-label="Guide">
-  <div class="gx-lh"><span class="tab-list" role="tablist" aria-label="Browse by"><button type="button" class="tab-trigger" role="tab" id="gx-lt-stops" aria-controls="gx-lp-stops" aria-selected="true" data-lt="stops">{{ico "layers" 16}}Stops</button><button type="button" class="tab-trigger" role="tab" id="gx-lt-files" aria-controls="gx-lp-files" aria-selected="false" tabindex="-1" data-lt="files">{{ico "files" 16}}Files</button></span>
-    <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" data-gx="search" aria-label="Search (/)" title="Search (/)">{{ico "search" 16}}</button><button type="button" class="btn" data-variant="ghost" data-size="icon-sm" data-gx="left" aria-label="Hide the sidebar ([)" title="Hide the sidebar ([)">{{ico "panel-left" 16}}</button></div>
-  <div class="gx-list" data-lp="stops" role="tabpanel" id="gx-lp-stops" aria-labelledby="gx-lt-stops"><nav class="contents" aria-label="Pages">
+  <ui-tabs class="ui-tabs group/tabs gx-lt" data-orientation="horizontal" value="stops"><div class="gx-lh"><ui-tabs-list class="ui-tabs-list group/tabs-list mr-auto" data-variant="default" role="tablist" aria-label="Browse by"><ui-tabs-tab value="stops"><button type="button" class="ui-tabs-trigger" role="tab" aria-selected="true" data-selected>{{ico "layers" 16}}Stops</button></ui-tabs-tab><ui-tabs-tab value="files"><button type="button" class="ui-tabs-trigger" role="tab" aria-selected="false">{{ico "files" 16}}Files</button></ui-tabs-tab></ui-tabs-list>
+    <button type="button" class="btn" data-variant="ghost" data-size="icon" data-gx="search" aria-label="Search (/)" title="Search (/)">{{ico "search" 16}}</button><button type="button" class="btn" data-variant="ghost" data-size="icon" data-gx="left" aria-label="Hide the sidebar ([)" title="Hide the sidebar ([)">{{ico "panel-left" 16}}</button></div>
+  <ui-tabs-panel value="stops" role="tabpanel" class="ui-tabs-panel"><nav class="gx-list" aria-label="Pages">
     <a class="gx-nav" href="#guide" data-gp="g-overview">{{ico "house" 16}}Overview</a>
     {{if $.Route}}<a class="gx-nav" href="#guide-route" data-gp="g-route">{{ico "workflow" 16}}Route</a>{{end}}
     <a class="gx-nav" href="#report">{{ico "file-text" 16}}Report</a>
     <a class="gx-nav" href="#changes">{{ico "git-compare" 16}}Changes</a>
-    <hr>
+    <hr class="cn-separator" data-orientation="horizontal">
     {{range .Stops}}<a class="gx-stop" href="#stop-{{.N}}" data-gp="stop-{{.N}}" data-full="{{.Full}}"><span class="gx-n">{{.N}}</span><span class="gx-st">{{md .Pill}}</span><span class="gx-sm"><span class="badge" data-variant="outline">{{len .Files}}{{ico "copy" 12}}touched</span>{{range $i, $s := .Sevs}}{{if lt $i 2}}<span class="badge gx-fc k-{{.Sev}}" data-variant="outline" title="{{.N}} {{.Word}}"><i></i>{{.N}}</span>{{end}}{{end}}{{if .Since}}<i class="gx-sdot" title="Changed since the last report"></i>{{end}}{{template "gxdd" .}}</span></a>{{end}}
-    <button type="button" class="btn gx-vm" data-variant="outline" data-size="xs" hidden>{{ico "chevron-down" 14}}View more</button>
-  </nav></div>
+    <button type="button" class="btn gx-vm" data-variant="outline" data-size="sm" hidden>{{ico "chevron-down" 14}}View more</button>
+  </nav></ui-tabs-panel>
   {{range .Stops}}<template data-hc="stop-{{.N}}"><b>{{md .Title}}</b><p>{{md .Why}}</p><div data-deps hidden><h4>Depends on</h4></div><h4>Files and findings</h4><div class="gx-hcc"><span class="badge" data-variant="outline">{{len .Files}}{{ico "copy" 12}}touched</span>{{range .Sevs}}<span class="badge gx-fc k-{{.Sev}}" data-variant="outline"><i></i>{{.N}} {{.Word}}</span>{{end}}<span class="badge" data-variant="outline" data-hcv hidden></span></div></template>{{end}}
-  <div class="gx-list gx-files" data-lp="files" role="tabpanel" id="gx-lp-files" aria-labelledby="gx-lt-files" hidden><div class="gx-fsearch">{{ico "search" 16}}<input type="search" placeholder="Search files…" aria-label="Search files" data-ffilter><span role="status" data-fn></span><button type="button" class="btn" data-variant="ghost" data-size="icon-xs" data-fclear aria-label="Clear the search" title="Clear the search" hidden>{{ico "x" 14}}</button></div><ul class="gx-tree" aria-label="Changed files"></ul></div>
+  <ui-tabs-panel value="files" role="tabpanel" class="ui-tabs-panel" hidden><div class="gx-list gx-files"><div class="cn-input-group group/input-group gx-fsearch" role="group"><span class="cn-input-group-addon cn-input-group-addon-align-inline-start" data-align="inline-start">{{ico "search" 16}}</span><input type="search" class="ui-input-group-input" data-slot="input-group-control" placeholder="Search files…" aria-label="Search files" data-ffilter><span class="cn-input-group-addon cn-input-group-addon-align-inline-end" data-align="inline-end"><span role="status" data-fn></span><button type="button" class="btn cn-input-group-button cn-input-group-button-size-icon-xs" data-variant="ghost" data-fclear aria-label="Clear the search" title="Clear the search" hidden>{{ico "x" 14}}</button></span></div><ul class="gx-tree" aria-label="Changed files"></ul></div></ui-tabs-panel></ui-tabs>
   <div class="gx-tools"><p>Review tools</p>
-    <button type="button" class="btn gx-tool" data-variant="ghost" data-size="sm" data-sheet="versions">{{ico "clock" 16}}<span><b>Versions</b><span>This page · <code>{{short $.SHA}}</code></span></span>{{ico "chevron-right" 16}}</button>
-    <button type="button" class="btn gx-tool" data-variant="ghost" data-size="sm" data-gx="help">{{ico "keyboard" 16}}<span><b>Keyboard shortcuts</b><span>Press ?</span></span>{{ico "chevron-right" 16}}</button>
-    <button type="button" class="btn gx-tool gx-tool1" data-variant="ghost" data-size="sm" popovertarget="gx-set" aria-haspopup="menu">{{ico "sliders-horizontal" 16}}<span><b>Settings</b></span>{{ico "chevrons-up-down" 16}}</button>
-    <div popover id="gx-set" class="dropdown-content" role="menu" aria-label="Settings"><button type="button" class="dropdown-item" role="menuitemcheckbox" tabindex="-1" aria-checked="false" data-set="cb" autofocus>{{ico "contrast" 16}}Colour-blind diff{{ico "check" 16}}</button></div></div>
+    <button type="button" class="btn gx-tool" data-variant="ghost" data-sheet="versions">{{ico "clock" 16}}<span><b>Versions</b><span>This page · <code>{{short $.SHA}}</code></span></span>{{ico "chevron-right" 16}}</button>
+    <button type="button" class="btn gx-tool" data-variant="ghost" data-gx="help">{{ico "keyboard" 16}}<span><b>Keyboard shortcuts</b><span>Press ?</span></span>{{ico "chevron-right" 16}}</button>
+    <ui-menu side="top"><ui-menu-trigger><button type="button" class="btn gx-tool gx-tool1" data-variant="ghost" aria-haspopup="menu" aria-expanded="false">{{ico "sliders-horizontal" 16}}<span><b>Settings</b></span>{{ico "chevrons-up-down" 16}}</button></ui-menu-trigger>
+    <ui-menu-content class="ui-menu-content" hidden><ui-menu-checkbox-item class="ui-menu-check" value="cb">{{template "ui-menu-mark"}}{{ico "contrast" 16}}Colour-blind diff</ui-menu-checkbox-item></ui-menu-content></ui-menu></div>
   <div class="gx-grip" data-grip="left" aria-hidden="true"></div>
 </aside>
 <main class="gx-main"><div class="gx-panel">
@@ -52,110 +54,112 @@ panel and a rail on the right. Each page scrolls in its own [data-gscroll]. */}}
   {{with $.PR.Author}}<p class="gx-by">Opened by <span class="gx-av" aria-hidden="true">{{printf "%.1s" .}}</span><b>{{.}}</b>{{if not $.PR.Created.IsZero}} · {{$.PR.Created.Format "Jan 2, 2006"}}{{end}}</p>{{end}}
   <h1 class="gh1" id="g-h0" tabindex="-1"><span class="gx-num">{{$.Forge.Ref}}{{$.Number}}</span> {{$.Title}}</h1>
   <div class="gx-ask" aria-hidden="true"></div>
-  <section class="gx-box" aria-labelledby="gx-sum-h"><div class="gx-boxh"><button type="button" class="btn gx-chv" data-variant="ghost" data-size="icon-xs" aria-expanded="true" aria-controls="gx-sum" aria-label="Fold the summary">{{ico "chevron-down" 16}}</button>{{ico "text-align-start" 16}}<h2 id="gx-sum-h">Summary</h2>{{if $.Route}}<a class="btn" data-variant="outline" data-size="sm" href="#guide-route">Diagram{{ico "arrow-right" 16}}</a>{{end}}</div>
-    <div class="gx-boxb" id="gx-sum">
+  <section class="cn-card group/card gx-box" aria-labelledby="gx-sum-h"><div class="cn-card-header items-center border-b gx-boxh"><h2 class="cn-card-title flex items-center gap-2"><button type="button" class="btn gx-chv" data-variant="ghost" data-size="icon-sm" aria-expanded="true" aria-controls="gx-sum" aria-label="Fold the summary">{{ico "chevron-down" 16}}</button>{{ico "text-align-start" 16}}<span id="gx-sum-h">Summary</span></h2>{{if $.Route}}<div class="cn-card-action row-span-1 self-center" data-slot="card-action"><a class="btn" data-variant="outline" data-size="sm" href="#guide-route">Diagram{{ico "arrow-right" 16}}</a></div>{{end}}</div>
+    <div class="cn-card-content gx-boxb" id="gx-sum">
       <h3>{{ico "file-text" 16}}What changed</h3>{{with .Story.Problem}}<p>{{md .}}</p>{{else}}{{with $.Page.Brief}}<p>{{range .}}{{md .Text}}. {{end}}</p>{{else}}{{with $.Summary}}<p>{{md .}}</p>{{end}}{{end}}{{end}}{{with .Story.After}}<p>{{md .}}</p>{{end}}
       {{with .Story}}{{if or .Before .After}}<h3>{{ico "circle-alert" 16}}Why it matters</h3><dl class="gstory">{{with .Before}}<dt>Before</dt><dd>{{md .}}</dd>{{end}}{{with .After}}<dt>After</dt><dd>{{md .}}</dd>{{end}}</dl>{{end}}{{end}}
       <h3>{{ico "layers" 16}}How to read it</h3><p class="gcov">The review picked {{plural $n "stop" "stops"}}; {{if eq $n 1}}it walks{{else}}they walk{{end}} {{if .Left}}{{.NWalk}} of {{plural .NFiles "file" "files"}}. The other {{.NLeft}}: {{template "gleft" .Left}}.{{else}}all {{plural .NFiles "file" "files"}}.{{end}} <span class="ghint gread" hidden></span></p>
-      <p class="gx-btns"><a class="btn" data-variant="outline" data-size="sm" href="#stop-1">{{ico "chevron-right" 16}}Explore changed files</a></p>
-      {{with $.PR.Body}}<h3>{{ico "square-pen" 16}}PR description</h3><div class="gx-desc" id="gx-desc">{{mdblock .}}</div><p class="gx-btns"><button type="button" class="btn" data-variant="outline" data-size="sm" data-gx="desc" aria-expanded="false" aria-controls="gx-desc">{{ico "chevron-right" 16}}Show full description</button></p>{{end}}
+      <p class="gx-btns"><a class="btn" data-variant="outline" href="#stop-1">{{ico "chevron-right" 16}}Explore changed files</a></p>
+      {{with $.PR.Body}}<h3>{{ico "square-pen" 16}}PR description</h3><div class="gx-desc" id="gx-desc">{{mdblock .}}</div><p class="gx-btns"><button type="button" class="btn" data-variant="outline" data-gx="desc" aria-expanded="false" aria-controls="gx-desc">{{ico "chevron-right" 16}}Show full description</button></p>{{end}}
     </div></section>
-  {{$s := $.Page.Status}}<section class="gx-box" aria-labelledby="gx-mr-h"><div class="gx-boxh"><button type="button" class="btn gx-chv" data-variant="ghost" data-size="icon-xs" aria-expanded="true" aria-controls="gx-mr" aria-label="Fold merge readiness">{{ico "chevron-down" 16}}</button>{{ico "gauge" 16}}<h2 id="gx-mr-h">Merge readiness</h2><span class="badge gx-mst gs-{{$s.Kind}}" data-variant="outline">{{$s.Short}}</span></div>
-    <div class="gx-boxb" id="gx-mr"><p class="gsh">{{$s.Head}}</p>{{with .Open}}<p>{{if eq $s.Kind "open"}}Open{{else}}{{plural $.Page.Open "open item" "open items"}}{{end}}: {{range $i, $l := .}}{{sep $i (len $g.Open)}}<a class="lnk" href="{{.Href}}">{{md .Text}}</a>{{with .Note}} <span class="i3">· {{.}}</span>{{end}}{{end}}</p>{{end}}{{range $s.Lines}}{{template "mline" .}}{{end}}
+  {{$s := $.Page.Status}}<section class="cn-card group/card gx-box" aria-labelledby="gx-mr-h"><div class="cn-card-header items-center border-b gx-boxh"><h2 class="cn-card-title flex items-center gap-2"><button type="button" class="btn gx-chv" data-variant="ghost" data-size="icon-sm" aria-expanded="true" aria-controls="gx-mr" aria-label="Fold merge readiness">{{ico "chevron-down" 16}}</button>{{ico "gauge" 16}}<span id="gx-mr-h">Merge readiness</span></h2><div class="cn-card-action row-span-1 self-center" data-slot="card-action"><span class="badge gx-mst gs-{{$s.Kind}}" data-variant="outline">{{$s.Short}}</span></div></div>
+    <div class="cn-card-content gx-boxb" id="gx-mr"><p class="gsh">{{$s.Head}}</p>{{with .Open}}<p>{{if eq $s.Kind "open"}}Open{{else}}{{plural $.Page.Open "open item" "open items"}}{{end}}: {{range $i, $l := .}}{{sep $i (len $g.Open)}}<a class="lnk" href="{{.Href}}">{{md .Text}}</a>{{with .Note}} <span class="i3">· {{.}}</span>{{end}}{{end}}</p>{{end}}{{range $s.Lines}}{{template "mline" .}}{{end}}
       {{range $s.Note}}<p class="gsn">{{.}}</p>{{end}}{{with $s.Clears}}<p class="gsn">{{.}}</p>{{end}}{{with $s.Ran}}<p class="gsn">{{.}}</p>{{end}}{{with $s.Gate}}<p><a class="lnk" href="{{.}}">{{$s.GateText}}</a></p>{{end}}
       {{with $.Page.Before}}<p><a class="lnk" href="#before">Before you merge: {{plural (len .) "thing" "things"}} to know</a></p>{{end}}
       <p class="gx-at">Assessed at commit <code>{{short $.SHA}}</code></p>
-      {{with .Facts}}<p class="gx-btns"><button type="button" class="btn" data-variant="outline" data-size="sm" data-gx="details" aria-expanded="false" aria-controls="gx-facts">{{ico "chevron-right" 16}}See details</button></p>
+      {{with .Facts}}<p class="gx-btns"><button type="button" class="btn" data-variant="outline" data-gx="details" aria-expanded="false" aria-controls="gx-facts">{{ico "chevron-right" 16}}See details</button></p>
       <div class="gfacts" id="gx-facts" hidden><div class="gtiles">{{range .}}<button type="button" class="gtile {{.Warn}}" data-fact="{{.Key}}" aria-expanded="false" aria-controls="gf-{{.Key}}"><span class="l">{{.Label}}{{ico "chevron-down" 12}}</span><span class="v">{{md .Value}}</span></button>{{end}}</div>
       {{range .}}<div class="gpanel gfp" id="gf-{{.Key}}" hidden><h3>{{.Label}}</h3>{{with .Items}}<ul>{{range .}}<li>{{if .Href}}<a class="lnk" href="{{.Href}}">{{md .Text}}</a>{{else}}{{md .Text}}{{end}}{{with .Note}} <span class="i3">· {{.}}</span>{{end}}</li>{{end}}</ul>{{end}}{{if .Href}}<p><a class="lnk" href="{{.Href}}">{{.HrefText}}</a></p>{{end}}</div>{{end}}</div>{{end}}
     </div></section>
 </div></div></section>
 {{if $.Route}}<section class="gpage gx-rp" id="g-route" data-gpage aria-labelledby="g-hr"><div class="gx-scroll" data-gscroll tabindex="-1"><h1 class="vh" id="g-hr" tabindex="-1">Route of the change</h1>{{template "groute" 0}}</div></section>{{end}}
 {{range .Pages}}{{$st := .}}{{if .N}}<section class="gpage gx-sp" id="stop-{{.N}}" data-gpage data-stop="{{.N}}" aria-labelledby="g-h{{.N}}">
-  <div class="gx-sh"><h1 class="gh" id="g-h{{.N}}" tabindex="-1"><span class="gx-t">{{md .Title}}</span><span class="gx-why">{{md .Why}}</span></h1><button type="button" class="btn" data-variant="ghost" data-size="icon-xs" data-gx="head" aria-expanded="false" aria-controls="gx-shx-{{.N}}" aria-label="Show what this stop says">{{ico "chevron-down" 16}}</button></div>
+  <div class="gx-sh"><h1 class="gh" id="g-h{{.N}}" tabindex="-1"><span class="gx-t">{{md .Title}}</span><span class="gx-why">{{md .Why}}</span></h1><button type="button" class="btn" data-variant="ghost" data-size="icon-sm" data-gx="head" aria-expanded="false" aria-controls="gx-shx-{{.N}}" aria-label="Show what this stop says">{{ico "chevron-down" 16}}</button></div>
   <div class="gx-shx" id="gx-shx-{{.N}}" hidden><div class="gcol gtext">
     <p class="gmeta"><span>Stop {{.N}} of {{$n}}</span>{{with .NReach}}<a class="badge greachc" data-variant="secondary" href="#stop-{{$st.N}}" data-open-reach>{{plural . "place" "places"}} outside the PR</a>{{end}}</p>
     <p class="gsay">{{md .Why}}</p>
     {{with .IO}}<dl class="gio" aria-label="The case at this stop"><dt>before</dt><dd>{{md .Before}}</dd><dt>after</dt><dd>{{md .After}}</dd></dl>{{end}}
     {{range .Findings}}{{template "gnote" .}}{{end}}
     {{with .Check}}<p class="gcheck"><span class="lbl">Check</span><span>{{md .}}{{with $st.At}} <a class="lnk" href="#{{$st.AtHref}}" data-ghunk>at {{.}}</a>{{end}}</span></p>{{end}}
-    {{if or .Also .Background .Reach .Detail .Calls}}<div class="gmore">{{with .Also}}<details class="galso"><summary>{{if gt (len $st.Files) 1}}Also in these files{{else}}Also in this file{{end}}<span>{{plural (len .) "finding" "findings"}} outside this stop's code{{ico "chevron-down" 12}}</span></summary><div>{{range .}}{{template "gnote" .}}{{end}}</div></details>{{end}}
-      {{with .Background}}<details><summary>Background<span>new to this code{{ico "chevron-down" 12}}</span></summary><div><p>{{md .}}</p></div></details>{{end}}
-      {{with .Reach}}<details class="greach-d"><summary>Reach<span>{{plural $st.NReach "place" "places"}} outside the PR{{ico "chevron-down" 12}}</span></summary><div><ul class="greach">{{range .}}{{$r := .}}<li>{{template "cname" .Name}} <span class="i3">{{plural .N "place" "places"}}</span>{{with .Places}}<span class="gfrom">still called from {{range $i, $l := .}}{{sep $i (len $r.Places)}}{{if .Href}}<a class="lnk m12" href="{{.Href}}">{{.Text}}</a>{{else}}<span class="m12">{{.Text}}</span>{{end}}{{with .Note}} in <code translate="no">{{.}}</code>{{end}}{{end}}{{with $r.More}}, {{.}} more{{end}}</span>{{end}}</li>{{end}}</ul></div></details>{{end}}
-      {{with .Detail}}<details><summary>Rule<span>what this code enforces{{ico "chevron-down" 12}}</span></summary><div><p>{{md .}}</p></div></details>{{end}}
-      {{with .Calls}}<details><summary>Calls<span>{{plural (len .) "call" "calls"}} into and out of this stop{{ico "chevron-down" 12}}</span></summary><div class="gpanel gcalls-t"><table><thead><tr><th>#</th><th>From → to</th><th>Call</th>{{if $st.CallHow}}<th>How</th>{{end}}</tr></thead><tbody>{{range .}}<tr{{with .Status}} class="gc-{{.}}"{{end}}><td class="m12">{{or .No "−"}}</td><td>{{wb .From}} → {{wb .To}}</td><td>{{with .Code}}<code class="cd" translate="no">{{.}}</code>{{end}}{{if .Href}} <a class="lnk m12" href="#{{.Href}}" title="{{.Href}}">{{wb .At}}</a>{{else}}{{with .At}} <span class="m12">{{wb .}}</span>{{end}}{{end}}</td>{{if $st.CallHow}}<td>{{.How}}</td>{{end}}</tr>{{end}}</tbody></table></div></details>{{end}}</div>{{end}}
+    {{if or .Also .Background .Reach .Detail .Calls}}<div class="cn-accordion gmore">{{with .Also}}<details class="cn-accordion-item galso"><summary class="cn-accordion-trigger">{{if gt (len $st.Files) 1}}Also in these files{{else}}Also in this file{{end}}<span>{{plural (len .) "finding" "findings"}} outside this stop's code{{ico "chevron-down" 12}}</span></summary><div class="cn-accordion-content">{{range .}}{{template "gnote" .}}{{end}}</div></details>{{end}}
+      {{with .Background}}<details class="cn-accordion-item"><summary class="cn-accordion-trigger">Background<span>new to this code{{ico "chevron-down" 12}}</span></summary><div class="cn-accordion-content"><p>{{md .}}</p></div></details>{{end}}
+      {{with .Reach}}<details class="cn-accordion-item greach-d"><summary class="cn-accordion-trigger">Reach<span>{{plural $st.NReach "place" "places"}} outside the PR{{ico "chevron-down" 12}}</span></summary><div class="cn-accordion-content"><ul class="greach">{{range .}}{{$r := .}}<li>{{template "cname" .Name}} <span class="i3">{{plural .N "place" "places"}}</span>{{with .Places}}<span class="gfrom">still called from {{range $i, $l := .}}{{sep $i (len $r.Places)}}{{if .Href}}<a class="lnk m12" href="{{.Href}}">{{.Text}}</a>{{else}}<span class="m12">{{.Text}}</span>{{end}}{{with .Note}} in <code translate="no">{{.}}</code>{{end}}{{end}}{{with $r.More}}, {{.}} more{{end}}</span>{{end}}</li>{{end}}</ul></div></details>{{end}}
+      {{with .Detail}}<details class="cn-accordion-item"><summary class="cn-accordion-trigger">Rule<span>what this code enforces{{ico "chevron-down" 12}}</span></summary><div class="cn-accordion-content"><p>{{md .}}</p></div></details>{{end}}
+      {{with .Calls}}<details class="cn-accordion-item"><summary class="cn-accordion-trigger">Calls<span>{{plural (len .) "call" "calls"}} into and out of this stop{{ico "chevron-down" 12}}</span></summary><div class="cn-accordion-content gpanel gcalls-t"><table class="cn-table"><thead class="cn-table-header"><tr class="cn-table-row"><th class="cn-table-head">#</th><th class="cn-table-head">From → to</th><th class="cn-table-head">Call</th>{{if $st.CallHow}}<th class="cn-table-head">How</th>{{end}}</tr></thead><tbody class="cn-table-body">{{range .}}<tr class="cn-table-row{{with .Status}} gc-{{.}}{{end}}"><td class="cn-table-cell m12">{{or .No "−"}}</td><td class="cn-table-cell">{{wb .From}} → {{wb .To}}</td><td class="cn-table-cell">{{with .Code}}<code class="cd" translate="no">{{.}}</code>{{end}}{{if .Href}} <a class="lnk m12" href="#{{.Href}}" title="{{.Href}}">{{wb .At}}</a>{{else}}{{with .At}} <span class="m12">{{wb .}}</span>{{end}}{{end}}</td>{{if $st.CallHow}}<td class="cn-table-cell">{{.How}}</td>{{end}}</tr>{{end}}</tbody></table></div></details>{{end}}</div>{{end}}
   </div></div>
   {{else}}<section class="gpage gx-sp" id="g-files" data-gpage aria-labelledby="g-hf"><h1 class="gh vh" id="g-hf" tabindex="-1">All changed files</h1>{{end}}
   <div class="gx-tb" role="group" aria-label="Files">
-    {{if .N}}<span class="gx-fg btn-group" role="group" aria-label="File"><button type="button" class="btn gx-fdd" data-variant="outline" data-size="sm" popovertarget="gx-fm" data-gx="files" title="Go to a file"><span>File <b data-fi>1</b> of {{len .Files}}</span><span class="badge" data-variant="secondary" data-fleft>{{len .Files}} left</span>{{ico "chevron-down" 16}}</button><button type="button" class="btn" data-variant="outline" data-size="icon-sm" data-fstep="-1" aria-label="Previous file (h)" title="Previous file (h)">{{ico "chevron-left" 16}}</button><button type="button" class="btn" data-variant="outline" data-size="icon-sm" data-fstep="1" aria-label="Next file (l)" title="Next file (l)">{{ico "chevron-right" 16}}</button></span>{{end}}
+    {{if .N}}<span class="gx-fg btn-group" data-slot="button-group" role="group" aria-label="File"><ui-menu-trigger for="gx-fm" data-slot="button"><button type="button" class="btn gx-fdd" data-variant="outline" aria-haspopup="menu" aria-expanded="false" title="Go to a file"><span>File <b data-fi>1</b> of {{len .Files}}</span><span class="badge" data-variant="secondary" data-fleft>{{len .Files}} left</span>{{ico "chevron-down" 16}}</button></ui-menu-trigger><button type="button" data-slot="button" class="btn" data-variant="outline" data-size="icon" data-fstep="-1" aria-label="Previous file (h)" title="Previous file (h)">{{ico "chevron-left" 16}}</button><button type="button" data-slot="button" class="btn" data-variant="outline" data-size="icon" data-fstep="1" aria-label="Next file (l)" title="Next file (l)">{{ico "chevron-right" 16}}</button></span>{{end}}
     <span class="gx-sp"></span>
-    <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" popovertarget="gx-view" aria-haspopup="menu" title="View options" aria-label="View options">{{ico "sliders-horizontal" 16}}</button>
-    <button type="button" class="toggle" data-size="sm" data-gx="hideviewed" aria-pressed="false" title="Hide viewed files" aria-label="Hide viewed files">{{ico "list-filter" 16}}</button>
-    {{if .N}}<button type="button" class="btn" data-variant="ghost" data-size="icon-sm" data-gx="allviewed" title="Mark every file viewed" aria-label="Mark every file viewed">{{ico "check-check" 16}}</button>{{end}}
-    {{if and $.Route .Calls}}<button type="button" class="toggle" data-size="sm" data-gx="diagram" aria-pressed="true" title="Show the route" aria-label="Show the route">{{ico "workflow" 16}}</button>{{end}}
-    <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" data-gx="collapse" title="Fold every file" aria-label="Fold every file">{{ico "chevrons-down-up" 16}}</button>
-    <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" data-gx="foldviewed" title="Fold viewed files" aria-label="Fold viewed files">{{ico "check" 16}}</button>
-    <button type="button" class="toggle" data-size="sm" data-gx="focus" aria-pressed="false" title="Focus: hide the bars (z)" aria-label="Focus: hide the bars (z)">{{ico "expand" 16}}</button>
+    <ui-menu-trigger for="gx-view"><button type="button" class="btn" data-variant="ghost" data-size="icon" aria-haspopup="menu" aria-expanded="false" title="View options" aria-label="View options">{{ico "sliders-horizontal" 16}}</button></ui-menu-trigger>
+    <button type="button" class="toggle" data-gx="hideviewed" aria-pressed="false" title="Hide viewed files" aria-label="Hide viewed files">{{ico "list-filter" 16}}</button>
+    {{if .N}}<button type="button" class="btn" data-variant="ghost" data-size="icon" data-gx="allviewed" title="Mark every file viewed" aria-label="Mark every file viewed">{{ico "check-check" 16}}</button>{{end}}
+    {{if and $.Route .Calls}}<button type="button" class="toggle" data-gx="diagram" aria-pressed="true" title="Show the route" aria-label="Show the route">{{ico "workflow" 16}}</button>{{end}}
+    <button type="button" class="btn" data-variant="ghost" data-size="icon" data-gx="collapse" title="Fold every file" aria-label="Fold every file">{{ico "chevrons-down-up" 16}}</button>
+    <button type="button" class="btn" data-variant="ghost" data-size="icon" data-gx="foldviewed" title="Fold viewed files" aria-label="Fold viewed files">{{ico "check" 16}}</button>
+    <button type="button" class="toggle" data-gx="focus" aria-pressed="false" title="Focus: hide the bars (z)" aria-label="Focus: hide the bars (z)">{{ico "expand" 16}}</button>
   </div>
   <div class="gx-scroll" data-gscroll tabindex="-1">
-    {{if and $.Route .Calls}}<div class="gx-sec gx-dg"><div class="gx-sech"><button type="button" class="btn gx-chv" data-variant="ghost" data-size="icon-xs" data-gx="secfold" aria-expanded="true" aria-label="Fold the route">{{ico "chevron-down" 16}}</button>{{ico "workflow" 16}}<span class="gx-sect">Where this stop sits on the route</span></div><div class="gx-secb">{{template "groute" .N}}</div></div>{{end}}
+    {{if and $.Route .Calls}}<div class="gx-sec gx-dg"><div class="gx-sech"><button type="button" class="btn gx-chv" data-variant="ghost" data-size="icon-sm" data-gx="secfold" aria-expanded="true" aria-label="Fold the route">{{ico "chevron-down" 16}}</button>{{ico "workflow" 16}}<span class="gx-sect">Where this stop sits on the route</span></div><div class="gx-secb">{{template "groute" .N}}</div></div>{{end}}
     {{range .Files}}<div class="gx-sec gx-fs"><div class="gx-sech gfile" data-file="{{.Path}}"{{with .Open}} data-hunks="{{.}}"{{end}}{{if .First}} data-first="{{$st.N}}"{{end}}{{with .Entities}} data-entities="{{json .}}"{{end}}{{with .Found}} data-found="{{.}}"{{end}}>
-      <button type="button" class="btn gx-chv" data-variant="ghost" data-size="icon-xs" data-gx="filefold" aria-expanded="true" aria-label="Fold {{.Path}}">{{ico "chevron-down" 16}}</button>{{template "fic" .Path}}{{template "gxstat" .}}<span class="gx-path" title="{{.Path}}"><span class="gx-pd">{{dir .Path}}</span><span class="gx-pn">{{base .Path}}</span></span><button type="button" class="btn" data-variant="ghost" data-size="icon-xs" data-copy="{{.Path}}" aria-label="Copy the path" title="Copy the path">{{ico "copy" 14}}</button>
-      <span class="gx-sp"></span>{{if .Since}}<span class="badge gx-since" title="Changed since the last report"><i class="gx-sdot"></i><span>since last report</span></span>{{end}}{{with .Moved}}<span class="badge" data-variant="outline">{{plural (len .) "block moved" "blocks moved"}}</span>{{end}}{{template "gxdd" .}}
-      {{if not .Bare}}<button type="button" class="btn gx-fb" data-variant="ghost" data-size="{{if not .Found}}icon-{{end}}xs" data-gx="findings" title="Show the findings"><span class="vh">Show the findings</span>{{ico "message-square" 16}}{{with .Found}}<b>{{.}}<span class="vh"> on this file</span></b>{{end}}</button>
-      {{if gt .Layers 1}}<button type="button" class="btn gx-lay" data-variant="ghost" data-size="xs" popovertarget="gx-out" aria-haspopup="menu" data-gx="instops" title="Shown at {{.Layers}} stops">{{ico "layers" 14}}{{.Layers}} stops</button>{{end}}{{with .Entities}}<button type="button" class="btn gx-lay" data-variant="outline" data-size="xs" popovertarget="gx-out" aria-haspopup="menu" data-gx="outline" title="Go to a declaration" aria-label="{{plural (len .) "changed declaration" "changed declarations"}}">{{ico "code-xml" 14}}{{len .}}</button>{{end}}
-      <span class="toggle-group" data-variant="outline" data-size="sm" role="group" aria-label="Diff view"><button type="button" class="toggle" data-diff="unified" aria-pressed="true" aria-label="Unified" title="Unified">{{ico "rows-2" 16}}</button><button type="button" class="toggle" data-diff="split" aria-pressed="false" aria-label="Split" title="Split">{{ico "columns-2" 16}}</button></span>
+      <button type="button" class="btn gx-chv" data-variant="ghost" data-size="icon-sm" data-gx="filefold" aria-expanded="true" aria-label="Fold {{.Path}}">{{ico "chevron-down" 16}}</button>{{template "fic" .Path}}{{template "gxstat" .}}<span class="gx-path" title="{{.Path}}"><span class="gx-pd">{{dir .Path}}</span><span class="gx-pn">{{base .Path}}</span></span><button type="button" class="btn" data-variant="ghost" data-size="icon-sm" data-copy="{{.Path}}" aria-label="Copy the path" title="Copy the path">{{ico "copy" 14}}</button>
+      <span class="gx-sp"></span>{{if .Since}}<span class="gx-since" title="Changed since the last report"><i class="gx-sdot"></i><span>since last report</span></span>{{end}}{{with .Moved}}<span class="badge" data-variant="outline">{{plural (len .) "block moved" "blocks moved"}}</span>{{end}}{{template "gxdd" .}}
+      {{if not .Bare}}<button type="button" class="btn gx-fb" data-variant="ghost" data-size="{{if not .Found}}icon-{{end}}sm" data-gx="findings" title="Show the findings"><span class="vh">Show the findings</span>{{ico "message-square" 16}}{{with .Found}}<b>{{.}}<span class="vh"> on this file</span></b>{{end}}</button>
+      {{if gt .Layers 1}}<ui-menu-trigger for="gx-out" payload="instops {{.Path}}"><button type="button" class="btn gx-lay" data-variant="ghost" data-size="sm" aria-haspopup="menu" aria-expanded="false" title="Shown at {{.Layers}} stops">{{ico "layers" 14}}{{.Layers}} stops</button></ui-menu-trigger>{{end}}{{if .Entities}}<ui-menu-trigger for="gx-out" payload="outline {{.Path}}"><button type="button" class="btn gx-lay" data-variant="outline" data-size="sm" aria-haspopup="menu" aria-expanded="false" title="Go to a declaration" aria-label="{{plural (len .Entities) "changed declaration" "changed declarations"}}">{{ico "code-xml" 14}}{{len .Entities}}</button></ui-menu-trigger>{{end}}
+      <span class="toggle-group group/toggle-group" data-spacing="0" data-orientation="horizontal" role="group" aria-label="Diff view"><button type="button" class="toggle" data-variant="outline" data-size="sm" data-spacing="0" data-diff="unified" aria-pressed="true" aria-label="Unified" title="Unified">{{ico "rows-2" 16}}</button><button type="button" class="toggle" data-variant="outline" data-size="sm" data-spacing="0" data-diff="split" aria-pressed="false" aria-label="Split" title="Split">{{ico "columns-2" 16}}</button></span>
       <button type="button" class="toggle gx-mv" data-variant="outline" data-size="sm" data-gx="mark" aria-pressed="false">{{ico "circle-check" 16}}<span>Mark viewed</span></button>{{end}}
-    </div>{{with .Bare}}<p class="gx-bare">{{md .}}</p>{{else}}<p class="gx-ws0">Whitespace changes only<button type="button" class="btn" data-variant="outline" data-size="xs" data-gx="showws">Show whitespace</button></p>{{end}}</div>{{end}}
+    </div>{{with .Bare}}<p class="gx-bare">{{md .}}</p>{{else}}<p class="gx-ws0">Whitespace changes only<button type="button" class="btn" data-variant="outline" data-size="sm" data-gx="showws">Show whitespace</button></p>{{end}}</div>{{end}}
     {{range .Elsewhere}}<p class="gelse"><span class="path">{{template "fic" .Path}}{{wb .Path}}</span> is shown at <a class="lnk" href="#stop-{{.Stop}}">stop {{.Stop}}</a></p>{{end}}
-    {{if .N}}{{if and (eq .N $n) $g.Left}}<div class="gpanel gleft"><h3>What the stops leave out</h3><p>No stop shows {{$g.NLeft}} of the {{plural $g.NFiles "file" "files"}}: {{template "gleft" $g.Left}}.</p><p><a class="btn" data-variant="default" data-size="sm" href="#covered">Open Review scope</a></p></div>{{end}}
-    <p class="gnav">{{if gt .N 1}}<a class="btn" data-variant="outline" data-size="sm" href="#stop-{{add .N -1}}">← Stop {{add .N -1}}</a>{{else}}<a class="btn" data-variant="outline" data-size="sm" href="#guide">← Overview</a>{{end}}<span class="ghint gkeys"><kbd>j</kbd> <kbd>k</kbd> also move between stops</span>{{if lt .N $n}}<a class="btn" data-variant="default" data-size="sm" href="#stop-{{add .N 1}}">Stop {{add .N 1}} →</a>{{else}}<a class="btn" data-variant="{{if $g.Left}}outline{{else}}default{{end}}" data-size="sm" href="#guide">Back to the overview</a>{{end}}</p>{{end}}
+    {{if .N}}{{if and (eq .N $n) $g.Left}}<div class="gpanel gleft"><h3>What the stops leave out</h3><p>No stop shows {{$g.NLeft}} of the {{plural $g.NFiles "file" "files"}}: {{template "gleft" $g.Left}}.</p><p><a class="btn" data-variant="default" href="#covered">Open Review scope</a></p></div>{{end}}
+    <p class="gnav">{{if gt .N 1}}<a class="btn" data-variant="outline" href="#stop-{{add .N -1}}">← Stop {{add .N -1}}</a>{{else}}<a class="btn" data-variant="outline" href="#guide">← Overview</a>{{end}}<span class="ghint gkeys"><kbd>j</kbd> <kbd>k</kbd> also move between stops</span>{{if lt .N $n}}<a class="btn" data-variant="default" href="#stop-{{add .N 1}}">Stop {{add .N 1}} →</a>{{else}}<a class="btn" data-variant="{{if $g.Left}}outline{{else}}default{{end}}" href="#guide">Back to the overview</a>{{end}}</p>{{end}}
   </div>
 </section>{{end}}
 </div><div class="gx-mm" aria-hidden="true"></div></main>
 <aside class="gx-ctx" id="gx-ctx" aria-label="Context panel" hidden>
   <div class="gx-grip" data-grip="ctx" aria-hidden="true"></div>
-  <div class="gx-ch"><button type="button" class="btn" data-variant="ghost" data-size="icon-sm" data-gx="ctx" aria-label="Close the context panel (])" title="Close the context panel (])">{{ico "panel-right" 16}}</button><span class="gx-sp"></span><span class="gx-ctt" data-ctitle>{{ico "message-square" 16}}<span>Context</span></span><button type="button" class="btn" data-variant="outline" data-size="sm" data-gx="continue">{{ico "arrow-up-right" 16}}Continue</button></div>
+  <div class="gx-ch"><button type="button" class="btn" data-variant="ghost" data-size="icon" data-gx="ctx" aria-label="Close the context panel (])" title="Close the context panel (])">{{ico "panel-right" 16}}</button><span class="gx-sp"></span><span class="gx-ctt" data-ctitle>{{ico "message-square" 16}}<span>Context</span></span><button type="button" class="btn" data-variant="outline" data-gx="continue">{{ico "arrow-up-right" 16}}Continue</button></div>
   <div class="gx-cp" data-cp="g-overview" data-title="Activity">
-    <div class="gx-props"><p>Display properties{{ico "list-filter" 14}}</p><div class="toggle-group" data-type="multiple" data-spacing="1" data-variant="outline" data-size="sm" role="group" aria-label="Display properties"><button type="button" class="toggle" data-act="finding" aria-pressed="true">Findings<span class="badge" data-variant="secondary">{{.NFindings}}</span></button><button type="button" class="toggle" data-act="commit" aria-pressed="true">Commits<span class="badge" data-variant="secondary">{{len $.Commits}}</span></button></div><p class="gx-pall"><button type="button" class="btn" data-variant="ghost" data-size="xs" data-actall="1">All</button><button type="button" class="btn" data-variant="ghost" data-size="xs" data-actall="0">None</button></p></div>
-    <ol class="gx-tl">{{range .Activity}}<li data-ak="{{.Kind}}"{{with .At}} data-at="{{.}}"{{end}}><span class="gx-tli">{{if eq .Kind "commit"}}{{ico "git-commit-horizontal" 16}}{{else}}{{ico "message-square" 16}}{{end}}</span><div>{{if eq .Kind "finding"}}{{template "sev" .Sev}}{{end}}{{if .Href}}<a href="{{.Href}}"{{if eq .Kind "commit"}} target="_blank" rel="noopener"{{end}}>{{md .Title}}</a>{{else}}<span class="gx-tlt">{{md .Title}}</span>{{end}}<span class="i3">{{.Note}}</span></div></li>{{else}}<li class="i3">Nothing yet.</li>{{end}}</ol>
+    <div class="cn-card group/card gx-props" data-size="sm"><div class="cn-card-header"><p class="cn-card-title">Display properties</p><span class="cn-card-action row-span-1 self-center" data-slot="card-action">{{ico "list-filter" 14}}</span></div><div class="cn-card-content"><div class="toggle-group group/toggle-group" data-type="multiple" data-spacing="1" data-orientation="horizontal" style="--gap: 1" role="group" aria-label="Display properties"><button type="button" class="toggle" data-variant="outline" data-spacing="1" data-act="finding" aria-pressed="true">Findings<span class="badge" data-variant="secondary">{{.NFindings}}</span></button><button type="button" class="toggle" data-variant="outline" data-spacing="1" data-act="commit" aria-pressed="true">Commits<span class="badge" data-variant="secondary">{{len $.Commits}}</span></button></div><p class="gx-pall"><button type="button" class="btn" data-variant="ghost" data-size="sm" data-actall="1">All</button><button type="button" class="btn" data-variant="ghost" data-size="sm" data-actall="0">None</button></p></div></div>
+    {{if not .Activity}}<div class="cn-empty gx-none"><div class="cn-empty-header"><span class="cn-empty-media cn-empty-media-variant-icon">{{ico "git-commit-horizontal" 16}}</span><p class="cn-empty-title">Nothing yet</p></div></div>{{end}}<ol class="gx-tl">{{range .Activity}}<li data-ak="{{.Kind}}"{{with .At}} data-at="{{.}}"{{end}}><span class="gx-tli">{{if eq .Kind "commit"}}{{ico "git-commit-horizontal" 16}}{{else}}{{ico "message-square" 16}}{{end}}</span><div>{{if eq .Kind "finding"}}{{template "sev" .Sev}}{{end}}{{if .Href}}<a href="{{.Href}}"{{if eq .Kind "commit"}} target="_blank" rel="noopener"{{end}}>{{md .Title}}</a>{{else}}<span class="gx-tlt">{{md .Title}}</span>{{end}}<span class="i3">{{.Note}}</span></div></li>{{end}}</ol>
   </div>
   {{range .Pages}}{{$st := .}}<div class="gx-cp" data-cp="{{if .N}}stop-{{.N}}{{else}}g-files{{end}}" data-title="Context" hidden>
-    {{$id := or .N "all"}}<div class="tab-list" role="tablist" aria-label="Context"><button type="button" class="tab-trigger" role="tab" id="gx-ct-sum-{{$id}}" aria-controls="gx-cp-sum-{{$id}}" aria-selected="true" data-ct="sum">{{ico "file-text" 16}}Summaries<b>{{len .Cards}}</b></button><button type="button" class="tab-trigger" role="tab" id="gx-ct-fnd-{{$id}}" aria-controls="gx-cp-fnd-{{$id}}" aria-selected="false" tabindex="-1" data-ct="fnd">{{ico "message-square" 16}}Findings<b>{{len .Findings}}</b></button></div>
-    <div class="gx-ctp" data-ctp="sum" role="tabpanel" id="gx-cp-sum-{{$id}}" aria-labelledby="gx-ct-sum-{{$id}}">
-      <div class="gx-crow"><span class="gx-cn"><span data-cpos>1</span> of <span data-cof>{{len .Cards}}</span> · <span data-cseen>0</span> seen</span><span class="gx-sp"></span><button type="button" class="btn" data-variant="ghost" data-size="icon-xs" data-gx="cback" aria-label="Reset progress and return to top" title="Reset progress and return to top">{{ico "undo-2" 16}}</button><button type="button" class="toggle" data-variant="outline" data-size="sm" data-gx="follow" aria-pressed="true">{{ico "locate-fixed" 16}}Follow diff</button></div>
-      <div class="gx-cxh"><span>Expand by complexity</span><button type="button" class="btn" data-variant="ghost" data-size="icon-xs" data-gx="cfoldall" aria-label="Fold every card" title="Fold every card">{{ico "minimize-2" 14}}</button></div>
-      <div class="toggle-group gx-seg3" data-type="multiple" data-variant="outline" data-size="sm" role="group" aria-label="Expand by complexity"><button type="button" class="toggle" data-cx="high" aria-pressed="true"><span class="gx-c3">{{ico "chevron-up" 14}}{{ico "chevrons-up" 14}}</span>High</button><button type="button" class="toggle" data-cx="medium" aria-pressed="true">{{ico "chevrons-up" 14}}Medium</button><button type="button" class="toggle" data-cx="low" aria-pressed="false">{{ico "chevron-up" 14}}Low</button></div>
-      <div class="gx-cards">{{range .Cards}}<div class="gx-cw" data-path="{{.Path}}" data-from="{{.From}}" data-to="{{.To}}" data-cx="{{or .Complexity "medium"}}">{{if .Head}}<p class="gx-cpath">{{.Path}}</p>{{end}}<article class="gx-card"><div class="gx-cardh"><a class="gx-rl" href="#{{.Href}}">L{{.From}}{{if ne .From .To}}-{{.To}}{{end}}</a>{{with .Complexity}}<span class="badge gx-cxc cx-{{.}}">{{.}}</span>{{end}}{{with .Notes}}<span class="badge gx-fc" data-variant="outline"><i></i>{{len .}}</span>{{end}}<span class="gx-sp"></span><button type="button" class="toggle" data-size="sm" data-gx="seen" aria-pressed="false" aria-label="Mark seen" title="Mark seen">{{ico "eye" 14}}</button><button type="button" class="btn gx-chv" data-variant="ghost" data-size="icon-xs" data-gx="cfold" aria-expanded="true" aria-label="Fold">{{ico "chevron-down" 14}}</button></div>
-        <div class="gx-cardb"><div>{{with .Summary}}<p>{{md .}}</p>{{else}}<p class="i3">Lines {{.From}}{{if ne .From .To}}-{{.To}}{{end}} of {{base .Path}}</p>{{end}}{{range .Notes}}{{template "gnote" .}}{{end}}{{with .Link}}<p><a class="btn" data-variant="outline" data-size="xs" href="{{.}}" target="_blank" rel="noopener">{{ico "external-link" 14}}Open on {{or $.Forge.Name "GitHub"}}<span class="vh"> (opens in a new tab)</span></a></p>{{end}}</div></div></article></div>{{end}}</div>
-      <div class="gx-none">{{ico "file-text" 16}}<b>Cards of folded files are hidden</b><span>Unfold a file to see its cards.</span></div>
-    </div>
-    <div class="gx-ctp" data-ctp="fnd" role="tabpanel" id="gx-cp-fnd-{{$id}}" aria-labelledby="gx-ct-fnd-{{$id}}" tabindex="0" hidden>{{range .Findings}}{{template "gnote" .}}{{else}}<p class="i3">{{if .N}}No finding on this stop's code.{{else}}No finding on these files.{{end}}</p>{{end}}{{with .Also}}<p class="gx-cpath">Also in its files</p>{{range .}}{{template "gnote" .}}{{end}}{{end}}</div>
+    <ui-tabs class="ui-tabs group/tabs gx-ct" data-orientation="horizontal" value="sum"><ui-tabs-list class="ui-tabs-list group/tabs-list flex w-auto shrink-0 mx-2.5 mt-2" data-variant="default" role="tablist" aria-label="Context"><ui-tabs-tab value="sum"><button type="button" class="ui-tabs-trigger" role="tab" aria-selected="true" data-selected>{{ico "file-text" 16}}Summaries<b data-cn>{{len .Cards}}</b></button></ui-tabs-tab><ui-tabs-tab value="fnd"><button type="button" class="ui-tabs-trigger" role="tab" aria-selected="false">{{ico "message-square" 16}}Findings<b>{{len .Findings}}</b></button></ui-tabs-tab></ui-tabs-list>
+    <ui-tabs-panel value="sum" role="tabpanel" class="ui-tabs-panel gx-ctp">
+      <div class="gx-crow"><span class="gx-cn"><span data-cpos>1</span> of <span data-cof>{{len .Cards}}</span> · <span data-cseen>0</span> seen</span><span class="gx-sp"></span><button type="button" class="btn" data-variant="ghost" data-size="icon-sm" data-gx="cback" aria-label="Reset progress and return to top" title="Reset progress and return to top">{{ico "undo-2" 16}}</button><button type="button" class="toggle" data-variant="outline" data-size="sm" data-gx="follow" aria-pressed="true">{{ico "locate-fixed" 16}}Follow diff</button></div>
+      <div class="gx-cxh"><span>Expand by complexity</span><button type="button" class="btn" data-variant="ghost" data-size="icon-sm" data-gx="cfoldall" aria-label="Fold every card" title="Fold every card">{{ico "minimize-2" 14}}</button></div>
+      <div class="toggle-group group/toggle-group w-auto gx-seg3" data-type="multiple" data-spacing="0" data-orientation="horizontal" role="group" aria-label="Expand by complexity"><button type="button" class="toggle" data-variant="outline" data-spacing="0" data-cx="high" aria-pressed="true"><span class="gx-c3">{{ico "chevron-up" 14}}{{ico "chevrons-up" 14}}</span>High</button><button type="button" class="toggle" data-variant="outline" data-spacing="0" data-cx="medium" aria-pressed="true">{{ico "chevrons-up" 14}}Medium</button><button type="button" class="toggle" data-variant="outline" data-spacing="0" data-cx="low" aria-pressed="false">{{ico "chevron-up" 14}}Low</button></div>
+      <div class="gx-cards">{{range .Cards}}<div class="gx-cw" data-path="{{.Path}}" data-from="{{.From}}" data-to="{{.To}}" data-cx="{{or .Complexity "medium"}}">{{if .Head}}<p class="gx-cpath">{{.Path}}</p>{{end}}<article class="cn-card group/card gx-card" data-size="sm"><div class="cn-card-header items-center"><div class="cn-card-title flex items-center gap-2"><a class="gx-rl" href="#{{.Href}}">L{{.From}}{{if ne .From .To}}-{{.To}}{{end}}</a>{{with .Complexity}}<span class="badge gx-cxc cx-{{.}}" data-variant="secondary">{{.}}</span>{{end}}{{with .Notes}}<span class="badge gx-fc" data-variant="outline"><i></i>{{len .}}</span>{{end}}</div><div class="cn-card-action row-span-1 flex items-center gap-1 self-center" data-slot="card-action"><button type="button" class="toggle" data-size="sm" data-gx="seen" aria-pressed="false" aria-label="Mark seen" title="Mark seen">{{ico "eye" 14}}</button><button type="button" class="btn gx-chv" data-variant="ghost" data-size="icon-sm" data-gx="cfold" aria-expanded="true" aria-label="Fold">{{ico "chevron-down" 14}}</button></div></div>
+        <div class="cn-card-content gx-cardb"><div>{{with .Summary}}<p>{{md .}}</p>{{else}}<p class="i3">Lines {{.From}}{{if ne .From .To}}-{{.To}}{{end}} of {{base .Path}}</p>{{end}}{{range .Notes}}{{template "gnote" .}}{{end}}{{with .Link}}<p><a class="btn" data-variant="outline" data-size="sm" href="{{.}}" target="_blank" rel="noopener">{{ico "external-link" 14}}Open on {{or $.Forge.Name "GitHub"}}<span class="vh"> (opens in a new tab)</span></a></p>{{end}}</div></div></article></div>{{end}}</div>
+      <div class="cn-empty gx-none"><div class="cn-empty-header"><span class="cn-empty-media cn-empty-media-variant-icon">{{ico "file-text" 16}}</span><p class="cn-empty-title">Cards of folded files are hidden</p><p class="cn-empty-description">Unfold a file to see its cards.</p></div></div>
+    </ui-tabs-panel>
+    <ui-tabs-panel value="fnd" role="tabpanel" class="ui-tabs-panel gx-ctf" tabindex="0" hidden>{{range .Findings}}{{template "gnote" .}}{{else}}<div class="cn-empty gx-none"><div class="cn-empty-header"><span class="cn-empty-media cn-empty-media-variant-icon">{{ico "message-square" 16}}</span><p class="cn-empty-title">{{if .N}}No finding on this stop's code{{else}}No finding on these files{{end}}</p></div></div>{{end}}{{with .Also}}<p class="gx-cpath">Also in its files</p>{{range .}}{{template "gnote" .}}{{end}}{{end}}</ui-tabs-panel></ui-tabs>
   </div>{{end}}
 </aside>
-<aside class="gx-rail" aria-label="Guide tools"><button type="button" class="btn" data-variant="ghost" data-size="icon-sm" data-gx="ctx" aria-label="Open the context panel (])" title="Open the context panel (])">{{ico "panel-right" 16}}</button><button type="button" class="btn" data-variant="ghost" data-size="icon-sm" data-gx="continue" aria-label="Continue to the next stop" title="Continue to the next stop">{{ico "arrow-up-right" 16}}</button></aside>
-<nav class="gx-bot" aria-label="Guide"><button type="button" class="btn gx-bt" data-variant="ghost" data-size="lg" data-gx="left">{{ico "panel-left" 16}}Browse</button><span class="gx-botf"><button type="button" class="btn" data-variant="ghost" data-size="icon-lg" data-fstep="-1" aria-label="Previous file">{{ico "chevron-left" 16}}</button><button type="button" class="btn gx-botn" data-variant="ghost" data-size="lg" popovertarget="gx-fm" data-gx="files" title="Go to a file"><b></b><span></span></button><button type="button" class="btn" data-variant="ghost" data-size="icon-lg" data-fstep="1" aria-label="Next file">{{ico "chevron-right" 16}}</button></span><button type="button" class="btn gx-bt" data-variant="ghost" data-size="lg" data-gx="ctx">{{ico "panel-right" 16}}Context</button></nav>
-<dialog class="gx-dlg gx-find" id="gx-search" aria-label="Search the change">
-  <div class="gx-fh"><label class="gx-fq">{{ico "search" 16}}<input type="search" role="combobox" aria-expanded="true" aria-controls="gx-res" aria-autocomplete="list" placeholder="Stops, files, findings, names, code…" aria-label="Search" data-q></label>
-    <span class="toggle-group" data-variant="outline" data-size="sm" role="group" aria-label="Search in"><button type="button" class="toggle" data-k="" aria-pressed="true">All</button><button type="button" class="toggle" data-k="Stops" aria-pressed="false">Stops</button><button type="button" class="toggle" data-k="Files" aria-pressed="false">Files</button><button type="button" class="toggle" data-k="Findings" aria-pressed="false">Findings</button><button type="button" class="toggle" data-k="Symbols" aria-pressed="false">Symbols</button><button type="button" class="toggle" data-k="Code" aria-pressed="false">Code</button></span>
-    <form method="dialog"><button class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Close" title="Close">{{ico "x" 16}}</button></form></div>
+<aside class="gx-rail" aria-label="Guide tools"><button type="button" class="btn" data-variant="ghost" data-size="icon" data-gx="ctx" aria-label="Open the context panel (])" title="Open the context panel (])">{{ico "panel-right" 16}}</button><button type="button" class="btn" data-variant="ghost" data-size="icon" data-gx="continue" aria-label="Continue to the next stop" title="Continue to the next stop">{{ico "arrow-up-right" 16}}</button></aside>
+<nav class="gx-bot" aria-label="Guide"><button type="button" class="btn gx-bt h-11" data-variant="ghost" data-size="lg" data-gx="left">{{ico "panel-left" 16}}Browse</button><span class="gx-botf"><button type="button" class="btn size-11" data-variant="ghost" data-size="icon-lg" data-fstep="-1" aria-label="Previous file">{{ico "chevron-left" 16}}</button><ui-menu-trigger for="gx-fm"><button type="button" class="btn gx-botn h-11" data-variant="ghost" data-size="lg" aria-haspopup="menu" aria-expanded="false" title="Go to a file"><b></b><span></span></button></ui-menu-trigger><button type="button" class="btn size-11" data-variant="ghost" data-size="icon-lg" data-fstep="1" aria-label="Next file">{{ico "chevron-right" 16}}</button></span><button type="button" class="btn gx-bt h-11" data-variant="ghost" data-size="lg" data-gx="ctx">{{ico "panel-right" 16}}Context</button></nav>
+<dialog class="dialog gx-find" data-slot="dialog-content" id="gx-search" aria-label="Search the change"><div class="cn-command">
+  <div class="gx-fh"><div class="cn-input-group group/input-group gx-fq" role="group"><span class="cn-input-group-addon cn-input-group-addon-align-inline-start" data-align="inline-start">{{ico "search" 16}}</span><input type="search" class="ui-input-group-input" data-slot="input-group-control" role="combobox" aria-expanded="true" aria-controls="gx-res" aria-autocomplete="list" placeholder="Stops, files, findings, names, code…" aria-label="Search" data-q></div>
+    <span class="toggle-group group/toggle-group" data-spacing="0" data-orientation="horizontal" role="group" aria-label="Search in"><button type="button" class="toggle" data-variant="outline" data-spacing="0" data-k="" aria-pressed="true">All</button><button type="button" class="toggle" data-variant="outline" data-spacing="0" data-k="Stops" aria-pressed="false">Stops</button><button type="button" class="toggle" data-variant="outline" data-spacing="0" data-k="Files" aria-pressed="false">Files</button><button type="button" class="toggle" data-variant="outline" data-spacing="0" data-k="Findings" aria-pressed="false">Findings</button><button type="button" class="toggle" data-variant="outline" data-spacing="0" data-k="Symbols" aria-pressed="false">Symbols</button><button type="button" class="toggle" data-variant="outline" data-spacing="0" data-k="Code" aria-pressed="false">Code</button></span>
+    <form method="dialog"><button class="btn" data-variant="ghost" data-size="icon" aria-label="Close" title="Close">{{ico "x" 16}}</button></form></div>
   <p class="gx-fst"><i class="gx-dot gx-new"></i><span data-fst></span><span class="gx-sp"></span><kbd>↵</kbd> Open <kbd>Tab</kbd> Controls</p>
-  <div class="gx-fbody"><ul class="gx-res" id="gx-res" role="listbox" aria-label="Results"></ul><div class="gx-pv" role="region" aria-label="Preview" tabindex="0"></div></div>
-</dialog>
-<div popover id="gx-fm" class="popover gx-fmenu"></div>
-<div popover="manual" id="gx-hc" class="popover gx-hc"></div>
-<div popover id="gx-out" class="dropdown-content gx-out" role="menu" aria-label="In this file"></div>
-<div popover id="gx-view" class="dropdown-content" role="menu" aria-label="View options">
-  <div role="group" aria-label="Diff layout"><p class="dropdown-label">Diff layout</p><button type="button" class="dropdown-item" role="menuitemradio" tabindex="-1" aria-checked="true" data-diff="unified" autofocus>{{ico "rows-2" 16}}Unified{{ico "check" 16}}</button><button type="button" class="dropdown-item" role="menuitemradio" tabindex="-1" aria-checked="false" data-diff="split">{{ico "columns-2" 16}}Split{{ico "check" 16}}</button></div>
-  <div class="dropdown-separator" role="separator"></div><div role="group" aria-label="Inline change highlighting"><p class="dropdown-label">Inline change highlighting</p><button type="button" class="dropdown-item" role="menuitemradio" tabindex="-1" aria-checked="true" data-chg="word">Word{{ico "check" 16}}</button><button type="button" class="dropdown-item" role="menuitemradio" tabindex="-1" aria-checked="false" data-chg="char">Character{{ico "check" 16}}</button><button type="button" class="dropdown-item" role="menuitemradio" tabindex="-1" aria-checked="false" data-chg="none">None{{ico "check" 16}}</button></div>
-  <div class="dropdown-separator" role="separator"></div><div role="group" aria-label="Content"><p class="dropdown-label">Content</p><button type="button" class="dropdown-item" role="menuitemcheckbox" tabindex="-1" aria-checked="true" data-set="wrap">{{ico "text-align-start" 16}}Word wrap{{ico "check" 16}}</button><button type="button" class="dropdown-item" role="menuitemcheckbox" tabindex="-1" aria-checked="false" data-set="ws">{{ico "eye-off" 16}}Hide whitespace-only edits{{ico "check" 16}}</button><button type="button" class="dropdown-item" role="menuitemcheckbox" tabindex="-1" aria-checked="true" data-set="ent">{{ico "code-xml" 16}}Show declaration headers{{ico "check" 16}}</button></div></div>
+  <div class="gx-fbody"><div class="cn-command-list gx-res" id="gx-res" role="listbox" aria-label="Results"></div><div class="gx-pv" role="region" aria-label="Preview" tabindex="0"></div></div>
+</div></dialog>
+<ui-menu id="gx-fm"><ui-menu-content class="ui-menu-content" hidden></ui-menu-content></ui-menu>
+<div popover="manual" id="gx-hc" class="cn-hover-card-content gx-hc"></div>
+<ui-menu id="gx-out" align="end"><ui-menu-content class="ui-menu-content w-80" hidden></ui-menu-content></ui-menu>
+<ui-menu id="gx-view" align="end" side-offset="8"><ui-menu-content class="ui-menu-content w-80" hidden>
+  <ui-menu-radio-group value="unified" data-vo="diff"><ui-menu-group-label class="cn-dropdown-menu-label">Diff layout</ui-menu-group-label><ui-menu-radio-item class="ui-menu-radio" value="unified">{{template "ui-menu-mark"}}{{ico "rows-2" 16}}Unified</ui-menu-radio-item><ui-menu-radio-item class="ui-menu-radio" value="split">{{template "ui-menu-mark"}}{{ico "columns-2" 16}}Split</ui-menu-radio-item></ui-menu-radio-group>{{template "ui-menu-separator"}}
+  <ui-menu-radio-group value="word" data-vo="chg"><ui-menu-group-label class="cn-dropdown-menu-label">Inline change highlighting</ui-menu-group-label><ui-menu-radio-item class="ui-menu-radio" value="word">{{template "ui-menu-mark"}}Word</ui-menu-radio-item><ui-menu-radio-item class="ui-menu-radio" value="char">{{template "ui-menu-mark"}}Character</ui-menu-radio-item><ui-menu-radio-item class="ui-menu-radio" value="none">{{template "ui-menu-mark"}}None</ui-menu-radio-item></ui-menu-radio-group>{{template "ui-menu-separator"}}
+  <ui-menu-group><ui-menu-group-label class="cn-dropdown-menu-label">Content</ui-menu-group-label><ui-menu-checkbox-item class="ui-menu-check" value="wrap" checked>{{template "ui-menu-mark"}}{{ico "text-align-start" 16}}Word wrap</ui-menu-checkbox-item><ui-menu-checkbox-item class="ui-menu-check" value="ws">{{template "ui-menu-mark"}}{{ico "eye-off" 16}}Hide whitespace-only edits</ui-menu-checkbox-item><ui-menu-checkbox-item class="ui-menu-check" value="ent" checked>{{template "ui-menu-mark"}}{{ico "code-xml" 16}}Show declaration headers</ui-menu-checkbox-item></ui-menu-group></ui-menu-content></ui-menu>
+<template id="gx-mi"><ui-menu-group><ui-menu-group-label class="cn-dropdown-menu-label"></ui-menu-group-label></ui-menu-group><ui-menu-item class="ui-menu-item"></ui-menu-item></template>
+<script type="module">import "https://cdn.jsdelivr.net/npm/@ui-sdk/web@0.1.0-beta.26/browser/web/tabs.js"; import "https://cdn.jsdelivr.net/npm/@ui-sdk/web@0.1.0-beta.26/browser/web/menu.js";</script>
 <template id="gx-i"><i data-i="check">{{ico "check" 14}}</i><i data-i="chev">{{ico "chevron-down" 16}}</i><i data-i="note">{{ico "message-square" 12}}</i><i data-i="Stops">{{ico "layers" 16}}</i><i data-i="Files">{{ico "file" 16}}</i><i data-i="Findings">{{ico "message-square" 16}}</i><i data-i="Symbols">{{ico "code-xml" 16}}</i><i data-i="Code">{{ico "git-compare" 16}}</i></template>
-<dialog class="gx-dlg gx-help" id="gx-help" aria-labelledby="gx-help-h"><h2 id="gx-help-h">Keyboard shortcuts</h2><dl>
+<dialog class="dialog gx-help" data-slot="dialog-content" id="gx-help" aria-labelledby="gx-help-h"><div class="cn-dialog-header"><h2 class="cn-dialog-title" id="gx-help-h">Keyboard shortcuts</h2></div><dl>
   <dt><kbd>j</kbd> <kbd>k</kbd></dt><dd>Next and previous stop</dd><dt><kbd>h</kbd> <kbd>l</kbd></dt><dd>Previous and next file</dd><dt><kbd>Shift</kbd> <kbd>J</kbd> <kbd>K</kbd></dt><dd>Next and previous finding</dd><dt><kbd>v</kbd></dt><dd>Mark the file viewed</dd><dt><kbd>Shift</kbd> <kbd>N</kbd></dt><dd>Next card not seen yet</dd><dt><kbd>f</kbd></dt><dd>All files, and back to the stops</dd><dt><kbd>d</kbd></dt><dd>Diagram</dd>
   <dt><kbd>[</kbd></dt><dd>Sidebar</dd><dt><kbd>]</kbd></dt><dd>Context panel</dd><dt><kbd>u</kbd></dt><dd>Split or unified diff</dd><dt><kbd>w</kbd></dt><dd>Wrap long lines</dd><dt><kbd>z</kbd></dt><dd>Focus: hide the bars</dd>
-  <dt><kbd>/</kbd></dt><dd>Search</dd><dt><kbd>?</kbd></dt><dd>This list</dd></dl><form method="dialog"><button class="btn" data-variant="outline" data-size="sm">Close</button></form></dialog>
+  <dt><kbd>/</kbd></dt><dd>Search</dd><dt><kbd>?</kbd></dt><dd>This list</dd></dl><form class="cn-dialog-footer" method="dialog"><button class="btn" data-variant="outline">Close</button></form></dialog>
 </div>
-<a class="btn gback" data-variant="outline" data-size="sm" id="gback" href="#guide" hidden></a>
+<a class="btn gback" data-variant="outline" id="gback" href="#guide" hidden></a>
 <script type="application/json" id="route">{{$.Route}}</script>{{end}}{{end}}
 
 {{define "guidecss"}}<style>
@@ -184,7 +188,7 @@ html[data-view="changes"] .lay { grid-template-columns: minmax(0, 1fr) } /* the 
 .gpanel ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px } .gpanel li { overflow-wrap: anywhere }
 .gsb p.gsn { color: var(--ink2) }
 .gcalls-t :is(td, th):first-child { white-space: nowrap } .gstate .ln { margin: 0 } .gsh { color: var(--inkhi); font-weight: 500 }
-.grhead h2 { margin: 0; font: 600 20px/1.3 var(--sans); color: var(--inkhi) } .ghint { font-size: 12.5px; color: var(--ink3) } .ghint kbd { font: 11px var(--mono); padding: 0 4px; border: 1px solid var(--line3); border-radius: 4px } @media (hover: none) { .gkeys { display: none } }
+.grhead h2 { margin: 0; font: 600 20px/1.3 var(--sans); color: var(--inkhi) } .ghint { font-size: 12.5px; color: var(--ink3) } @media (hover: none) { .gkeys { display: none } }
 .gfacts { display: flex; flex-direction: column; gap: 10px }
 .gtiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px }
 .gtile { background: transparent; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; text-align: left; display: flex; flex-direction: column; gap: 1px; min-width: 0; font: inherit; color: inherit; cursor: pointer }
@@ -201,11 +205,10 @@ html[data-view="changes"] .lay { grid-template-columns: minmax(0, 1fr) } /* the 
 .gnote.gn-critical { border-color: color-mix(in oklab, var(--critical) 45%, transparent); background: color-mix(in oklab, var(--critical) 9%, transparent) } .gnote.gn-critical .where { color: var(--critical) }
 .gnote.gn-minor, .gnote.gn-nit { border-color: var(--line3); background: transparent } .gnote.gn-minor .where, .gnote.gn-nit .where { color: var(--ink3) }
 .gcheck { margin: 0; display: flex; gap: 8px; align-items: baseline; border-left: 2px solid var(--acc); padding-left: 10px } .gcheck .lnk { display: inline-block; max-width: 100%; font: 12.5px var(--mono); overflow-wrap: anywhere } /* on a line of its own, broken only when longer */
-.gmore details { border-top: 1px solid var(--line); padding: 9px 0 } .gmore details:last-child { border-bottom: 1px solid var(--line) }
-.gmore summary { cursor: pointer; font-weight: 500; color: var(--inkhi); display: flex; justify-content: space-between; gap: 12px; list-style: none }
+.gmore { border-block: 1px solid var(--line) } .gmore summary { cursor: pointer; gap: 12px; list-style: none }
 .gmore summary::-webkit-details-marker { display: none } .gmore summary span { color: var(--ink3); font-weight: 400; font-size: 12.5px; display: inline-flex; align-items: center; gap: 6px }
 .gmore summary svg { flex: none; transition: transform .15s } .gmore details[open] > summary svg { transform: rotate(180deg) }
-.gmore details > div { padding-top: 8px } .gmore .galso > div { display: flex; flex-direction: column; gap: 10px } /* its findings */ .gmore p { margin: 0 }
+.gmore .galso > div { display: flex; flex-direction: column; gap: 10px } /* its findings */ .gmore p { margin: 0 }
 .greach { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px }
 .greach .gfrom { display: block; font-size: 12.5px; color: var(--ink2); overflow-wrap: anywhere }
 .mtop.mwide:has(.mscr) { display: grid; grid-template-columns: minmax(0, max(var(--fw), 560px)) minmax(360px, 1fr); grid-template-rows: auto auto 1fr; column-gap: 40px; align-items: start }
@@ -228,9 +231,7 @@ html[data-view="changes"] .lay { grid-template-columns: minmax(0, 1fr) } /* the 
 .gother > span:first-child { flex: 1 } .gother .btn { display: inline-flex; align-items: center; flex: none; height: 22px; padding: 0 8px; font: 11.5px var(--sans); background: transparent; color: var(--gap-ink); border-color: color-mix(in oklab, var(--diff-fg) 30%, transparent) }
 .gother:hover .btn { border-color: color-mix(in oklab, var(--diff-fg) 55%, transparent) } .gother:focus-visible { outline-offset: -2px } /* the file card clips a ring drawn outside */
 .gelse { margin: 12px 0 0; color: var(--ink2) } .gadd { color: var(--add) } .gdel { color: var(--remove) }
-.gcalls-t { padding: 0; overflow-x: auto } .gcalls-t table { border-collapse: collapse; width: 100%; font-size: 13px }
-.gcalls-t th { text-align: left; font: 500 12px var(--sans); color: var(--ink3); padding: 8px 12px; border-bottom: 1px solid var(--line) }
-.gcalls-t td { padding: 6px 12px; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere } .gcalls-t tr:last-child td { border-bottom: 0 }
+.gcalls-t { padding: 0; margin-bottom: 10px; overflow-x: auto } .gcalls-t td { vertical-align: top; white-space: normal; overflow-wrap: anywhere }
 @media (min-width: 641px) { .gcalls-t td > .m12 { display: block; width: fit-content; margin-top: 2px; white-space: nowrap } .gcalls-t td > .m12 wbr { display: none } } /* the place under the call, whole; a phone needs every break */
 .gcalls-t .gc-new td:first-child { color: var(--add) } .gcalls-t .gc-affected td { color: var(--ink2) }
 /* the route */
@@ -296,27 +297,23 @@ html[data-view="guide"] .gv.nl { grid-template-columns: 48px minmax(0, 1fr) 0 44
 /* focus: the bars, the stop's title and the minimap go */
 html[data-view="guide"] .gv.fz { grid-template-columns: 0 minmax(0, 1fr) 0 0 } html[data-view="guide"] .gv.fz.gxc { grid-template-columns: 0 minmax(0, 1fr) var(--gc) 0 }
 .gv.fz :is(.gx-left, .gx-rail, .gx-mm, .gx-sh, .gx-shx) { display: none } .gv.fz .gx-sp > .gx-scroll { scrollbar-width: thin }
-.gv :focus-visible { outline: 2px solid var(--acc); outline-offset: -2px }
+@layer base { .gv :focus-visible { outline: 2px solid var(--acc); outline-offset: -2px } } /* under the ring that shadcn/ui's parts draw themselves */
 .gx-sp { flex: 1 }
-/* buttons, toggles, tabs, menus and badges are shadcn-html's: here is only what the bars ask of them */
-.gv .btn[data-size$="xs"] svg { width: 14px; height: 14px } .gx-chv { margin: -6px } /* a fold arrow: 28 to hit, 16 in the row */
-.gv .toggle[aria-pressed="true"] { color: var(--accent-foreground) } :is(.gx-sech, .gx-cardh, .gx-crow) .toggle { height: 28px; min-width: 28px } /* the xs its buttons have */
+/* the parts are shadcn/ui's (shadcn.css, ui.css): here is only what the page asks of them */
+.gx-chv { margin: -6px } .gv .btn[data-variant="ghost"][aria-expanded="true"]:not([aria-haspopup], :hover) { background: none } /* a fold arrow: 28 to hit, 16 in the row */
 .gx-chv svg { transition: transform 120ms var(--ge) } .gx-chv[aria-expanded="false"] svg { transform: rotate(-90deg) }
 .gx-fc { --sc: var(--major); color: var(--sc); border-color: color-mix(in oklab, var(--sc) 35%, transparent) } .gx-fc i { width: 6px; height: 6px; border-radius: 50%; background: var(--sc) }
 .gx-fc.k-critical { --sc: var(--critical) } .gx-fc:is(.k-minor, .k-nit) { --sc: var(--ink2) }
 .gx-sdot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--acc) }
-.gx-since { color: var(--acc); padding: 0 }
+.gx-since { display: inline-flex; align-items: center; gap: 4px; flex: none; font: 500 12px/16px var(--sans); color: var(--acc) }
 .gx-dd { font: 13px/16px var(--mono); white-space: nowrap } .gx-d { color: var(--remove) } .gx-a { color: var(--add) }
-.gv .dropdown-item:focus-visible { background: var(--accent); outline-offset: -2px } .dropdown-item > svg { flex: none; color: var(--ink2) }
-.dropdown-item[aria-checked] > svg:last-child { margin-left: auto; color: var(--acc) } .dropdown-item[aria-checked="false"] > svg:last-child { visibility: hidden } /* shadcn-html's own check is a black image */
-:is(#gx-more, #gx-view, #gx-out) { inset: auto; position-area: bottom span-left } #gx-view { width: 272px } #gx-set { inset: auto; position-area: top span-right; margin: 0 0 4px }
-.gx-fmenu { position-area: bottom span-right; margin-top: 4px; padding: 6px; width: min(383px, calc(100vw - 16px)); box-sizing: border-box; max-height: min(553px, 70vh); overflow: auto; scrollbar-width: thin } .gx-fmenu .gx-tree :is(a, button) { height: 32px; font-size: 14px } .gx-fmenu .fic { display: inline-flex; flex: none } .gx-fmenu .badge { margin-left: auto }
+/* until the library runs its parts are plain inline boxes: laid out as they will be, nothing moves then */
+.gv :is(ui-menu, ui-menu-trigger, ui-tabs-tab) { display: contents }
+/* what a menu's items hold */
+.gv [role="menu"]:focus-visible, .gv [role^="menuitem"]:focus-visible { outline: 0 } .gv [role="menu"][data-open] { animation: gx-fade 120ms var(--ge) }
+.gv [role="menuitem"][aria-current] { background: var(--hover) } [role="menuitem"] .badge { margin-left: auto } [role="menuitem"] .fic { display: inline-flex; flex: none } [role="menuitem"] .gx-n { margin: 0 }
+.gx-ol { display: flex; flex-direction: column; min-width: 0; font: 13px/18px var(--sans) } .gx-ol .i3 { font: 12px/16px var(--sans) } .gx-ol > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .gx-bdg { flex: none; display: grid; place-items: center; width: 18px; height: 16px; border: 1px solid color-mix(in oklab, var(--bc) 45%, transparent); border-radius: 4px; background: color-mix(in oklab, var(--bc) 14%, transparent); color: var(--bc); font: 500 11px/1 var(--sans); --bc: var(--major) } .gx-bdg.k-A { --bc: var(--add) } .gx-bdg.k-D { --bc: var(--remove) }
-
-/* a file's declarations */
-.gx-out { width: min(320px, calc(100vw - 16px)); max-height: 320px; overflow: auto; scrollbar-width: thin }
-.gx-out > .dropdown-label { display: flex; justify-content: space-between; gap: 12px }
-.gx-out > .dropdown-item > span:last-child { display: flex; flex-direction: column; min-width: 0 } .gx-out .i3 { font: 12px/16px var(--sans) } .gx-out > .dropdown-item > span:last-child > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 
 /* the head: 57 px with its line */
 .gx-top { grid-area: top; display: flex; align-items: center; gap: 12px; height: 57px; box-sizing: border-box; padding: 4px 8px; border-bottom: 1px solid var(--line); min-width: 0 }
@@ -332,11 +329,9 @@ html[data-view="guide"] .gv.fz { grid-template-columns: 0 minmax(0, 1fr) 0 0 } h
 /* the left bar: Stops | Files, the pages, Review tools */
 .gx-left { grid-area: left; position: relative; display: flex; flex-direction: column; min-height: 0; padding: 6px 8px 4px; animation: gx-from-l 200ms var(--ge) }
 .gx-lh { display: flex; align-items: center; height: 53px; flex: none; box-sizing: border-box; padding-bottom: 9px; border-bottom: 1px solid var(--line) }
-.gx-lh > .tab-list { margin-right: auto }
-.tab-trigger b { font-weight: 400; color: var(--ink3) } .tab-trigger b:empty { display: none }
+.gx-ct b { font-weight: 400; color: var(--ink3) } .gx-ct b:empty { display: none }
 .gx-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding: 9px 10px 8px 0; scrollbar-width: thin }
-.gx-list[hidden] { display: none }
-.gx-list hr { border: 0; border-top: 1px solid var(--line); margin: 7px 0 0; flex: none; width: 100% }
+.gx-list hr { margin: 7px 0 0 }
 .gx-nav { display: flex; align-items: center; gap: 10px; height: 32px; flex: none; padding: 0 8px; border-radius: 8px; color: var(--ink); text-decoration: none; transition: background-color 120ms var(--ge) }
 .gx-nav svg { color: var(--ink2) } .gx-nav:hover, .gx-stop:hover { background: var(--hover) }
 .gx-nav[aria-current], .gx-stop[aria-current] { background: var(--raised); color: var(--inkhi) }
@@ -353,20 +348,18 @@ html[data-view="guide"] .gv.fz { grid-template-columns: 0 minmax(0, 1fr) 0 0 } h
 .gx-hc [data-deps] > a { display: flex; align-items: center; gap: 8px; padding: 4px; margin: 0 -4px; border-radius: 6px; color: var(--ink); text-decoration: none } .gx-hc [data-deps] > a:hover { background: var(--hover) } .gx-hc .gx-n { margin: 0 } .gx-hc .gx-st { white-space: normal }
 /* shut, the bar stays as a strip: the pages' icons and the stops' numbers */
 @media (min-width: 900px) {
-  .gv.nl :is(.gx-lh > .tab-list, [data-gx="search"], .gx-files, .gx-sm, .gx-left > .gx-grip, .gx-tools > p, .gx-tool > :not(svg:first-child)) { display: none }
-  .gv.nl [data-lp="stops"] { display: flex; padding-right: 0; scrollbar-width: none }
+  .gv.nl :is(.gx-lh > ui-tabs-list, [data-gx="search"], .gx-files, .gx-sm, .gx-left > .gx-grip, .gx-tools > p, .gx-tool > :not(svg:first-child)) { display: none }
+  .gv.nl .gx-list { padding-right: 0; scrollbar-width: none }
   .gv.nl :is(.gx-nav, .gx-stop, .gx-tool, .gx-vm) { width: 32px; box-sizing: border-box; padding-inline: 8px; overflow: hidden; white-space: nowrap } .gv.nl :is(.gx-nav, .gx-tool, .gx-vm) svg { flex: none }
   .gv.nl .gx-stop { grid-template-columns: 18px 0; column-gap: 0; padding: 9px 7px; height: 36px } .gv.nl .gx-n { margin: 0 } .gv.nl .gx-tool { height: 34px; justify-content: center }
 }
 .gx-files { gap: 0 }
-.gx-fsearch { display: flex; align-items: center; gap: 8px; height: 36px; box-sizing: border-box; padding: 0 10px; margin-bottom: 6px; border: 1px solid var(--line2); border-radius: 10px; color: var(--ink3); flex: none }
-.gx-fsearch input { flex: 1; min-width: 0; border: 0; background: none; color: var(--ink); font: 14px/20px var(--sans) } .gv .gx-fsearch input { outline: 0 } .gx-fsearch:focus-within { border-color: var(--acc) } .gx-fsearch input::-webkit-search-cancel-button { display: none }
-.gx-fsearch > span { font: 12px/16px var(--sans) } .gx-fsearch .btn { margin-right: -6px }
+.gx-fsearch { margin-bottom: 6px; flex: none } :is(.gx-fsearch, .gx-fq) input::-webkit-search-cancel-button { display: none }
 .gx-tl2 { margin-left: auto; font: 500 11px/1 var(--mono) } .gx-files .ad .gx-tl2, .gx-files .ad:not([aria-current]) .gx-tt2 { color: var(--add) } .gx-files .rm .gx-tl2 { color: var(--remove) }
 .gx-tree { list-style: none; margin: 0; padding: 0 } .gx-tree ul { list-style: none; margin: 0; padding: 0 0 0 14px } .gx-tree li[hidden] { display: none }
 .gx-tree :is(a, button) { display: flex; align-items: center; gap: 6px; width: 100%; height: 28px; box-sizing: border-box; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--ink); font: 13px/20px var(--sans); text-align: left; text-decoration: none; cursor: pointer; white-space: nowrap; overflow: hidden }
-.gx-tree :is(a, button):hover { background: var(--hover) } .gx-tree button { color: var(--ink2) } .gx-tree .gx-tf { color: var(--ink) } .gx-tree [aria-current] { background: var(--raised); color: var(--inkhi) } .gx-tree button svg { flex: none; transition: transform 120ms var(--ge) } .gx-tree button[aria-expanded="false"] svg { transform: rotate(-90deg) } .gx-tree button[aria-expanded="false"] + ul { display: none }
-.gx-tree :is(a, .gx-tf)::before { content: ""; flex: none; width: 1px; height: 12px; background: var(--acc); margin-right: 4px } .gx-tree .ad::before { background: var(--add) } .gx-tree .rm::before { background: var(--remove) }
+.gx-tree :is(a, button):hover { background: var(--hover) } .gx-tree button { color: var(--ink2) } .gx-tree [aria-current] { background: var(--raised); color: var(--inkhi) } .gx-tree button svg { flex: none; transition: transform 120ms var(--ge) } .gx-tree button[aria-expanded="false"] svg { transform: rotate(-90deg) } .gx-tree button[aria-expanded="false"] + ul { display: none }
+.gx-tree a::before { content: ""; flex: none; width: 1px; height: 12px; background: var(--acc); margin-right: 4px } .gx-tree .ad::before { background: var(--add) } .gx-tree .rm::before { background: var(--remove) }
 .gx-tree [aria-current] .gx-tt2 { font-weight: 500 } .gx-tree .gx-tt2 { min-width: 0; overflow: hidden; text-overflow: ellipsis } .gx-nof { padding: 8px; font: 13px/20px var(--sans) } .gx-tree .gx-nof .btn { display: flex; width: fit-content; margin-top: 8px }
 .gx-tools { flex: none; display: flex; flex-direction: column; gap: 2px; padding-top: 4px }
 .gx-tools > p { margin: 0 0 8px; padding-left: 14px; font: 12px/16px var(--sans); color: var(--ink3) }
@@ -394,7 +387,7 @@ html[data-view] .gv .gpage.on { display: flex; flex-direction: column; flex: 1; 
 .gx-shx[hidden] { display: none } .gx-shx .gtext { max-width: 820px }
 .gx-tb { display: flex; align-items: center; gap: 4px; height: 50px; flex: none; box-sizing: border-box; padding: 0 12px 0 14px; border-bottom: 1px solid var(--line) }
 .gx-fdd { width: 168px; justify-content: space-between }
-.gx-fdd b { font-weight: inherit }
+.gx-fdd b { font-weight: inherit } .gx-fg > ui-menu-trigger > .btn { border-start-end-radius: 0; border-end-end-radius: 0 } /* the group joins its direct children, this one stands in the trigger */
 .gx-sech { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; gap: 8px; height: 36px; box-sizing: border-box; padding: 0 12px; background: color-mix(in oklab, var(--raised) 65%, var(--surface)); border-top: 2px solid var(--line-ev); font: 14px/20px var(--sans); color: var(--ink) }
 .gx-sech .fic { display: inline-flex; flex: none } .gx-sect { font-weight: 500; color: var(--inkhi) } .gx-sech > svg { color: var(--ink2); flex: none }
 .gx-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; margin: 0 2px }
@@ -432,12 +425,10 @@ html[data-view] .gv .gpage.on { display: flex; flex-direction: column; flex: 1; 
 .gx-ch { display: flex; align-items: center; gap: 6px; height: 44px; flex: none; padding: 0 12px 0 8px }
 .gx-ctt { display: inline-flex; align-items: center; gap: 8px; margin-right: 6px; font: 500 14px/20px var(--sans); color: var(--ink) } .gx-ctt svg { color: var(--ink2) }
 .gx-cp { display: flex; flex-direction: column; flex: 1; min-height: 0 } .gx-cp[hidden] { display: none }
-.gx-cp > .tab-list { margin: 8px 10px 0; display: flex; flex: none } .gx-cp > .tab-list > button { flex: 1 }
-.gx-ctp { display: flex; flex-direction: column; flex: 1; min-height: 0 } .gx-ctp[hidden] { display: none }
-.gx-ctp[data-ctp="fnd"] { overflow-y: auto; padding: 12px 10px; gap: 10px; scrollbar-width: thin }
+.gx-ctf { overflow-y: auto; padding: 12px 10px; gap: 10px; scrollbar-width: thin }
 .gx-crow { display: flex; align-items: center; gap: 4px; height: 34px; flex: none; margin: 6px 16px 0 10px; font: 12px/16px var(--sans); color: var(--ink3) }
 .gx-cxh { display: flex; align-items: center; justify-content: space-between; margin: 14px 10px 6px; font: 12px/16px var(--sans); color: var(--ink3); flex: none }
-.gx-seg3 { display: flex; margin: 0 10px; flex: none }
+.gx-seg3 { margin: 0 10px; flex: none }
 .gx-seg3 > .toggle { flex: 1 }
 .gx-seg3 > [data-cx="high"] svg { color: var(--critical) } .gx-seg3 > [data-cx="medium"] svg { color: var(--major) } .gx-seg3 > [data-cx="low"] svg { color: var(--add) }
 .gx-c3 { display: inline-grid } .gx-c3 > svg { grid-area: 1 / 1 } .gx-c3 > svg:first-child { transform: translateY(-4px) } .gx-c3 > svg:last-child { transform: translateY(2px) }
@@ -446,13 +437,12 @@ html[data-view] .gv .gpage.on { display: flex; flex-direction: column; flex: 1; 
 .gx-seg3 > [data-cx="low"][aria-pressed="true"] { background: color-mix(in oklab, var(--add) 12%, transparent); color: var(--inkhi); box-shadow: inset 0 -2px 0 var(--add) }
 .gx-cards { flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px 16px 10px; margin-top: 10px; scrollbar-width: thin; scrollbar-gutter: stable }
 .gx-cpath { margin: 14px 2px 6px; font: 12px/16px var(--sans); color: var(--ink3); overflow-wrap: anywhere } .gx-cw:first-child .gx-cpath { margin-top: 4px } .gx-cw + .gx-cw:not(:has(> .gx-cpath)) { margin-top: 8px }
-.gx-none { display: none; flex-direction: column; align-items: center; gap: 4px; margin: 10px; padding: 24px 12px; border: 1px dashed var(--line2); border-radius: 10px; font: 12px/16px var(--sans); color: var(--ink3); text-align: center } .gx-none b { font: 500 14px/20px var(--sans); color: var(--ink) } .gx-none svg { margin-bottom: 8px }
-.gx-ctp.none > .gx-none { display: flex } .gx-ctp.none > :is(.gx-cxh, .gx-seg3, .gx-cards), .gx-ctp.none :is(.gx-cn, [data-gx="follow"]) { display: none }
-.gx-card { border: 1px solid var(--line2); border-radius: 10px; padding: 8px; background: var(--surface); box-shadow: 0 1px 2px rgb(0 0 0 / 5%); transition: border-color 120ms var(--ge) }
-.gx-cw.here .gx-card { border-color: color-mix(in oklab, var(--acc) 60%, transparent) }
-.gx-cardh { display: flex; align-items: center; gap: 8px; min-height: 26px }
+.gx-none { flex: none; width: auto; margin: 10px; border-width: 1px } .gx-ctp:not(.none) > .gx-none { display: none }
+.gx-ctp.none > :is(.gx-cxh, .gx-seg3, .gx-cards), .gx-ctp.none :is(.gx-cn, [data-gx="follow"]) { display: none }
+.gx-card { --card-spacing: 8px; gap: 0; overflow: visible; transition: box-shadow 120ms var(--ge) }
+.gx-cw.here .gx-card { --tw-ring-color: color-mix(in oklab, var(--acc) 60%, transparent) }
 .gx-rl { font: 13px/20px var(--mono); color: var(--acc); text-decoration: underline; text-underline-offset: 2px }
-.gx-cxc { background: var(--hover); color: var(--ink2); text-transform: capitalize }
+.gx-cxc { text-transform: capitalize }
 .gx-cxc.cx-high { background: color-mix(in oklab, var(--critical) 16%, transparent); color: var(--critical) } .gx-cxc.cx-medium { background: color-mix(in oklab, var(--major) 16%, transparent); color: var(--major) }
 .gx-cw.seen [data-gx="seen"] { color: var(--acc) } .gx-cw.seen .gx-card { opacity: .8 }
 .gx-cardb { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 200ms var(--ge) } .gx-cardb > div { overflow: hidden; min-height: 0 }
@@ -460,8 +450,7 @@ html[data-view] .gv .gpage.on { display: flex; flex-direction: column; flex: 1; 
 .gx-cardb p { margin: 6px 0 0; font: 14px/20px var(--sans); color: var(--ink) } .gx-cardb .gnote { margin-top: 8px }
 .gx-cardb p:has(> .btn) { display: flex; justify-content: flex-end; margin-top: 10px }
 /* the overview's Activity */
-.gx-props { margin: 8px 10px 0; padding: 8px 10px 10px; border: 1px solid var(--line2); border-radius: 10px; flex: none }
-.gx-props > p:first-child { display: flex; justify-content: space-between; align-items: center; margin: 0 0 8px; font: 12px/16px var(--sans); color: var(--ink2) }
+.gx-props { margin: 8px 10px 0; flex: none }
 .gx-pall { display: flex; gap: 4px; margin: 6px 0 0 -8px }
 .gv .gx-tl { list-style: none; margin: 10px 0 0; padding: 0 12px 16px 20px; scrollbar-gutter: stable; overflow-y: auto; flex: 1; min-height: 0; scrollbar-width: thin }
 .gx-tl li { position: relative; display: flex; gap: 10px; padding: 8px 0 } .gx-tl li:not(:last-child)::before { content: ""; position: absolute; left: 13px; top: 38px; bottom: -4px; width: 1px; background: var(--line2) } .gx-tl li[hidden] { display: none }
@@ -475,11 +464,9 @@ html[data-view] .gv .gpage.on { display: flex; flex-direction: column; flex: 1; 
 .gx-av { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--acc); color: var(--ground); font: 600 10px/1 var(--sans); text-transform: uppercase }
 .gv .gh1 { margin: 12px 0 0; font: 600 28px/36px var(--sans); letter-spacing: -.02em; color: var(--inkhi); text-wrap: pretty; outline: 0 } .gx-num { color: var(--ink3); font-weight: 500 }
 .gx-ask { height: 34px; margin: 20px 0 }
-.gx-box { margin-top: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface) }
-.gx-boxh { display: flex; align-items: center; gap: 8px; height: 52px; box-sizing: border-box; padding: 0 10px 0 12px; border-bottom: 1px solid var(--line) } .gx-boxh > svg { color: var(--ink2); flex: none }
-.gx-boxh h2 { margin: 0 auto 0 0; font: 600 16px/24px var(--sans); color: var(--inkhi) }
-.gx-box:has(> .gx-boxh [aria-expanded="false"]) > .gx-boxh { border-bottom: 0 }
-.gx-boxb { padding: 12px 12px 16px; display: flex; flex-direction: column; gap: 6px; font: 14px/20px var(--sans) } .gx-boxb[hidden] { display: none }
+.gx-box { --card-spacing: 12px; margin-top: 16px }
+.gx-boxh:has([aria-expanded="false"]) { border: 0; padding-bottom: 0 }
+.gx-boxb { display: flex; flex-direction: column; gap: 6px } .gx-boxb[hidden] { display: none }
 .gx-boxb h3 { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; font: 600 14px/20px var(--sans); color: var(--inkhi) } .gx-boxb h3:first-child { margin-top: 0 } .gx-boxb h3 svg { color: var(--ink2) }
 .gx-boxb > p, .gx-boxb > dl { margin: 0; max-width: 590px; color: var(--ink2) } .gx-boxb .gsh { color: var(--inkhi); font-weight: 500 } .gx-boxb .gsn { color: var(--ink2) } .gx-boxb .ln { margin: 0 }
 .gx-btns { margin: 4px 0 0 !important }
@@ -487,7 +474,6 @@ html[data-view] .gv .gpage.on { display: flex; flex-direction: column; flex: 1; 
 .gx-desc { max-width: 590px; padding-left: 4px; color: var(--ink2); overflow-wrap: anywhere; max-height: 140px; overflow: hidden; mask-image: linear-gradient(#000 calc(100% - 28px), transparent) }
 .gx-desc > :is(p, ul) { margin: 0 0 8px } .gx-desc ul { padding-left: 20px } .gx-desc .gx-mh { margin: 0 0 8px; font: 600 14px/20px var(--sans); color: var(--ink) }
 .gx-desc.all { max-height: none; mask-image: none }
-.gx-mst { margin-left: auto }
 .gx-mst.gs-blocked { color: var(--critical); border-color: color-mix(in oklab, var(--critical) 45%, transparent) } .gx-mst.gs-waits { color: var(--major); border-color: color-mix(in oklab, var(--major) 45%, transparent) } .gx-mst.gs-none { color: var(--add); border-color: color-mix(in oklab, var(--add) 40%, transparent) }
 .gx-at { font: 12px/16px var(--sans) !important; color: var(--ink3) !important } .gx-at code { font-size: 12px }
 .gx-boxb .gfacts { margin-top: 8px } .gx-boxb .gfacts[hidden] { display: none }
@@ -500,27 +486,22 @@ html[data-view] .gv .gpage.on { display: flex; flex-direction: column; flex: 1; 
 .groute:has(.gcut:not([hidden])) > .gtools { bottom: 36px }
 
 /* search and help */
-.gx-dlg { width: min(640px, calc(100vw - 32px)); max-height: 70vh; margin: 12vh auto auto; padding: 10px; border: 1px solid var(--line2); border-radius: 12px; background: var(--raised); color: var(--ink); box-shadow: 0 24px 64px -16px rgb(0 0 0 / .6) }
-.gx-dlg::backdrop { background: rgb(0 0 0 / .45) } .gx-dlg[open] { display: flex; flex-direction: column; animation: gx-up 200ms var(--ge) }
 /* search: what to look in, the hits at the left, the chosen one at the right */
-.gx-find { width: min(1380px, calc(100vw - 60px)); height: min(600px, calc(100vh - 60px)); max-height: none; margin: auto; padding: 0; overflow: hidden; background: var(--surface) } .gx-find::backdrop { background: rgb(0 0 0 / .7); backdrop-filter: blur(6px) }
+.gx-find { width: min(1380px, calc(100vw - 60px)); max-width: none; height: min(600px, calc(100vh - 60px)); padding: 0 } .gx-find, .gx-find > .cn-command { background: var(--surface) } .gx-find > .cn-command { padding: 0 }
 .gx-fh { display: flex; align-items: center; gap: 12px; height: 62px; flex: none; box-sizing: border-box; padding: 0 12px 0 14px; border-bottom: 1px solid var(--line2) } .gx-fh form { display: flex; margin: 0 }
-.gx-fq { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; color: var(--ink2) } .gx-fq input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--inkhi); font: 14px/20px var(--sans) } .gx-fq input::-webkit-search-cancel-button { display: none }
+.gx-fq { flex: 1 }
 .gx-fst { display: flex; align-items: center; gap: 8px; height: 37px; flex: none; box-sizing: border-box; margin: 0; padding: 0 12px; border-bottom: 1px solid var(--line2); font: 12px/16px var(--sans); color: var(--ink2) } .gx-fst .gx-dot { width: 6px; height: 6px }
-.gx-find [data-q] { outline: none }
 .gx-fbody { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 494px) minmax(0, 1fr) }
-.gx-res { list-style: none; margin: 0; padding: 0 6px 8px; overflow-y: auto; scrollbar-width: thin; border-right: 1px solid var(--line2) }
-.gx-res .gx-rg { display: flex; justify-content: space-between; padding: 10px 8px 8px; font: 12px/16px var(--sans); color: var(--ink2) }
-.gx-res [role="option"] { margin: 0; display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 2px 10px; padding: 8px; border-radius: 8px; cursor: pointer; font: 13px/20px var(--mono); color: var(--ink) } .gx-res [aria-selected="true"] { background: var(--raised) }
+.gx-res { max-height: none; scrollbar-width: thin; border-right: 1px solid var(--line2) }
+.gx-rg { display: flex; justify-content: space-between }
+.gx-res [role="option"] { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 2px 10px; cursor: pointer; font: 13px/20px var(--mono) }
 .gx-res svg { color: var(--ink2); margin-top: 2px } .gx-res .badge { font-family: var(--sans) } .gx-rat, .gx-rt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .gx-rat i { font-style: normal; color: var(--ink3) } .gx-rt { grid-column: 2; color: var(--ink2) }
 .gx-find mark { background: color-mix(in oklab, var(--major) 28%, transparent); color: inherit; border-radius: 3px }
 .gx-pv { overflow: auto; scrollbar-width: thin; padding: 0 16px 16px; font: 14px/20px var(--sans); outline: 0 } .gx-pv > header { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 2px 8px; margin: 0 -16px 14px; padding: 12px 16px; border-bottom: 1px solid var(--line2); font: 12px/16px var(--sans); color: var(--ink2) } .gx-pv > header > b { font: 500 14px/20px var(--mono); color: var(--inkhi); overflow-wrap: anywhere } .gx-pv > header > span { grid-column: 2 }
 .gx-pv > p { margin: 0 0 10px; overflow-wrap: anywhere } .gx-pv > p b { font: 500 14px/20px var(--mono); color: var(--inkhi) } .gx-pv ul { margin: 0; padding: 0; list-style: none; font: 13px/24px var(--mono); color: var(--ink2) }
 .gx-pc2 { border: 1px solid var(--line2); border-radius: 8px; overflow: hidden; background: var(--diff-bg); font: 13px/20px var(--mono) } .gx-pc2 > div { display: grid; grid-template-columns: 5ch minmax(0, 1fr); gap: 12px } .gx-pc2 i { font-style: normal; text-align: right; color: var(--diff-dim) } .gx-pc2 code { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; padding: 0; background: none; border: 0 }
 .gx-pc2 .add { background: color-mix(in oklab, var(--add) 16%, transparent) } .gx-pc2 .del { background: color-mix(in oklab, var(--remove) 16%, transparent) } .gx-pc2 .at { box-shadow: inset 3px 0 0 var(--acc) }
-.gv kbd { font: 11px/16px var(--mono); padding: 0 5px; border: 1px solid var(--line3); border-radius: 4px; color: var(--ink2) }
-.gx-help { width: min(440px, calc(100vw - 32px)); padding: 16px 20px } .gx-help h2 { margin: 0 0 12px; font: 600 16px/24px var(--sans); color: var(--inkhi) }
-.gx-help dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin: 0 0 16px } .gx-help dd { margin: 0; color: var(--ink2) } .gx-help form { display: flex; justify-content: flex-end }
+.gx-help dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin: 0 } .gx-help dd { margin: 0; color: var(--ink2) }
 
 /* the compact bar (≤ 899): Browse · ‹ file › · Context */
 .gx-bot { display: none }
@@ -610,9 +591,8 @@ html.gkb .gv *, html.gkb .gv *::before { animation-duration: 0s !important; tran
   .gx-bt { flex-direction: column; gap: 4px; flex: none; width: 60px; padding: 0; font: 11px/14px var(--sans) }
   .gx-botf { flex: 1; min-width: 0; display: flex; align-items: center } .gx-botf[hidden] { display: none }
   .gx-botn { display: block; flex: 1; min-width: 0; padding: 0 4px } .gx-botn > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .gx-botn b { font: 500 13px/18px var(--mono) } .gx-botn span { font: 11px/14px var(--sans); color: var(--ink2) }
-  .gx-fmenu { position-area: top; margin: 0 0 4px }
   /* the bottom bar steps through the files: the toolbar keeps the rest, and goes while reading on */
-  .gx-fg, .gx-tb > .gx-sp { display: none } .gx-tb { justify-content: space-between; transition: margin-top 160ms var(--ge) } .gx-tb > :is(.btn, .toggle) { width: 44px } .gv.tbh .gx-tb { visibility: hidden; margin-top: -50px } .gx-sh { position: relative; z-index: 1 }
+  .gx-fg, .gx-tb > .gx-sp { display: none } .gx-tb { justify-content: space-between; transition: margin-top 160ms var(--ge) } .gx-tb :is(.btn, .toggle) { width: 44px } .gv.tbh .gx-tb { visibility: hidden; margin-top: -50px } .gx-sh { position: relative; z-index: 1 }
   .gx-title { max-width: none } .gx-sh .gx-why, .gx-sh .gx-t::after, .gx-pill, .gx-sub, .gx-act > a { display: none } .gx-tb > :is([data-gx="hideviewed"], [data-gx="focus"]) { display: none }
   .gx-find { width: calc(100vw - 16px); height: calc(100vh - 16px) } .gx-fh { height: auto; flex-wrap: wrap; padding: 10px } .gx-fh > .toggle-group { order: 3; width: 100%; overflow-x: auto; scrollbar-width: none } .gx-fbody { grid-template-columns: minmax(0, 1fr) } .gx-pv { display: none } .gx-res { border-right: 0 }
   .gx-sech .toggle-group, .gx-sech .gx-fb:not(:has(b)), .gx-sech .gx-lay, .gx-sech .gx-dd, .gx-since > span, .gx-sech [data-copy], .gx-mv > span { display: none } .gx-tt { justify-content: center } .gx-ovc { padding: 24px 16px }
@@ -690,7 +670,7 @@ html.gkb .gv *, html.gkb .gv *::before { animation-duration: 0s !important; tran
       bar.append(show);
     } else if (out.size) { // no bar to count them in: a row of their own
       $(".diff", el).before(Object.assign(document.createElement("button"), { type: "button", className: "gother",
-        innerHTML: `<span>${out.size} other ${out.size === 1 ? "hunk" : "hunks"} in this file</span><span class="btn" data-variant="outline" data-size="xs">Show</span>`,
+        innerHTML: `<span>${out.size} other ${out.size === 1 ? "hunk" : "hunks"} in this file</span><span class="btn" data-variant="outline" data-size="sm">Show</span>`,
         onclick: () => { // focus stays on the hunks Show brought back
           const h = $("tr.hunk.gout", el);
           unpick(el, true);
@@ -736,7 +716,7 @@ html.gkb .gv *, html.gkb .gv *::before { animation-duration: 0s !important; tran
       a.classList.toggle("seen", seen.has(a.dataset.gp));
     }
     home(page?.matches(".gx-sp") ? page : null);
-    if (page) { app.page(page); draw(page); app.sc().scrollTop = y; if (turned) $(".gh, .gh1", page)?.focus({ preventScroll: true }); }
+    if (page) { app.page(page); draw(page); app.sc().scrollTop = y; if (turned && !document.activeElement?.closest(".gx-lt [role=tablist]")) $(".gh, .gh1", page)?.focus({ preventScroll: true }); }
     else if (h && h !== "report" && h !== "changes") window.dhReveal?.(); // the report's reveal ran while it was hidden: again, now it shows
     else window.scrollTo(0, 0);
   };
@@ -967,7 +947,7 @@ html.gkb .gv *, html.gkb .gv *::before { animation-duration: 0s !important; tran
     if (!clip) return;
     const n = hid(fig).length;
     grb.classList.add("clip");
-    grb.insertAdjacentHTML("beforeend", `<button type="button" class="btn gmorefl" data-variant="outline" data-size="sm" data-gact="tall">${n ? `${n} more ${n === 1 ? "flow" : "flows"}` : "Show the whole drawing"}</button>`);
+    grb.insertAdjacentHTML("beforeend", `<button type="button" class="btn gmorefl" data-variant="outline" data-gact="tall">${n ? `${n} more ${n === 1 ? "flow" : "flows"}` : "Show the whole drawing"}</button>`);
   }
   const hid = fig => $$(".gsqf[data-f]", fig).filter(f => f.offsetTop > parseFloat($(".grb", fig).style.height) - 96); // flows that start under the fade
   // the whole drawing in place, from its start: nothing is redrawn, so a focused box keeps its focus
@@ -1139,8 +1119,8 @@ html.gkb .gv *, html.gkb .gv *::before { animation-duration: 0s !important; tran
     return false;
   };
   document.addEventListener("keydown", e => {
-    if (e.key === "Escape" && back && $("#sheet")?.hidden !== false && !$('.pop:not([hidden]), .mlist2:not([hidden]), dialog[open], [popover=""]:popover-open')) dropBack(); // a sheet or popover closes first
-    if (view !== "guide" || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.target.closest?.('input, textarea, select, [contenteditable], dialog, [role=dialog], [popover=""]')) return; // an open sheet or menu keeps its keys
+    if (e.key === "Escape" && back && $("#sheet")?.hidden !== false && !$('.pop:not([hidden]), .mlist2:not([hidden]), dialog[open], [popover=""]:popover-open, [role=menu][data-open]')) dropBack(); // a sheet or popover closes first
+    if (view !== "guide" || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.target.closest?.('input, textarea, select, [contenteditable], dialog, [role=dialog], [popover=""], [role=menu]')) return; // an open sheet or menu keeps its keys
     if ((e.key === "Enter" || e.key === " ") && e.target.closest?.(".rn[data-stop], .gfold")) { e.preventDefault(); e.target.dispatchEvent(new MouseEvent("click", { bubbles: true })); return; }
     if (app.key(e)) return;
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight" || e.shiftKey || sideways(e.target === document.body || e.target === root ? downAt : e.target)) return;
@@ -1217,18 +1197,21 @@ cards, the minimap, search and the keys. Runs inside guidejs: $, $$, gv, root, g
     else if (k === "wrap" || k === "ent") { if (v) delete root.dataset[k]; else root.dataset[k] = "off"; set("diffharbor:" + k, v ? "on" : "off"); }
     else { if (v) root.dataset[k] = ""; else delete root.dataset[k]; set("diffharbor:" + k, v ? "1" : "0"); }
     if (k === "ent" && !v) for (const r of $$("tr.gx-ent.shut", gv)) efold(r, false); // no header left to unfold them by
-    for (const c of $$("[data-set]", gv)) c.setAttribute("aria-checked", setting[c.dataset.set]());
+    for (const c of $$("ui-menu-checkbox-item", gv)) c.toggleAttribute("checked", setting[c.getAttribute("value")]());
     setTimeout(mm, 300);
   };
   for (const k of ["wrap", "ent"]) if (get("diffharbor:" + k) === "off") root.dataset[k] = "off";
   for (const k of ["ws", "cb"]) if (get("diffharbor:" + k) === "1") root.dataset[k] = "";
-  for (const c of $$("[data-set]", gv)) c.setAttribute("aria-checked", setting[c.dataset.set]());
+  for (const c of $$("ui-menu-checkbox-item", gv)) c.toggleAttribute("checked", setting[c.getAttribute("value")]());
   const chg = v => { // what a changed line marks: its words, its characters, nothing
     if (v === "word") delete root.dataset.chg; else root.dataset.chg = v;
     set("diffharbor:chg", v);
-    for (const b of $$("[data-chg]", gv)) b.setAttribute("aria-checked", b.dataset.chg === v);
+    $('[data-vo="chg"]', gv).setAttribute("value", v);
   };
   if (["char", "none"].includes(get("diffharbor:chg"))) chg(get("diffharbor:chg"));
+  gv.addEventListener("checkedchange", e => { const k = e.target.getAttribute("value"); if (e.detail.value !== setting[k]()) apply(k, e.detail.value); }, true); // the menus' events don't bubble
+  gv.addEventListener("valuechange", e => { const k = e.target.dataset.vo, v = e.detail.value; if (k === "chg") chg(v); else if (k) apply("split", v === "split"); }, true);
+  $("#gx-view", gv).addEventListener("openchange", () => $('[data-vo="diff"]', gv).setAttribute("value", setting.split() ? "split" : "unified")); // the files' heads switch it too
 
   // a page's files: the sections, the one in view, how many are left
   const secs = () => $$(".gx-fs", on() || gv).filter(s => s.offsetParent);
@@ -1271,9 +1254,9 @@ cards, the minimap, search and the keys. Runs inside guidejs: $, $$, gv, root, g
     const out = new Set($$(".gx-fs.folded", on()).map(fileOf)), ws = $$(".gx-cw", c);
     for (const w of ws) w.hidden = out.has(w.dataset.path);
     const n = cards().length;
-    $('[data-ctp="sum"]', c).classList.toggle("none", !!ws.length && !n);
+    $(".gx-ctp", c).classList.toggle("none", !!ws.length && !n);
     $("[data-cof]", c).textContent = n;
-    $('[data-ct="sum"] b', c).textContent = n || "";
+    $("[data-cn]", c).textContent = n || "";
     tally();
     track();
   };
@@ -1314,7 +1297,7 @@ cards, the minimap, search and the keys. Runs inside guidejs: $, $$, gv, root, g
         const r = document.createElement("tr"), name = esc(x.Kind + " " + x.Name);
         r.className = "gx-ent" + (at.classList.contains("gout") ? " gout" : "");
         Object.assign(r.dataset, { i, from: a, end: b }, old ? { was: "" } : {});
-        r.innerHTML = `<td colspan="4"><span class="gx-ec"><button type="button" class="btn gx-chv" data-variant="ghost" data-size="icon-xs" data-gx="efold" data-i="${i}" aria-expanded="true" aria-label="Fold ${name}">${icon("chev")}</button><span class="gx-eg ${esc(x.Change)}">${SIGN[x.Change] || "~"}</span><b>${name}</b><span class="i3">${esc(x.Change)} · ${spanOf([a, b])}</span><span>${spanOf([a, b])}</span></span></td>`;
+        r.innerHTML = `<td colspan="4"><span class="gx-ec"><button type="button" class="btn gx-chv" data-variant="ghost" data-size="icon-sm" data-gx="efold" data-i="${i}" aria-expanded="true" aria-label="Fold ${name}">${icon("chev")}</button><span class="gx-eg ${esc(x.Change)}">${SIGN[x.Change] || "~"}</span><b>${name}</b><span class="i3">${esc(x.Change)} · ${spanOf([a, b])}</span><span>${spanOf([a, b])}</span></span></td>`;
         at.before(r);
       });
       window.inSplit?.(t);
@@ -1432,8 +1415,8 @@ cards, the minimap, search and the keys. Runs inside guidejs: $, $$, gv, root, g
 
   // a page turned to: its panel, its files and their state, the head's current stop
   let lastPage = "guide"; // where Stops goes back to from the files
-  const openTab = (tabs, on) => { for (const t of tabs) { t.setAttribute("aria-selected", t === on); t.tabIndex = t === on ? 0 : -1; document.getElementById(t.getAttribute("aria-controls")).hidden = t !== on; } };
-  const tab = k => openTab($$("[data-lt]", gv), $(`[data-lt="${k}"]`, gv));
+  const lt = $(".gx-lt", gv);
+  lt.addEventListener("valuechange", e => { const files = e.detail.value === "files"; if (files === (on()?.id === "g-files")) return; const at = document.activeElement; location.hash = files ? "guide-files" : lastPage; at.focus({ preventScroll: true }); }); // the jump takes the focus off the tab
   app.page = p => {
     for (const c of $$(".gx-cp", gv)) c.hidden = c.dataset.cp !== p.id;
     const c = cp(), t = $("[data-ctitle] span", gv);
@@ -1442,7 +1425,8 @@ cards, the minimap, search and the keys. Runs inside guidejs: $, $$, gv, root, g
     gv.classList.remove("tbh");
     $(".gx-botf", gv).hidden = !shows(p);
     card(null);
-    tab(p.id === "g-files" ? "files" : "stops");
+    if (p.id === "g-files") $('[value="stops"] > [data-selected]', lt)?.removeAttribute("data-selected"); // the page came with it, and UI SDK only takes back what it set itself
+    lt.setAttribute("value", p.id === "g-files" ? "files" : "stops");
     if (p.id !== "g-files") lastPage = location.hash.slice(1) || "guide";
     const cur2 = $("[data-gxcur]", gv), a = $(`[data-gp="${p.id}"]`, gv);
     cur2.hidden = !p.dataset.stop;
@@ -1486,11 +1470,22 @@ cards, the minimap, search and the keys. Runs inside guidejs: $, $$, gv, root, g
     return `<li><button type="button" aria-expanded="true">${icon("chev")}<span class="gx-tt2">${esc(d)}</span></button><ul role="group">${grow(m, leaf)}</ul></li>`;
   }).join("") + n.f.map(p => `<li data-path="${esc(p)}">${leaf(p)}</li>`).join("");
   const bar = p => ({ added: "ad", deleted: "rm", renamed: "rn", modified: "" })[change(p)];
-  tree.innerHTML = grow(folders(paths), p => `<a href="#guide-files" data-tree="${esc(p)}" title="${esc(p)}" class="${bar(p)}"><span class="gx-tt2">${esc(baseOf(p))}</span>${bar(p) ? `<span class="gx-tl2" title="${change(p)}">${change(p)[0].toUpperCase()}</span>` : ""}</a>`) + `<li class="i3 gx-nof" hidden>No files match your search.<button type="button" class="btn" data-variant="outline" data-size="xs" data-fclear>Clear search</button></li>`;
-  const picker = () => grow(folders($$(".gx-fs", on()).map(fileOf)), p => {
-    const n = headOf.get(p)?.dataset.found, now = p === curFile;
-    return `<button type="button" data-goto="${esc(p)}" title="${esc(p)}" class="gx-tf ${bar(p)}"${now ? ' aria-current="true" autofocus' : ""}>${$(".fic", headOf.get(p))?.outerHTML || ""}<span class="gx-bdg k-${change(p)[0].toUpperCase()}" title="${change(p)}">${change(p)[0].toUpperCase()}</span><span class="gx-tt2">${esc(baseOf(p))}</span>${n ? `<span class="badge gx-fc" data-variant="outline">${icon("note")}${n}</span>` : ""}</button>`;
-  });
+  tree.innerHTML = grow(folders(paths), p => `<a href="#guide-files" data-tree="${esc(p)}" title="${esc(p)}" class="${bar(p)}"><span class="gx-tt2">${esc(baseOf(p))}</span>${bar(p) ? `<span class="gx-tl2" title="${change(p)}">${change(p)[0].toUpperCase()}</span>` : ""}</a>`) + `<li class="i3 gx-nof" hidden>No files match your search.<button type="button" class="btn" data-variant="outline" data-size="sm" data-fclear>Clear search</button></li>`;
+  // the menus whose items depend on where one is: filled as they open, from the parts in #gx-mi
+  const [mgroup, mitem] = $("#gx-mi").content.children;
+  const part = (el, html, data) => { const x = document.importNode(el, true); if (data) { x.innerHTML = html; Object.assign(x.dataset, data); } else x.firstElementChild.textContent = html; return x; };
+  const picker = () => {
+    const by = Map.groupBy($$(".gx-fs", on()).map(fileOf), dirOf);
+    return [...by].map(([d, ps]) => {
+      const g = part(mgroup, d || "/");
+      g.append(...ps.map(p => {
+        const n = headOf.get(p)?.dataset.found, x = part(mitem, `${$(".fic", headOf.get(p))?.outerHTML || ""}<span class="gx-bdg k-${change(p)[0].toUpperCase()}" title="${change(p)}">${change(p)[0].toUpperCase()}</span><span class="gx-tt2">${esc(baseOf(p))}</span>${n ? `<span class="badge gx-fc" data-variant="outline">${icon("note")}${n}</span>` : ""}`, { goto: p });
+        if (p === curFile) x.setAttribute("aria-current", "true");
+        return x;
+      }));
+      return g;
+    });
+  };
   const ff = $("[data-ffilter]", gv), clearFf = () => { ff.value = ""; sift(); ff.focus(); };
   const sift = () => {
     const q = ff.value.trim().toLowerCase(), fs = $$("li[data-path]", tree);
@@ -1510,7 +1505,7 @@ cards, the minimap, search and the keys. Runs inside guidejs: $, $$, gv, root, g
   for (const b of $$("[data-fclear]", gv)) b.addEventListener("click", clearFf);
 
   // the stops' list goes on below: a pill says so
-  const stops = $('[data-lp="stops"]', gv), vm = $(".gx-vm", stops), below = () => { vm.hidden = stops.scrollHeight - stops.scrollTop - stops.clientHeight < 12; };
+  const stops = $(".gx-list", gv), vm = $(".gx-vm", stops), below = () => { vm.hidden = stops.scrollHeight - stops.scrollTop - stops.clientHeight < 12; };
   stops.addEventListener("scroll", below, { passive: true });
   new ResizeObserver(below).observe(stops);
   vm.addEventListener("click", () => stops.scrollBy({ top: stops.clientHeight - 80, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
@@ -1539,12 +1534,34 @@ cards, the minimap, search and the keys. Runs inside guidejs: $, $$, gv, root, g
   gv.addEventListener("pointerleave", () => rest(null));
   gv.addEventListener("focusin", e => { if (!narrow.matches) rest(e.target.matches(".gx-stop:focus-visible") ? e.target : e.target.closest("#gx-hc") ? hcAt : null); });
   addEventListener("keydown", e => { if (e.key !== "Escape") return; card(null); if (narrow.matches) shutSheets(); });
-  const outline = h => `<p class="dropdown-label">Declarations<span>${entsOf(h).length} changed</span></p>` + entsOf(h).map((x, i) => {
-    const was = x.From?.[0] > 0, is = x.To?.[0] > 0;
-    return `<button type="button" class="dropdown-item" role="menuitem" tabindex="-1" data-ent="${i}"${i ? "" : " autofocus"}><span class="gx-eg ${esc(x.Change)}">${SIGN[x.Change] || "~"}</span><span><span>${esc(x.Kind)} ${esc(x.Name)}</span><span class="i3">${esc(x.Change)} · ${[was && spanOf(x.From), is && spanOf(x.To)].filter(Boolean).join(" → ")}</span></span></button>`;
-  }).join("");
-  const stopsOf = path => `<p class="dropdown-label">Shown at</p>` + $$(".gpage[data-stop]", gv).filter(p => $$(".gfile", p).some(h => h.dataset.file === path)).map((p, i) => `<a class="dropdown-item" role="menuitem" tabindex="-1" href="#${p.id}" data-at="${esc(path)}"${i ? "" : " autofocus"}${p === on() ? ' aria-current="page"' : ""}><span class="gx-n">${p.dataset.stop}</span><span>${$(`[data-gp="${p.id}"] .gx-st`, gv).innerHTML}</span></a>`).join("");
+  const outline = h => {
+    const g = part(mgroup, `Declarations · ${entsOf(h).length} changed`);
+    g.append(...entsOf(h).map((x, i) => {
+      const was = x.From?.[0] > 0, is = x.To?.[0] > 0;
+      return part(mitem, `<span class="gx-eg ${esc(x.Change)}">${SIGN[x.Change] || "~"}</span><span class="gx-ol"><span>${esc(x.Kind)} ${esc(x.Name)}</span><span class="i3">${esc(x.Change)} · ${[was && spanOf(x.From), is && spanOf(x.To)].filter(Boolean).join(" → ")}</span></span>`, { ent: i });
+    }));
+    return [g];
+  };
+  const stopsOf = path => {
+    const g = part(mgroup, "Shown at");
+    g.append(...$$(".gpage[data-stop]", gv).filter(p => $$(".gfile", p).some(h => h.dataset.file === path)).map(p => {
+      const x = part(mitem, `<span class="gx-n">${p.dataset.stop}</span><span>${$(`[data-gp="${p.id}"] .gx-st`, gv).innerHTML}</span>`, { at: path, to: p.id });
+      if (p === on()) x.setAttribute("aria-current", "page");
+      return x;
+    }));
+    return [g];
+  };
   let outOf = null; // the file the open list is about
+  const fill = (id, items) => { const m = $(id, gv), box = $("ui-menu-content", m); m.addEventListener("openchange", e => { if (e.detail.value) box.replaceChildren(...items(m)); }); };
+  fill("#gx-fm", picker);
+  let about = "";
+  $("#gx-out", gv).addEventListener("payloadchange", e => { about = e.detail.value || ""; });
+  fill("#gx-out", () => {
+    const i = about.indexOf(" "), path = about.slice(i + 1);
+    if (about.slice(0, i) === "instops") return stopsOf(path);
+    outOf = $$(".gfile", on()).find(h => h.dataset.file === path);
+    return outline(outOf);
+  });
 
   // search: stops, files, findings, names and the diff's lines, a substring of each, with the code around it
   const dlg = $("#gx-search", gv), q = $("[data-q]", dlg), res = $("#gx-res", dlg), pv = $(".gx-pv", dlg);
@@ -1578,15 +1595,16 @@ cards, the minimap, search and the keys. Runs inside guidejs: $, $$, gv, root, g
       if (s && k !== "Code") hits.sort((a, b) => a.t.toLowerCase().indexOf(s) - b.t.toLowerCase().indexOf(s) || a.t.length - b.t.length); // the closest names first
       if (!hits.length) continue;
       total += hits.length;
-      html += `<li class="gx-rg" role="presentation"><span>${k}</span><span>${hits.length > max ? max + " of " : ""}${hits.length}</span></li>`;
+      html += `<div class="cn-command-group" role="group" aria-label="${k}"><div class="gx-rg" cmdk-group-heading aria-hidden="true"><span>${k}</span><span>${hits.length > max ? max + " of " : ""}${hits.length}</span></div>`;
       for (const x of hits.slice(0, max)) {
         const at = x.path ? `${mark(baseOf(x.path), k === "Files" ? s : "")}${x.line ? ":" + x.line : ""}<i> · ${mark(dirOf(x.path), k === "Files" ? s : "")}</i>` : mark(x.t, s);
         const sub = k === "Files" || !x.path ? esc(x.sub || "") : mark(near(k === "Symbols" ? (x.sig || x.t).split("\n")[0] : x.t, s), s);
-        html += `<li role="option" id="gx-o${xs.length}" data-i="${xs.length}" aria-selected="false">${icon(k)}<span class="gx-rat">${at}</span>${x.chip ? `<span class="badge" data-variant="outline">${esc(x.chip)}</span>` : "<span></span>"}<span class="gx-rt">${sub}</span></li>`;
+        html += `<div class="cn-command-item group/command-item" role="option" id="gx-o${xs.length}" data-i="${xs.length}" aria-selected="false">${icon(k)}<span class="gx-rat">${at}</span>${x.chip ? `<span class="badge" data-variant="outline">${esc(x.chip)}</span>` : "<span></span>"}<span class="gx-rt">${sub}</span></div>`;
         xs.push(x);
       }
+      html += "</div>";
     }
-    res.innerHTML = html || `<li class="gx-rg" role="presentation">Nothing matches.</li>`;
+    res.innerHTML = html || `<div class="cn-command-empty" role="presentation">Nothing matches.</div>`;
     res.scrollTop = 0;
     $("[data-fst]", dlg).textContent = s ? `${plural(total, "hit")} in ${index.length} entries` : `${index.length} entries indexed`;
     select(0);
@@ -1630,11 +1648,11 @@ cards, the minimap, search and the keys. Runs inside guidejs: $, $$, gv, root, g
   });
   dlg.addEventListener("click", e => {
     if (e.target === dlg) return dlg.close(); // the backdrop
-    const k = e.target.closest("[data-k]"), li = e.target.closest("li[data-i]");
+    const k = e.target.closest("[data-k]"), li = e.target.closest('[role="option"]');
     if (k) { only = k.dataset.k; for (const b of $$("[data-k]", dlg)) b.setAttribute("aria-pressed", b === k); list(); }
     else if (li) openHit(xs[+li.dataset.i]);
   });
-  res.addEventListener("pointermove", e => { const li = e.target.closest("li[data-i]"); if (li && +li.dataset.i !== hit) select(+li.dataset.i); });
+  res.addEventListener("pointermove", e => { const li = e.target.closest('[role="option"]'); if (li && +li.dataset.i !== hit) select(+li.dataset.i); });
   const search = () => { if (dlg.open) return; q.value = ""; dlg.showModal(); list(); q.focus(); };
 
   // the drag handles: the bars' widths, the split's sides (a double click evens them)
@@ -1656,53 +1674,32 @@ cards, the minimap, search and the keys. Runs inside guidejs: $, $$, gv, root, g
     g.addEventListener("pointerup", () => { g.removeEventListener("pointermove", move); g.classList.remove("on"); mm(); }, { once: true });
   });
 
-  // arrows move inside tabs, toggle groups and menus before ← → turn the page. The left tabs turn it, so there they only move the focus
+  // arrows move inside a toggle group before ← → turn the page
   gv.addEventListener("keydown", e => {
-    const box = e.target.closest('[role="tablist"], .toggle-group, [role="menu"]');
+    const box = e.target.closest(".toggle-group");
     if (!box || e.altKey || e.ctrlKey || e.metaKey) return;
-    const menu = box.matches('[role="menu"]'), items = $$("a, button", box), at = items.indexOf(e.target);
-    if (menu && e.key === "Tab") { box.hidePopover(); return; } // the focus goes on from the menu's button
-    if (menu && e.key === " " && e.target.matches("a")) { e.preventDefault(); e.target.click(); return; }
-    const [next, prev] = menu ? ["ArrowDown", "ArrowUp"] : ["ArrowRight", "ArrowLeft"];
-    let to;
-    switch (e.key) {
-      case next: to = items[(at + 1) % items.length]; break;
-      case prev: to = items.at(at - 1); break;
-      case "Home": to = items[0]; break;
-      case "End": to = items.at(-1); break;
-      default: // type a letter
-        if (menu && e.key.length === 1 && e.key !== " ") to = [...items.slice(at + 1), ...items].find(x => x.textContent.trim().toLowerCase().startsWith(e.key.toLowerCase()));
-    }
+    const items = $$("button", box), at = items.indexOf(e.target);
+    const to = { ArrowRight: items[(at + 1) % items.length], ArrowLeft: items.at(at - 1), Home: items[0], End: items.at(-1) }[e.key];
     if (!to) return;
     e.preventDefault();
     to.focus();
-    if (to.dataset.ct) to.click();
   });
 
   // the buttons
   const nextStop = () => { const ps = pages(), i = ps.indexOf(on()?.dataset.stop ? on().id : "guide"); if (i + 1 < ps.length) location.hash = ps[i + 1]; };
   gv.addEventListener("click", e => {
     const plain = !(e.altKey || e.ctrlKey || e.metaKey || e.shiftKey);
-    e.target.closest('[role="menuitem"]')?.closest("[popover]").hidePopover(); // a choice shuts its menu, a switch leaves it open
     if (e.target.closest("button[data-diff]")) { setTimeout(mm, 300); return; } // the report's script switches it
     if (plain && e.target.closest(".gx-left a")) gv.classList.remove("ol"); // where one went shows behind the sheet
-    const lt = e.target.closest("[data-lt]");
-    if (lt) { if (lt.getAttribute("aria-selected") !== "true") location.hash = lt.dataset.lt === "files" ? "guide-files" : lastPage; return; }
     const fb = e.target.closest(".gx-tree button[aria-expanded]");
     if (fb) { fb.setAttribute("aria-expanded", fb.getAttribute("aria-expanded") !== "true"); return; }
     const tl = e.target.closest("a[data-tree]");
     if (tl) { if (!plain) return; e.preventDefault(); openFile(tl.dataset.tree); return; }
     const gt = e.target.closest("[data-goto]");
-    if (gt) { gt.closest("[popover]").hidePopover(); goFile(gt.dataset.goto); return; }
-    const oe = e.target.closest("button[data-ent]"), oa = e.target.closest("[data-at]");
+    if (gt) { goFile(gt.dataset.goto); return; }
+    const oe = e.target.closest("[data-ent]"), oa = e.target.closest("[data-at]");
     if (oe && outOf) { const x = entsOf(outOf)[+oe.dataset.ent], old = !(x.To?.[0] > 0), [a, b] = old ? x.From : x.To; const r = $$("tr.add, tr.del, tr.ctx", outOf.parentElement).find(r => { const n = num(r, old); return n >= a && n <= b; }); goFile(outOf.dataset.file, r ? num(r, old) : 0, old); return; }
-    if (oa?.matches("a")) { if (oa.getAttribute("href") !== location.hash) pending = [oa.dataset.at]; return; }
-    const sw = e.target.closest("[data-set]");
-    if (sw) { apply(sw.dataset.set, sw.getAttribute("aria-checked") !== "true"); return; }
-    const cg = e.target.closest("button[data-chg]");
-    if (cg) { chg(cg.dataset.chg); return; }
-    const ct = e.target.closest("[data-ct]");
-    if (ct) { openTab($$("[data-ct]", ct.closest(".gx-cp")), ct); return; }
+    if (oa) { if (oa.dataset.to !== on().id) { pending = [oa.dataset.at]; location.hash = oa.dataset.to; } return; }
     const cx = e.target.closest("[data-cx]");
     if (cx?.matches("button")) { cx.setAttribute("aria-pressed", cx.getAttribute("aria-pressed") !== "true"); levels(cx.closest(".gx-cp")); return; }
     const pc = e.target.closest("[data-act], [data-actall]");
@@ -1739,9 +1736,6 @@ cards, the minimap, search and the keys. Runs inside guidejs: $, $$, gv, root, g
       case "head": { const x = document.getElementById(b.getAttribute("aria-controls")), o = x.hidden; x.hidden = !o; b.setAttribute("aria-expanded", o); break; }
       case "secfold": { const o = b.getAttribute("aria-expanded") !== "true"; b.setAttribute("aria-expanded", o); sec.classList.toggle("folded", !o); setTimeout(mm, 50); break; }
       case "efold": efold($(`tr.gx-ent[data-i="${b.dataset.i}"]`, b.closest(".diff")))?.focus(); break;
-      case "files": $("#gx-fm", gv).innerHTML = `<ul class="gx-tree" aria-label="Files of this stop">${picker()}</ul>`; break; // the popover opens after this
-      case "outline": outOf = b.closest(".gfile"); $("#gx-out", gv).innerHTML = outline(outOf); break;
-      case "instops": $("#gx-out", gv).innerHTML = stopsOf(b.closest(".gfile").dataset.file); break;
       case "mark": boxOf(sec)?.click(); break;
       case "allviewed": for (const s of $$(".gx-fs", p)) if (boxOf(s) && !boxOf(s).checked) boxOf(s).click(); break;
       case "hideviewed": hideViewed(!gv.classList.contains("hv")); break;
@@ -1750,7 +1744,7 @@ cards, the minimap, search and the keys. Runs inside guidejs: $, $$, gv, root, g
       case "diagram": { const v = b.getAttribute("aria-pressed") !== "true"; press('[data-gx="diagram"]', v); for (const d of $$(".gx-dg", gv)) d.hidden = !v; setTimeout(mm, 50); break; }
       case "focus": focusMode(); break;
       case "showws": apply("ws", false); break;
-      case "findings": ctx(true, true); $('[data-ct="fnd"]', cp())?.click(); break;
+      case "findings": ctx(true, true); $('.gx-ct [value="fnd"] button', cp())?.click(); break;
       case "follow": follow = !follow; b.setAttribute("aria-pressed", follow); track(); break;
       case "cback": for (const x of cards()) { see(x, false); set(seenKey(x), "0"); } tally(); sc().scrollTop = 0; $(".gx-cards", cp()).scrollTop = 0; break;
       case "cfold": shut(w, !w.classList.contains("shut")); break;

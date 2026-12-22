@@ -44,21 +44,21 @@ const h = (tag, cls, ...kids) => {
   return e;
 };
 const ic = name => document.getElementById("i-" + name).content.firstElementChild.cloneNode(true);
-const blob = document.getElementById("sym").dataset.blob;
+const { blob, forge } = document.getElementById("sym").dataset;
 let symbols = null; // the popover's, read on the first right-click
 const decl = (name, path) => (symbols ??= JSON.parse(document.getElementById("symbols").textContent) || {})[name]?.find(s => s.path === path);
 // a few labels and how many more
 const names = ns => ns.length ? ns.map(n => n.data("label")).slice(0, 3).join(", ") + (ns.length > 3 ? ` +${ns.length - 3}` : "") : "nothing shown";
 
 // the right-click menu, one for the page: items {icon, label, key, run}, null a line between, false left out
-const menu = h("div", "context-menu gmenu");
+const menu = h("div", "cn-context-menu-content gmenu");
 menu.popover = "auto";
 menu.setAttribute("role", "menu");
 document.body.append(menu);
 const showMenu = (x, y, title, items) => {
-  menu.replaceChildren(h("p", "", title), ...items.filter(i => i !== false).map(i => {
-    if (!i) return Object.assign(h("div", "context-menu-separator"), { role: "separator" });
-    const b = h("button", "context-menu-item", ic(i.icon), i.label, ...(i.key ? [h("kbd", "", i.key)] : []));
+  menu.replaceChildren(h("p", "cn-context-menu-label", title), ...items.filter(i => i !== false).map(i => {
+    if (!i) return Object.assign(h("div", "cn-context-menu-separator"), { role: "separator" });
+    const b = h("button", "cn-context-menu-item group/context-menu-item", ic(i.icon), i.label, ...(i.key ? [h("span", "cn-context-menu-shortcut", i.key)] : []));
     b.type = "button";
     b.setAttribute("role", "menuitem");
     b.addEventListener("click", () => { menu.hidePopover(); i.run(); });
@@ -179,7 +179,7 @@ function draw(box) {
       { icon: "eye-off", label: "Hide", run: () => t.union(t.descendants()).style("display", "none") },
       hidden && { icon: "eye", label: "Show everything", run: showAll },
       null,
-      { icon: "arrow-up-right", label: "Open on " + pop.dataset.forge, run: () => tab(blob + d.path.split("/").map(encodeURIComponent).join("/") + (s ? "#L" + s.line : "")) },
+      { icon: "arrow-up-right", label: "Open on " + forge, run: () => tab(blob + d.path.split("/").map(encodeURIComponent).join("/") + (s ? "#L" + s.line : "")) },
       { icon: "copy", label: d.name ? "Copy the name" : "Copy the path", run: () => navigator.clipboard?.writeText(d.name || d.path) },
     ]);
   };

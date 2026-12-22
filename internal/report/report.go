@@ -123,9 +123,10 @@ const maxLines, maxBytes = 3000, 100_000
 // maxGone is the lines a deleted file shows, and the code that moved out of it: what the PR drops is rarely read.
 const maxGone = 500
 
-// templates is the page: report.html and the templates it calls, a file per part (see Load).
+// templates is the page: report.html and the templates it calls, a file per part (see Load), and the CSS that
+// styles.css imports.
 //
-//go:embed templates/*.html
+//go:embed templates/*.html shadcn.css ui.css
 var templates embed.FS
 
 // css is styles.css with the Tailwind classes the templates use, compiled at build time: Tailwind's browser build
@@ -156,7 +157,7 @@ func compile(dir string) (string, error) {
 	}
 	defer os.RemoveAll(tmp)
 	src := styles + "@source " + strconv.Quote(filepath.Join(abs, "*.html")) + ";\n"
-	if err := os.CopyFS(tmp, templates); err != nil { // tmp/templates/*.html, where styles.css looks
+	if err := os.CopyFS(tmp, templates); err != nil { // where styles.css looks for the templates and its imports
 		return "", err
 	}
 	if err := os.WriteFile(filepath.Join(tmp, "styles.css"), []byte(src), 0o600); err != nil {
