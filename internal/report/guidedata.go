@@ -195,6 +195,12 @@ type changedLine struct {
 // From the old lines its removed ones are on.
 func (v *view) indexEntities(path, src string, chg []changedLine) []gentity {
 	var out []gentity
+	added := map[int]bool{}
+	for _, c := range chg {
+		if c.add {
+			added[c.at] = true
+		}
+	}
 	for k, ss := range v.Symbols {
 		for _, s := range ss {
 			if s.Path != path || s.Line < 1 || strings.HasPrefix(s.Kind, "field") {
@@ -212,7 +218,7 @@ func (v *view) indexEntities(path, src string, chg []changedLine) []gentity {
 			name := regexp.MustCompile(`\b` + regexp.QuoteMeta(bare(e.Name)) + `\b`)
 			before := slices.ContainsFunc(chg, func(c changedLine) bool { return !c.add && c.at == e.To[0] && name.MatchString(c.text) })
 			top := e.To[0] // where the added lines around its first one start: a decorator, a comment
-			for slices.ContainsFunc(chg, func(c changedLine) bool { return c.add && c.at == top }) {
+			for added[top] {
 				top--
 			}
 			top++
@@ -501,6 +507,7 @@ func CardHunks(d Data, ignored func(string) bool) []review.Hunk {
 	}
 	var out, tests []review.Hunk
 	seen, skip := map[string]bool{}, d.Outline.Skippable()
+	texts := map[string]map[[2]int]string{} // by path
 	for _, st := range v.Page.Guide.Pages() {
 		for _, r := range st.Ranges {
 			f := v.files[r.Path]
@@ -508,7 +515,10 @@ func CardHunks(d Data, ignored func(string) bool) []review.Hunk {
 				continue
 			}
 			seen[r.at()] = true
-			h := review.Hunk{At: r.at(), Diff: hunkText(f, slices.Index(hunkSpans(f), [2]int{r.From, r.To}))}
+			if texts[r.Path] == nil {
+				texts[r.Path] = hunkTexts(f)
+			}
+			h := review.Hunk{At: r.at(), Diff: texts[r.Path][[2]int{r.From, r.To}]}
 			if st.N > 0 {
 				h.Step = st.Title + ": " + st.Why
 			} else if checks.IsTest(r.Path) {
@@ -521,25 +531,30 @@ func CardHunks(d Data, ignored func(string) bool) []review.Hunk {
 	return append(out, tests...)
 }
 
-// hunkText is hunk j of f as the diff has it, its header first.
-func hunkText(f *file, j int) string {
+// hunkTexts is f's hunks as the diff has them, each its header first, by their hunkSpans.
+func hunkTexts(f *file) map[[2]int]string {
 	mark := map[string]string{"add": "+", "del": "-", "ctx": " "}
-	var b strings.Builder
-	at := -1
+	var heads []string
 	for _, l := range f.Lines {
 		if l.Class == "hunk" {
-			at++
-		}
-		if at == j {
-			b.WriteString(mark[l.Class] + l.Text + "\n")
+			heads = append(heads, l.Text)
 		}
 	}
-	return strings.TrimSuffix(b.String(), "\n")
+	out, spans := map[[2]int]string{}, hunkSpans(f)
+	for j, ls := range hunkLines(f) {
+		var b strings.Builder
+		b.WriteString(heads[j])
+		for _, l := range ls {
+			b.WriteString("\n" + mark[l.Class] + l.Text)
+		}
+		out[spans[j]] = b.String()
+	}
+	return out
 }
 
 // SinceLines is, by path, the new lines of the PR's diff raw that the diff since, from the last reviewed head to
-// this one, adds, or removes lines before; a file whose change it doesn't touch has no entry. A file whose change
-// (diff.PatchIDs) is as was says is left out: a rebase marks nothing. nil without since.
+// this one, adds, or removes lines before (after its last one: that one); a file whose change it doesn't touch has no
+// entry. A file whose change (diff.PatchIDs) is as was says is left out: a rebase marks nothing. nil without since.
 func SinceLines(since, raw string, was map[string]string) map[string][]int {
 	if since == "" {
 		return nil
@@ -550,10 +565,14 @@ func SinceLines(since, raw string, was map[string]string) map[string][]int {
 	diff.EachLine(since, func(at, l string) {
 		i := strings.LastIndex(at, ":")
 		p := at[:i]
+		n, _ := strconv.Atoi(at[i+1:])
+		if l[0] == '-' && !shown[at] {
+			n--
+			at = p + ":" + strconv.Itoa(n)
+		}
 		if was != nil && was[p] == now[p] || l[0] == ' ' || l[0] == '+' && !added[at] || l[0] == '-' && !shown[at] {
 			return
 		}
-		n, _ := strconv.Atoi(at[i+1:])
 		if ls := out[p]; !slices.Contains(ls, n) {
 			out[p] = append(ls, n)
 		}

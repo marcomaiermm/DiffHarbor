@@ -321,6 +321,9 @@ func (v *view) stopCards(st *gstop) []gcard {
 	out := make([]gcard, 0, len(rs))
 	for i, r := range rs {
 		c := gcard{grange: r, Head: i == 0 || rs[i-1].Path != r.Path, Href: r.Path + ":" + strconv.Itoa(r.From), Link: v.Forge.Line(r.Path, r.From, v.newLines())}
+		if v.files[r.Path].Gone { // its lines are the old file's: the head has none of them
+			c.Link = v.Forge.File(r.Path, true)
+		}
 		for i, k := range v.found {
 			if p, l := v.findingAt(i); p == r.Path && r.From <= l && l <= r.To {
 				c.Notes = append(c.Notes, k)
@@ -590,7 +593,8 @@ func declEnd(src string, n int) int {
 	return len(lines)
 }
 
-// hunkSpans is the new lines each of f's hunks shows, first to last; one that only removes, the line it is at.
+// hunkSpans is the new lines each of f's hunks shows, first to last; one that only removes, the line it is at. A
+// deleted file has only its old ones.
 func hunkSpans(f *file) [][2]int {
 	var out [][2]int
 	fresh := false
@@ -603,7 +607,11 @@ func hunkSpans(f *file) [][2]int {
 			out, fresh = append(out, [2]int{at, at}), true
 			continue
 		}
-		if n, err := strconv.Atoi(l.No); err == nil && len(out) > 0 {
+		n, _ := strconv.Atoi(l.No)
+		if f.Gone {
+			n = l.Old
+		}
+		if n > 0 && len(out) > 0 {
 			if h := &out[len(out)-1]; fresh {
 				*h, fresh = [2]int{n, n}, false
 			} else {

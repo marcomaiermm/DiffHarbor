@@ -300,6 +300,15 @@ func TestUnquote(t *testing.T) {
 	if !strings.Contains(d, "rename from old name.go\nrename to caf\u00e9.go\n") || !strings.Contains(d, `+x := "+++ \"b/no.go\""`) {
 		t.Errorf("unquoted:\n%s", d)
 	}
+	for in, want := range map[string]string{ // a rename quotes only the name that needs it
+		`"a/caf\303\251 x.txt" b/plain.txt`: "a/caf\u00e9 x.txt b/plain.txt",
+		`a/pl ain.txt "b/caf\303\251.txt"`:  "a/pl ain.txt b/caf\u00e9.txt",
+		`"a/x\ny" b/plain.txt`:              `"a/x\ny" b/plain.txt`,
+	} {
+		if got := Unquote("diff --git " + in + "\n"); got != "diff --git "+want+"\n" {
+			t.Errorf("%s: %q", in, got)
+		}
+	}
 	if Unquote("+++ \"b/a\\nb\"\n") != "+++ \"b/a\\nb\"\n" {
 		t.Error("a name with a newline lost its quotes")
 	}

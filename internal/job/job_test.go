@@ -509,6 +509,10 @@ func TestCardTextsKept(t *testing.T) {
 	if got := run(map[string]string{"a.go:9": "B."}, a, b); !slices.Equal(asked, []string{"a.go:9"}) || !maps.Equal(got, map[string]string{"a.go:4": "A.", "a.go:9": "B."}) {
 		t.Fatal(asked, got)
 	}
+	c := review.Hunk{At: "a.go:20", Diff: "@@ -20 +20 @@ func C() {\n+b"} // b's lines in another function
+	if run(nil, a, b, c); !slices.Equal(asked, []string{"a.go:20"}) {
+		t.Error("two functions shared a sentence:", asked)
+	}
 	run(nil, b)
 	if run(nil, a, b); !slices.Equal(asked, []string{"a.go:4"}) {
 		t.Error("kept a hunk the last head did not have:", asked)

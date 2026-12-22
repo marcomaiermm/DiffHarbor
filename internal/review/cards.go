@@ -22,10 +22,12 @@ type Hunk struct {
 	At, Step, Diff string
 }
 
-// Key names what h's sentence is about: its file, its lines wherever they sit now, and the prompt that asked.
+// Key names what h's sentence is about: its file, the declaration git found it in, its lines wherever they sit now,
+// and the prompt that asked.
 func (h Hunk) Key() string {
-	_, lines, _ := strings.Cut(h.Diff, "\n")
-	sum := sha256.Sum256([]byte(cardsSystem + "\x00" + h.At[:strings.LastIndex(h.At, ":")] + "\x00" + lines))
+	head, lines, _ := strings.Cut(h.Diff, "\n")
+	_, in, _ := strings.Cut(strings.TrimPrefix(head, "@@"), "@@")
+	sum := sha256.Sum256([]byte(strings.Join([]string{cardsSystem, h.At[:strings.LastIndex(h.At, ":")], in, lines}, "\x00")))
 	return hex.EncodeToString(sum[:8])
 }
 

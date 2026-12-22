@@ -536,33 +536,32 @@ func Unquote(diff string) string {
 	return strings.Join(lines, "")
 }
 
-// unquoted is a header's quoted name as it is; two, "a/x" "b/y", for a diff --git line. ok false when none is quoted
-// or one holds a newline.
+// unquoted is a header's name as it is; two, "a/x" "b/y", for a diff --git line, where git quotes each by itself:
+// "a/caf\303\251" b/y. ok false when the names aren't that many or one holds a newline.
 func unquoted(s string, two bool) (string, bool) {
 	var out []string
-	names := 1
+	want := 1
 	if two {
-		names = 2
+		want = 2
 	}
-	for n := range names {
-		if n > 0 {
-			var ok bool
-			if s, ok = strings.CutPrefix(s, " "); !ok {
-				return "", false
+	for s != "" {
+		if s[0] != '"' { // as it is, to the end or to the quoted one: a name with a quote in it is quoted
+			i := strings.Index(s, ` "`)
+			if i < 0 {
+				i = len(s)
 			}
+			out, s = append(out, s[:i]), strings.TrimPrefix(s[i:], " ")
+			continue
 		}
 		q, err := strconv.QuotedPrefix(s)
-		if err != nil { // not quoted: a diff --git line's other name may be; no space to tell its end, so leave the line
+		if err != nil {
 			return "", false
 		}
 		u, err := strconv.Unquote(q)
 		if err != nil || strings.Contains(u, "\n") {
 			return "", false
 		}
-		out, s = append(out, u), s[len(q):]
+		out, s = append(out, u), strings.TrimPrefix(s[len(q):], " ")
 	}
-	if s != "" {
-		return "", false
-	}
-	return strings.Join(out, " "), true
+	return strings.Join(out, " "), len(out) == want
 }

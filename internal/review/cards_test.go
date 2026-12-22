@@ -59,13 +59,13 @@ func TestCardTextsInCalls(t *testing.T) {
 	}
 }
 
-// A hunk keeps its key when it moves in its file, not when a line of it changes.
+// A hunk keeps its key when it moves in its file, not when a line of it changes or it is in another function.
 func TestHunkKey(t *testing.T) {
 	h := Hunk{At: "a.go:1", Step: "One", Diff: "@@ -1 +1 @@ func a\n-a\n+b"}
-	if k := (Hunk{At: "a.go:90", Diff: "@@ -80 +90 @@\n-a\n+b"}).Key(); k != h.Key() {
+	if k := (Hunk{At: "a.go:90", Diff: "@@ -80 +90 @@ func a\n-a\n+b"}).Key(); k != h.Key() {
 		t.Error("moved: another key")
 	}
-	for _, o := range []Hunk{{At: "a.go:1", Diff: "@@ -1 +1 @@ func a\n-a\n+c"}, {At: "b.go:1", Diff: h.Diff}} {
+	for _, o := range []Hunk{{At: "a.go:1", Diff: "@@ -1 +1 @@ func a\n-a\n+c"}, {At: "b.go:1", Diff: h.Diff}, {At: "a.go:1", Diff: "@@ -1 +1 @@ func b\n-a\n+b"}} {
 		if o.Key() == h.Key() {
 			t.Errorf("%v has h's key", o)
 		}

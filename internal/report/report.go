@@ -441,6 +441,13 @@ func prepare(d Data) view {
 		files[p] = parse(p, f, d.Walkthrough[p])
 		files[p].ID = ids[p]
 		files[p].Gone = true
+		var old []string
+		for _, l := range files[p].Lines {
+			if l.Class == "del" {
+				old = append(old, l.Text)
+			}
+		}
+		files[p].Generated = diff.GeneratedText(strings.Join(old, "\n"))
 		gone, v.Deleted = append(gone, p), append(v.Deleted, files[p])
 	})
 	skim := map[string]map[int]string{}
