@@ -80,6 +80,17 @@ func TestGuideIndexEntities(t *testing.T) {
 	if es := v.guideView().Stops[0].Files[0].Entities; len(es) != 2 || es[0].Name != "P" || es[1].Name != "P.m" {
 		t.Errorf("header and method: %+v", es)
 	}
+	d.Diff = "diff --git a/p.ts b/p.ts\n--- a/p.ts\n+++ b/p.ts\n@@ -2,1 +2,2 @@ class P {\n   x = 1\n+  y = 2\n@@ -5,2 +6,2 @@ class P {\n   m() {\n-    a()\n+    b()\n"
+	d.Symbols["P.m"][0].Line, d.Symbols["P.m"][0].From, d.Symbols["P.m"][0].To = 6, 6, 8
+	v = prepare(d) // a field of the class changed too
+	if es := v.guideView().Stops[0].Files[0].Entities; len(es) != 2 || es[0].Name != "P" || es[0].Change != "modified" || es[1].Name != "P.m" {
+		t.Errorf("field and method: %+v", es)
+	}
+	d.Diff = "diff --git a/p.ts b/p.ts\n--- a/p.ts\n+++ b/p.ts\n@@ -3,4 +3,5 @@ class P {\n+\n-  // calls a\n+  // calls b\n   @Get()\n   m() {\n-    a()\n+    b()\n"
+	v = prepare(d) // the comment above a method is the method's, a blank line nobody's
+	if es := v.guideView().Stops[0].Files[0].Entities; len(es) != 1 || es[0].Name != "P.m" {
+		t.Errorf("comment and method: %+v", es)
+	}
 	body := []string{"a := 1", "b := 2", "return"}
 	v = prepare(Data{Diff: moveDiff("Run", body, body), Symbols: map[string][]Symbol{"b.Run": {{Kind: "function", Pkg: "b", Path: "b.go", Line: 2, From: 2, To: 6, State: "new"}}}})
 	if es, moves := v.entities(); len(moves["b.go"]) != 1 || !moves["b.go"][0].Exact || len(es["b.go"]) != 1 || es["b.go"][0].Change != "moved" {

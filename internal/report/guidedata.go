@@ -20,7 +20,6 @@ type gentity struct {
 	kw                 string   // its keyword's kind: a move pairs only the same
 	hunks              []int    // the file's hunks it has changed lines in
 	text               []string // its lines, trimmed, blank ones left out: the new side's, a removed one's the old
-	head               bool     // its first line is new: known only of the index's
 }
 
 // gmove is a declaration the PR moved: removed at From, added at To ("path:line"), Lines its lines at To; Exact when
@@ -202,6 +201,8 @@ func (v *view) indexEntities(path, src string, chg []changedLine) []gentity {
 			added[c.at] = true
 		}
 	}
+	ls := strings.Split(src, "\n")
+	inner := make([][2]int, len(chg)) // each changed line's innermost declaration: its span
 	for k, ss := range v.Symbols {
 		for _, s := range ss {
 			if s.Path != path || s.Line < 1 || strings.HasPrefix(s.Kind, "field") {
@@ -223,17 +224,27 @@ func (v *view) indexEntities(path, src string, chg []changedLine) []gentity {
 				top--
 			}
 			top++
-			dels, old := 0, false
-			for _, c := range chg {
+			doc := e.To[0] // where its own comments and decorators start
+			for doc > 1 && doc <= len(ls) && aboveDecl(ls[doc-2]) {
+				doc--
+			}
+			dels, old, head := 0, false, false
+			for i, c := range chg {
 				old = !c.add && c.at == top && top < e.To[0] && (old || name.MatchString(c.text)) // its old head, removed above those
-				if !old && (c.at < e.To[0] || c.at > e.To[1] || !c.add && c.at == e.To[0] && !before) {
+				in := old || c.at >= e.To[0] && c.at <= e.To[1] && (c.add || c.at > e.To[0] || before)
+				above := c.at >= doc && c.at <= e.To[0] && aboveDecl(c.text)
+				tighter := inner[i][1] == 0 || e.To[1]-e.To[0] < inner[i][1]-inner[i][0]
+				if (in || above) && tighter {
+					inner[i] = e.To
+				}
+				if !in {
 					continue
 				}
 				if !slices.Contains(e.hunks, c.h) {
 					e.hunks = append(e.hunks, c.h)
 				}
 				if c.add {
-					e.head = e.head || c.at == s.Line
+					head = head || c.at == s.Line
 					continue
 				}
 				dels++
@@ -242,7 +253,7 @@ func (v *view) indexEntities(path, src string, chg []changedLine) []gentity {
 			if e.hunks == nil {
 				continue
 			}
-			if dels == 0 && (s.State == "new" || e.head) {
+			if dels == 0 && (s.State == "new" || head) {
 				e.Change = "added"
 			}
 			e.text = spanText(src, e.To)
@@ -250,13 +261,25 @@ func (v *view) indexEntities(path, src string, chg []changedLine) []gentity {
 		}
 	}
 	slices.SortFunc(out, func(a, b gentity) int { return cmp.Compare(a.To[0], b.To[0]) })
-	// a type around changed methods says no more than they do, unless its own first line changed
+	own := map[[2]int]bool{} // the declarations with a changed line that is in none inside them
+	for i, c := range chg {
+		if strings.TrimSpace(c.text) != "" {
+			own[inner[i]] = true
+		}
+	}
+	// a type around changed methods says no more than they do, unless a line of its own changed: its first, a field
 	return slices.DeleteFunc(out, func(e gentity) bool {
-		if e.head && e.Change == "modified" {
+		if own[e.To] && e.Change == "modified" {
 			return false
 		}
 		return slices.ContainsFunc(out, func(x gentity) bool { return x.To != e.To && e.To[0] <= x.To[0] && x.To[1] <= e.To[1] })
 	})
+}
+
+// aboveDecl is whether line l, right above a declaration, is part of it: a comment or a decorator.
+func aboveDecl(l string) bool {
+	l = strings.TrimSpace(l)
+	return strings.HasPrefix(l, "@") || commentLine.MatchString(l)
 }
 
 // far is whether line l, a declaration's first, added or removed, sits moveApart lines or more from the changed lines
