@@ -273,7 +273,7 @@ func TestActive(t *testing.T) {
 }
 
 func TestClosed(t *testing.T) {
-	is := Issues{Repo: "https://forge.example/Group/sub/app"}
+	is := Issues{Path: "Group/sub/app", Repo: "https://forge.example/Group/sub/app"}
 	for text, want := range map[string][]string{
 		"Fixes #12":                     {"#12"},
 		"fix: #7 and closes: #007":      {"#7"},
@@ -281,6 +281,7 @@ func TestClosed(t *testing.T) {
 		"Resolves group/sub/app#3":      {"#3"},
 		"Fixes other/app#3":             nil,
 		"Fixes app#3":                   nil,
+		"Fixes sub/app#3":               nil, // the top-level group sub's
 		"See #12, prefixes #13":         nil,
 		"fixes 12 bugs, fix #0":         nil,
 		"<!-- Fixes #123 -->\nFixes #5": {"#5"},

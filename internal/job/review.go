@@ -298,22 +298,22 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	started := time.Now()
 	var tid, tk string
 	var tickets ticket.Found
-	var changes []review.Commit // the PR's commits with their files: the tickets' keys and stats
 	var regs []checks.Registry
 	var docs []review.Doc
 	commits := forge.Redact(review.Messages(ctx, sb))
 	cfg.Authors = review.Authors(ctx, sb)
 	own := pr.Head.Repo.ID == e.Repository.ID // a fork's author could name any ticket and read it in the review, or fetch the internal packages
 	projects := []string{}
-	var subjects []string
 	if own {
 		projects = cfg.Tickets
-		changes = review.Changes(ctx, sb)
-		for _, c := range changes {
-			subjects = append(subjects, c.Subject)
-		}
 	}
-	tickets = ticket.Lookup(ctx, projects, issues(p, e, cfg, own), pr.Title, pr.Head.Ref, pr.Body, strings.Join(subjects, "\n"))
+	changes := review.Changes(ctx, sb) // the PR's commits with their files: the tickets' keys and stats
+	var subjects []string
+	for _, c := range changes {
+		subjects = append(subjects, c.Subject)
+	}
+	repoIssues := issues(p, e, cfg, own)
+	tickets = ticket.Lookup(ctx, projects, repoIssues, pr.Title, pr.Head.Ref, pr.Body, strings.Join(subjects, "\n"))
 	tid, tk = tickets.ID, tickets.Section
 	if own {
 		regs, _ = checks.Registries(e.Owner()) // main checked them
@@ -513,7 +513,7 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 		d.Since = report.SinceLines(since, raw, last.Patches)
 		report.Quote(ctx, sb, &d) // the lines that still name a dropped table: places the map or Drops brought
 		d.Tickets, d.FollowUps, d.TicketErrs, d.TicketsCapped = tickets.Tickets, tickets.FollowUps, tickets.Failed, tickets.Capped
-		d.Split = report.SplitTickets(tickets.Keys, changes, d.Flow)
+		d.Split = report.SplitTickets(tickets.Keys, repoIssues, changes, d.Flow)
 		d.SplitOff = cfg.SuggestSplit.Lines == 0 && cfg.SuggestSplit.Files == 0
 		var decls []string // the declarations the PR adds or changes: places the contract pass may cite
 		for name, ss := range d.Symbols {
@@ -806,7 +806,7 @@ func issues(p forge.PR, e *forge.Event, cfg review.Settings, own bool) ticket.Is
 	if off || !readable {
 		return ticket.Issues{}
 	}
-	return ticket.Issues{Repo: prPath.ReplaceAllString(e.PullRequest.HTMLURL, ""), Get: p.Issue}
+	return ticket.Issues{Path: e.Repository.FullName, Repo: prPath.ReplaceAllString(e.PullRequest.HTMLURL, ""), Get: p.Issue}
 }
 
 // botBranch is the branch of a dependency bump, Renovate's or Dependabot's default prefix; botBody is the

@@ -4,6 +4,7 @@ import (
 	"context"
 	"diffharbor/internal/proc"
 	"diffharbor/internal/review"
+	"diffharbor/internal/ticket"
 	"fmt"
 	"os"
 	"os/exec"
@@ -38,13 +39,17 @@ git checkout -q pr; git merge -q --no-ff side -m 'Merge ABC-2'`)
 		t.Fatalf("commits: %+v", commits)
 	}
 	flow := []review.Step{{Files: []string{"a", "d"}}, {Files: []string{"shared"}}, {Files: []string{"e"}}}
-	got := SplitTickets([]string{"ABC-1", "ABC-2", "ABC-3"}, commits, flow)
+	got := SplitTickets([]string{"ABC-1", "ABC-2", "ABC-3"}, ticket.Issues{}, commits, flow)
 	want := "&{[{ABC-1 2 3 2 2} {ABC-2 2 3 2 2} {ABC-3 0 0 0 0}] 1 1}" // ABC-2: d, shared and s from the side branch
 	if fmt.Sprint(got) != want {
 		t.Fatalf("got  %v\nwant %s", got, want)
 	}
-	if SplitTickets(nil, commits, flow) != nil {
+	if SplitTickets(nil, ticket.Issues{}, commits, flow) != nil {
 		t.Fatal("no keys")
+	}
+	closes := []review.Commit{{Subject: "Fixes o/r#12", Paths: []string{"a"}}, {Subject: "Fixes x/r#12"}}
+	if got := fmt.Sprint(SplitTickets([]string{"#12"}, ticket.Issues{Path: "o/r"}, closes, nil)); got != "&{[{#12 1 1 1 0}] 1 0}" {
+		t.Fatalf("an issue by its repo's name: %s", got)
 	}
 }
 

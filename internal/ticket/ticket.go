@@ -82,6 +82,7 @@ func Named(projects []string, texts ...string) []string {
 
 // Issues are the PR's repo's own on its forge: "Fixes #12" names one. The zero value has none.
 type Issues struct {
+	Path string                       // the repo's full name, "owner/repo" or with GitLab's subgroups
 	Repo string                       // the repo's web address: a PR also names an issue by its URL
 	Get  func(n int) (*Ticket, error) // nil, nil: no issue n, or none a review may show
 }
@@ -116,11 +117,11 @@ func (is Issues) Closed(texts ...string) []string {
 
 // own reports whether what stands before an issue's number, "#", "owner/repo#" or its URL, is the PR's repo.
 func (is Issues) own(at string) bool {
-	repo, at := strings.ToLower(is.Repo), strings.ToLower(at)
+	at = strings.ToLower(at)
 	if name, ok := strings.CutSuffix(at, "#"); ok {
-		return name == "" || strings.Contains(name, "/") && strings.HasSuffix(repo, "/"+name)
+		return name == "" || name == strings.ToLower(is.Path)
 	}
-	rest, ok := strings.CutPrefix(at, repo+"/")
+	rest, ok := strings.CutPrefix(at, strings.ToLower(is.Repo)+"/")
 	return ok && slices.Contains([]string{"issues/", "-/issues/", "-/work_items/"}, rest)
 }
 

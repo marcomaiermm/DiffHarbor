@@ -29,7 +29,7 @@ type Split struct {
 
 // SplitTickets counts each ticket's commits by the key in their subject, and their files, from the PR's commits
 // without merges (review.Changes). A commit naming two tickets counts for both. nil without keys.
-func SplitTickets(keys []string, commits []review.Commit, flow []review.Step) *Split {
+func SplitTickets(keys []string, issues ticket.Issues, commits []review.Commit, flow []review.Step) *Split {
 	if len(keys) == 0 {
 		return nil
 	}
@@ -38,7 +38,8 @@ func SplitTickets(keys []string, commits []review.Commit, flow []review.Step) *S
 	files := map[string]map[string]bool{} // key -> the files of its commits
 	by := map[string]map[string]bool{}    // file -> the tickets whose commits change it
 	for _, c := range commits {
-		named := slices.DeleteFunc(append(ticket.Named(nil, c.Subject), ticket.Issues{}.Closed(c.Subject)...), func(k string) bool { return !slices.Contains(keys, k) })
+		named := append(ticket.Named(nil, c.Subject), issues.Closed(c.Subject)...)
+		named = slices.DeleteFunc(named, func(k string) bool { return !slices.Contains(keys, k) })
 		if len(named) == 0 {
 			s.Nameless++
 		}
