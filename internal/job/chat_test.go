@@ -1,6 +1,7 @@
 package job
 
 import (
+	"cmp"
 	"context"
 	"diffharbor/internal/forge"
 	"diffharbor/internal/proc"
@@ -28,17 +29,29 @@ func (f *chatFake) Resume(context.Context, *proc.Sandbox, string, string, string
 	return f.reply, nil
 }
 
+// systemFake keeps the system prompt too.
+type systemFake struct {
+	chatFake
+	system string
+}
+
+func (f *systemFake) Run(ctx context.Context, sb *proc.Sandbox, pass, system, prompt, last, model string) (string, error) {
+	f.system = system
+	return f.chatFake.Run(ctx, sb, pass, system, prompt, last, model)
+}
+
 // chatPR is a reply in our thread; log records what Chat posts and resolves, in order.
 type chatPR struct {
 	skipPR
 	write              bool
 	writeErr, replyErr error
 	resolveErr         error
+	last               string // the reply; "" = "wrong"
 	log                []string
 }
 
-func (*chatPR) Discussion() (forge.Discussion, error) {
-	return forge.Discussion{Ours: true, Notes: []forge.Note{{ID: 1, Login: "bot", Body: "finding", Ours: true}, {ID: 2, Login: "ann", Body: "wrong"}}}, nil
+func (p *chatPR) Discussion() (forge.Discussion, error) {
+	return forge.Discussion{Ours: true, Notes: []forge.Note{{ID: 1, Login: "bot", Body: "finding", Ours: true}, {ID: 2, Login: "ann", Body: cmp.Or(p.last, "wrong")}}}, nil
 }
 func (p *chatPR) CanWrite(string) (bool, error) { return p.write, p.writeErr }
 func (*chatPR) React()                          {}

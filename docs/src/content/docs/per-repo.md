@@ -56,6 +56,8 @@ Everything lives under `.review/`. `review.json` can change the paths.
 | `report` | `auto` (from 10 changed files), `always` or `off`. |
 | `suggest_split` | See [Split suggestion](#split-suggestion). |
 | `tickets` | The itsaplan or Linear projects (team keys) a PR may name. `[]` turns tickets off, the repo's own issues too. |
+| `follow_ups` | Real findings [out of the PR's scope](../how-it-works/#out-of-scope). Unset: the walkthrough lists them and opens an issue on request. `text`: it only writes the issue for you to copy. `off`: none are reported. |
+| `issue_template` | The template of such an issue, a file of the base branch, e.g. `docs/issue.md`. Unset: the repo's issue templates. |
 | `knowledge`, `knowledge_public` | Reference docs for the review. See [Reference docs](../configuration/#reference-docs). |
 | `install_scripts` | `true` runs lifecycle scripts (`postinstall`, native builds) in the checks' installs. Off by default: a dependency's script would run next to the PR's code. |
 | `base_branches` | Globs of base branches whose PRs get reviewed, besides the default branch. A PR into any other (`main` → `prod`) is skipped with a green status. `@<bot> review` still reviews it. |

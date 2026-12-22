@@ -189,6 +189,14 @@ func (p *pr) Issue(n int) (*ticket.Ticket, error) {
 	return ticket.Issue(is.Title, forge.Redact(is.Body), is.State, is.URL), nil
 }
 
+func (p *pr) OpenIssue(title, body string) (string, error) {
+	var is struct {
+		URL string `json:"html_url"`
+	}
+	err := call("POST", p.repo+"/issues", map[string]string{"title": title, "body": body}, &is)
+	return is.URL, err
+}
+
 // Wiki reads the repo's wiki pages, the first 50: one call each. None when the wiki is off.
 func (p *pr) Wiki() ([]knowledge.File, error) {
 	var ps []struct {

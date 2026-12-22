@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -834,6 +835,13 @@ func TestIssue(t *testing.T) {
 			fmt.Fprint(w, `{"title":"Export","description":"CSV","state":"opened","web_url":"https://gl/g/p/-/issues/12","confidential":false}`)
 		case "/projects/5/issues/13":
 			fmt.Fprint(w, `{"title":"Leak","description":"secret","state":"opened","confidential":true}`)
+		case "/projects/5/issues":
+			b, _ := io.ReadAll(r.Body)
+			if r.Method != "POST" || strings.Contains(string(b), `\n/close`) || !strings.Contains(string(b), `"title":"t"`) {
+				t.Errorf("%s %s", r.Method, b)
+			}
+			w.WriteHeader(http.StatusCreated)
+			fmt.Fprint(w, `{"web_url":"https://gl/g/p/-/issues/15"}`)
 		default:
 			http.NotFound(w, r)
 		}
@@ -843,6 +851,9 @@ func TestIssue(t *testing.T) {
 	p, _ := (&Hub{}).Open(e)
 	if is, err := p.Issue(12); err != nil || is.Title != "Export" || is.Body != "CSV" || is.Done || is.State != "Open" || is.URL != "https://gl/g/p/-/issues/12" {
 		t.Fatalf("%+v %v", is, err)
+	}
+	if u, err := p.OpenIssue("t", "a\n/close"); u != "https://gl/g/p/-/issues/15" || err != nil { // no quick action of a model's
+		t.Errorf("opened %q %v", u, err)
 	}
 	for _, n := range []int{13, 14} {
 		if is, err := p.Issue(n); is != nil || err != nil {

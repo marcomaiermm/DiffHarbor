@@ -111,10 +111,21 @@ Runners for both:
 | `@<bot> review` | A full review of the PR. |
 | `@<bot> review all` | A large PR reviewed in parts. |
 | `@<bot> review quiet` | A full review with another profile: `quiet`, `chill` or `assertive`, also after `all`. |
+| `@<bot> issue 1` | Opens the issue for the walkthrough's [follow-up](#out-of-scope) 1. |
 | `@<bot> learnings` | Lists the saved learnings of the repo and its owner. |
 | `@<bot> forget <text>` | Drops the learnings and declined findings containing the text. Only owners and members drop the owner's. |
 
 After a review the walkthrough ends with a box, **Review again**: ticking it does what `@<bot> review` does, and the review clears it. Ticking it edits the bot's comment, which GitHub and Forgejo allow everyone with write access and GitLab only maintainers and owners; anyone else comments instead.
+
+## Out of scope
+
+A real defect the PR neither causes nor has to fix is no finding against it: no thread, no severity count, no effect on the status. The walkthrough lists it under **Out of scope**, at most 3 per review and 6 per PR, and asks who opens the issue. The verifier has confirmed each in the code.
+
+- **Ask for it:** tick its box, comment `@<bot> issue 1`, or say so in a finding's thread ("out of scope, open an issue"). Only people with write access can. On GitLab only maintainers and owners can tick the box.
+- **Where it goes:** to the project of the PR's own ticket in itsaplan or Linear, else to the only project in [`tickets`](../per-repo/#reviewjson-reference). Without one, or when that tracker can't be reached or refuses, it becomes an issue of the repo on GitHub, GitLab or Forgejo. A tracker the bot doesn't know, such as Jira, counts as none. The walkthrough then links it.
+- **To copy instead:** when the repo takes no issue either (its issues are off, the bot lacks the permission), or `follow_ups` is `text`, or `tickets` is `[]`, the bot answers with title and description, each with a copy button.
+- **Template:** `issue_template` of `review.json`, else the repo's issue templates on the base branch (`.github`, `.gitea`, `.forgejo`, `docs` or the root, and `.gitlab/issue_templates`), Markdown or issue form. The bot picks the one that fits from up to 4, those for bugs first. Without any it writes a short task instead of a user story, [as Linear recommends](https://linear.app/method/write-issues-not-user-stories), under our own headings: Problem, Reproduction (for a defect), Outcome, Notes and Done when.
+- A CI job answers nobody: its walkthrough has each follow-up as text to copy, without the repo's template.
 
 ## Learnings
 

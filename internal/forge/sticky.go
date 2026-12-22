@@ -12,6 +12,7 @@ import (
 	"maps"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -47,6 +48,42 @@ type State struct {
 	Resolved  []Row  `json:"resolved,omitempty"`
 	ResolvedN int    `json:"resolved_n,omitempty"`
 	Threads   string `json:"threads,omitempty"`
+	// What the reviews found out of the PR's scope, numbered from 1 in this order for good: a ticket is asked for by
+	// number. Offer says what a ticked box does, "" where nobody listens: the list then has each ticket to copy.
+	FollowUps []FollowUp `json:"follow_ups,omitempty"`
+	Offer     string     `json:"offer,omitempty"`
+}
+
+// FollowUp is a finding for a ticket of its own.
+type FollowUp struct {
+	Severity string `json:"sev,omitempty"`
+	Title    string `json:"title"`
+	Path     string `json:"path,omitempty"`
+	Line     int    `json:"line,omitempty"`
+	Body     string `json:"body"`
+	Ticket   string `json:"ticket,omitempty"` // the ticket opened for it, a link or its key; "" = none yet
+}
+
+// maxFollowUps is the follow-ups a walkthrough keeps, and followUpBody how much of each text: it is in the comment
+// twice, once in the state, and GitHub takes 65,536 characters.
+const maxFollowUps, followUpBody = 6, 1000
+
+// Place is where the follow-up is, "a.go:12".
+func (f FollowUp) Place() string {
+	at := text.OneLine(f.Path, 200)
+	if f.Line > 0 {
+		at += fmt.Sprintf(":%d", f.Line)
+	}
+	return at
+}
+
+// Noted are the follow-ups as findings: a later review doesn't report them again.
+func (st State) Noted() []review.Comment {
+	var cs []review.Comment
+	for _, f := range st.FollowUps {
+		cs = append(cs, review.Comment{Title: f.Title, Path: f.Path, Line: f.Line})
+	}
+	return cs
 }
 
 // Row is a finding's thread in the walkthrough's list.
@@ -79,6 +116,7 @@ var stateTag = regexp.MustCompile(`<!-- diffharbor:state ([A-Za-z0-9+/=]+) -->`)
 type Sticky struct {
 	pr      PR
 	id      int64
+	body    string // as LoadSticky read it
 	State   State
 	Ask     string        // AskLarge's box under the banner, "" = none
 	Again   string        // AskAgain's box above the footer, "" = none
@@ -130,6 +168,61 @@ func AgainTicked(from, to string) bool {
 	return t != nil && t[1] != " " && (from == "" || f != nil && f[1] == " ")
 }
 
+// ticketBox is a follow-up's line while it has no ticket: its tick and its number.
+var ticketBox = regexp.MustCompile(`(?m)^- \[([ xX])\] .*<!-- diffharbor:ticket (\d+) -->\r?$`)
+
+// TicketTicked is the follow-ups whose box an edit of our walkthrough from → to ticked, by number. Without a from
+// (GitLab) every ticked one, as in AgainTicked.
+func TicketTicked(from, to string) []int {
+	was := map[string]bool{}
+	for _, m := range ticketBox.FindAllStringSubmatch(from, -1) {
+		was[m[2]] = m[1] == " "
+	}
+	var ns []int
+	for _, m := range ticketBox.FindAllStringSubmatch(to, -1) {
+		if n, _ := strconv.Atoi(m[2]); m[1] != " " && (from == "" || was[m[2]]) && !slices.Contains(ns, n) {
+			ns = append(ns, n)
+		}
+	}
+	return ns
+}
+
+// Ticked is the follow-up to open a ticket for of those the edit from → to ticked: the first still ticked, 0 when none
+// is. Filed unticks a box, and on GitLab each edit of ours brings the ticks left once more.
+func (s *Sticky) Ticked(from, to string) int {
+	still := TicketTicked("", s.body)
+	for _, n := range TicketTicked(from, to) {
+		if slices.Contains(still, n) && n >= 1 && n <= len(s.State.FollowUps) {
+			return n
+		}
+	}
+	return 0
+}
+
+// Filed writes follow-up n's ticket into the walkthrough as it stands, a review's banner and footer untouched; ""
+// unticks its box. It reads the comment anew: the ticket took a while.
+func (s *Sticky) Filed(n int, ticket string) error {
+	now, err := LoadSticky(s.pr)
+	if err != nil {
+		return err
+	}
+	if now.id == 0 || n < 1 || n > len(now.State.FollowUps) {
+		return nil // deleted meanwhile
+	}
+	f := &now.State.FollowUps[n-1]
+	f.Ticket = cmp.Or(ticket, f.Ticket)
+	body := ticketBox.ReplaceAllStringFunc(now.body, func(l string) string {
+		if m := ticketBox.FindStringSubmatch(l); m[2] != strconv.Itoa(n) {
+			return l
+		}
+		return now.State.followUp(n)
+	})
+	body = scopeLine.ReplaceAllLiteralString(body, now.State.scope())
+	body = stateTag.ReplaceAllLiteralString(body, now.State.tag())
+	_, err = s.pr.Note(now.id, body)
+	return err
+}
+
 // LoadSticky finds the walkthrough comment. Only our bot's comment counts: its state decides what gets re-reviewed.
 // Without one of its own, the newest alias's walkthrough (a former bot user) gives its state to a new one: not ours to edit.
 func LoadSticky(pr PR) (*Sticky, error) {
@@ -144,7 +237,7 @@ func LoadSticky(pr PR) (*Sticky, error) {
 			continue
 		}
 		if !n.Alias {
-			s.id, s.State = n.ID, parseState(n.Body)
+			s.id, s.body, s.State = n.ID, n.Body, parseState(n.Body)
 			return s, nil
 		}
 		old = &n // notes come oldest first: after two token changes the last alias's state is the newest
@@ -323,7 +416,7 @@ func (st State) render(banner, ask, again, footer string, o *diff.Outline) strin
 		if st.Risk != nil {
 			fmt.Fprintf(&b, "**Merge Risk:** %s · up to `%s`\n\n", st.Risk, st.SHA[:min(len(st.SHA), 7)])
 		}
-		b.WriteString(st.findings())
+		b.WriteString(st.findings() + st.outOfScope())
 	}
 	if again != "" && footer != "" { // after a review: a banner alone (reviewing, skipped, failed) says what to do
 		b.WriteString(again + "\n\n")
@@ -334,9 +427,67 @@ func (st State) render(banner, ask, again, footer string, o *diff.Outline) strin
 	if footer != "" {
 		b.WriteString("<sub>" + footer + "</sub>\n")
 	}
-	j, _ := json.Marshal(st) //nolint:gosec // the report's secret is for who reads the PR, as this comment
-	b.WriteString("<!-- diffharbor:state " + base64.StdEncoding.EncodeToString(j) + " -->")
+	b.WriteString(st.tag())
 	return b.String()
+}
+
+// tag is the state as the comment hides it, for stateTag.
+func (st State) tag() string {
+	j, _ := json.Marshal(st) //nolint:gosec // the report's secret is for who reads the PR, as this comment
+	return "<!-- diffharbor:state " + base64.StdEncoding.EncodeToString(j) + " -->"
+}
+
+// outOfScope is the list of follow-ups, "" without any: a box each and the offer to open its ticket, their texts
+// folded. Without an offer, a job nobody can answer, each is a ticket to copy.
+func (st State) outOfScope() string {
+	if len(st.FollowUps) == 0 {
+		return ""
+	}
+	what := "What they are about"
+	if st.Offer == "" {
+		what = "Issues to copy"
+	}
+	var ls, ts []string
+	for i, f := range st.FollowUps {
+		ls = append(ls, st.followUp(i+1))
+		t := fmt.Sprintf("**%d. %s** · %s\n\n%s", i+1, linkText(f.Title), span(f.Place()), f.Body)
+		if st.Offer == "" {
+			t = fmt.Sprintf("**%d.** %s", i+1, CopyTicket(f.Title, f.Body+"\n\n"+f.Place()))
+		}
+		ts = append(ts, t)
+	}
+	return st.scope() + "\n\n" + strings.Join(ls, "\n") + "\n\n" + fold(what, strings.Join(ts, "\n\n---\n\n"), false, false) + "\n\n"
+}
+
+// scopeLine is scope's line in the comment.
+var scopeLine = regexp.MustCompile(`(?m)^\*\*Out of scope: \d+\*\*.*$`)
+
+// scope is the line over the list, with the question while a follow-up has no ticket.
+func (st State) scope() string {
+	s := fmt.Sprintf("**Out of scope: %d** · real, but not from this PR", len(st.FollowUps))
+	if st.Offer != "" && slices.ContainsFunc(st.FollowUps, func(f FollowUp) bool { return f.Ticket == "" }) {
+		s += ". Will you open an issue, or should I? " + st.Offer
+	}
+	return s
+}
+
+// followUp is follow-up n's line in the list: with its ticket, or the box that asks for one.
+func (st State) followUp(n int) string {
+	f := st.FollowUps[n-1]
+	s := fmt.Sprintf("**%d.** %s · %s", n, linkText(f.Title), span(f.Place()))
+	switch {
+	case f.Ticket != "":
+		return "- " + s + " · " + f.Ticket
+	case st.Offer == "":
+		return "- " + s
+	}
+	return fmt.Sprintf("- [ ] %s <!-- diffharbor:ticket %d -->", s, n)
+}
+
+// CopyTicket is a ticket for a person to copy into a tracker we don't reach: title and body each in a block, which the
+// forges give a copy button.
+func CopyTicket(title, body string) string {
+	return "**Title**\n\n" + review.Fence(text.OneLine(title, 200)) + "\n\n**Description**\n\n" + review.Fence(body)
 }
 
 // groups is the changed code files by the reading order's steps, one row a step: its files and why they belong
@@ -500,6 +651,19 @@ func (st State) Update(r review.Result, sha string, prFiles []string, full bool)
 	if full {
 		st.Brief = r.Brief
 	}
+	for _, c := range r.FollowUps {
+		if len(st.FollowUps) < maxFollowUps && !slices.ContainsFunc(st.Noted(), c.Same) {
+			body := strings.ReplaceAll(c.Body, "<!--", "<\u200b!--") // no mark of ours from a model: a box that reads as ticked
+			if at := checked.FindStringIndex(body); at != nil {      // the verifier's lines are for the finding, not for a ticket
+				body = body[:at[0]]
+			}
+			body = text.Truncate(strings.TrimSpace(body), followUpBody)
+			if strings.Count("\n"+body, "\n```")%2 == 1 { // cut inside a snippet: open, it would take the rest of the comment
+				body += "\n```"
+			}
+			st.FollowUps = append(st.FollowUps, FollowUp{c.Severity, text.OneLine(strings.ReplaceAll(c.Title, "<!--", "<\u200b!--"), 150), c.Path, c.Line, body, ""})
+		}
+	}
 	st.SHA, st.Files = sha, files
 	return st
 }
@@ -513,7 +677,15 @@ func (s *Sticky) Write(banner, footer string) {
 
 // Post is Write for a caller whose job is the comment.
 func (s *Sticky) Post(banner, footer string) error {
-	id, err := s.pr.Note(s.id, s.State.render(banner, s.Ask, s.Again, footer, s.Outline))
+	body := s.State.render(banner, s.Ask, s.Again, footer, s.Outline)
+	if s.id != 0 && ticketBox.MatchString(body) { // a follow-up's box ticked while the review runs waits for its end: it stays ticked
+		if now, err := LoadSticky(s.pr); err == nil {
+			for _, n := range TicketTicked("", now.body) {
+				body = strings.Replace(body, fmt.Sprintf("\n- [ ] **%d.**", n), fmt.Sprintf("\n- [x] **%d.**", n), 1)
+			}
+		}
+	}
+	id, err := s.pr.Note(s.id, body)
 	if err != nil {
 		return err
 	}

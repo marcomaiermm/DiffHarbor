@@ -31,7 +31,10 @@ Or create the App by hand:
   - Contents: read/write. GitHub needs write to resolve threads. Reviews get a read-only token.
   - Pull requests: read/write
   - Commit statuses: read/write
-  - Issues and Metadata: read. Metadata also lists the repo's collaborators, the report's current members.
+  - Issues: read/write. Write opens the issue for an [out-of-scope finding](../how-it-works/#out-of-scope) when
+    someone asks for it. With read the bot writes it for you to copy. An App from before needs the permission changed
+    in its settings and accepted by the account.
+  - Metadata: read. It also lists the repo's collaborators, the report's current members.
   - Checks and Actions: read. The report reads the head's check runs and their workflows with them. Without them
     it says the checks weren't read.
 - **Events:** Pull request, Pull request review comment, Issue comment.
@@ -63,7 +66,7 @@ Differences to GitHub:
 - Findings are diff discussions, published as one review (`GITLAB_FINDINGS`), and fixes are `suggestion:-N+0` blocks.
 - A finding GitLab refuses to place goes into the summary note.
 - Large MRs in parts start with `@<bot> review all`. There is no checkbox for it.
-- Only maintainers and owners can tick the walkthrough's **Review again** box: GitLab lets developers edit no one else's comment. They comment `@<bot> review`.
+- Only maintainers and owners can tick the walkthrough's boxes: GitLab lets developers edit no one else's comment. They comment `@<bot> review` or `@<bot> issue 1`.
 - No redelivery. GitLab retries a failed webhook only briefly.
 - Maintainers count as members, Developers as collaborators.
 
@@ -171,8 +174,8 @@ The ticket a PR names goes into the review as what the PR must do: an issue of t
 
 | Variable | |
 |---|---|
-| `ITSAPLAN_URL`, `ITSAPLAN_API_KEY` | itsaplan. |
-| `LINEAR_API_KEY` | Linear. A personal API key, read-only is enough. |
+| `ITSAPLAN_URL`, `ITSAPLAN_API_KEY` | itsaplan. Read access is enough, write access also opens [follow-ups](../how-it-works/#out-of-scope). |
+| `LINEAR_API_KEY` | Linear. A personal API key. Read-only is enough, write also opens follow-ups. |
 | `TICKET_PROVIDER` | `itsaplan` or `linear`. Required when both are configured, else the server doesn't start. |
 
 - The main ticket is named in title, branch or description: `ABC-12`. A tracker's ticket goes before an issue.

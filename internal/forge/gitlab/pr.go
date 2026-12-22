@@ -146,6 +146,14 @@ func (p *pr) Issue(n int) (*ticket.Ticket, error) {
 	return ticket.Issue(is.Title, forge.Redact(is.Description), is.State, is.URL), nil
 }
 
+func (p *pr) OpenIssue(title, body string) (string, error) {
+	var is struct {
+		URL string `json:"web_url"`
+	}
+	err := call("POST", p.api+"/issues", map[string]string{"title": title, "description": inert(body)}, &is)
+	return is.URL, err
+}
+
 func (p *pr) Notes() ([]forge.Note, error) {
 	ns, err := all[note](p.mr + "/notes?sort=asc&order_by=created_at&per_page=100")
 	var out []forge.Note

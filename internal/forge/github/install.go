@@ -91,8 +91,8 @@ func manifest(base, host string) string {
 		"redirect_url":    base + "/install/github/callback",
 		"public":          false,
 		"default_permissions": map[string]string{
-			"contents": "write", "pull_requests": "write", "statuses": "write",
-			"issues": "read", "metadata": "read", "checks": "read", "actions": "read",
+			"contents": "write", "pull_requests": "write", "statuses": "write", "issues": "write",
+			"metadata": "read", "checks": "read", "actions": "read",
 		},
 		"default_events": []string{"pull_request", "pull_request_review_comment", "issue_comment"},
 	})

@@ -605,6 +605,12 @@ func show(w io.Writer, r review.Result, format string, color bool) error {
 	} else {
 		fmt.Fprintf(&b, "\n%d finding(s): %s\n", len(cs), strings.Join(counts, ", "))
 	}
+	if len(r.FollowUps) > 0 {
+		b.WriteString("\nOut of scope, for an issue of its own:\n")
+	}
+	for _, c := range r.FollowUps {
+		fmt.Fprintf(&b, "  %s :%d  %s\n%s", paint("path", c.Path), c.Line, c.Title, indent(c.Body, "    "))
+	}
 	if len(r.Failed) > 0 {
 		fmt.Fprintf(&b, "Not reviewed, the review of their part failed: %s\n", strings.Join(r.Failed, ", "))
 	}

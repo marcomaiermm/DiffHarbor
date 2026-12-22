@@ -459,8 +459,8 @@ func Serve(cfg Config) {
 		case e.Kind == "issue_comment" && human && e.Issue.PullRequest != nil && mention.MatchString(c.Body):
 			e.PullRequest.Number = e.Issue.Number
 		case e.Kind == "issue_comment" && e.Action == "edited" && e.Issue.PullRequest != nil && e.Sender.Type != "Bot" &&
-			c.Ours && (forge.LargeTicked(e.Changes.Body.From, c.Body) || forge.AgainTicked(e.Changes.Body.From, c.Body)):
-			e.PullRequest.Number = e.Issue.Number // a box of the walkthrough: chat starts a review, in parts for AskLarge's
+			c.Ours && (forge.LargeTicked(e.Changes.Body.From, c.Body) || forge.AgainTicked(e.Changes.Body.From, c.Body) || len(forge.TicketTicked(e.Changes.Body.From, c.Body)) > 0):
+			e.PullRequest.Number = e.Issue.Number // a box of the walkthrough: chat starts a review, in parts for AskLarge's, or opens a follow-up's ticket
 		case e.Kind == "pull_request_review_comment" && human && (c.InReplyTo != 0 || mention.MatchString(c.Body)):
 		default:
 			// a person's reply or mention that gets no answer: say why, the forge shows nothing
