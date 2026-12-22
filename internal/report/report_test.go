@@ -1005,3 +1005,20 @@ func TestSpanStatesRemoved(t *testing.T) {
 		t.Errorf("states %q %q", syms["S.run"][0].State, syms["S.other"][0].State)
 	}
 }
+
+// An attribute between a declaration and its comment is no part of the comment, and doesn't end it.
+func TestLineDeclsAttribute(t *testing.T) {
+	for name, src := range map[string]string{
+		"one line":      "/// Opens a menu.\n#[derive(Clone, Copy)]\npub enum Trigger {\n    Slash,\n}\n",
+		"several":       "/// Opens a menu.\n#[derive(Clone)]\n#[serde(untagged)]\npub enum Trigger {\n    Slash,\n}\n",
+		"several lines": "/// Opens a menu.\n#[derive(\n    Clone,\n    Copy,\n)]\npub enum Trigger {\n    Slash,\n}\n",
+		"above":         "#[derive(Clone)]\n/// Opens a menu.\npub enum Trigger {\n    Slash,\n}\n",
+		"# comment":     "# Opens a menu.\ndef Trigger():\n",
+	} {
+		syms := map[string][]Symbol{}
+		lineDecls("a.rs", []byte(src), map[string]bool{"Trigger": true}, syms)
+		if s := syms["Trigger"]; len(s) != 1 || s[0].Doc != "Opens a menu." {
+			t.Errorf("%s: %+v", name, s)
+		}
+	}
+}

@@ -421,6 +421,10 @@ func lineDecls(path string, src []byte, wanted map[string]bool, syms map[string]
 		}
 		var doc []string
 		for j := i - 1; j >= 0; j-- {
+			if n := attribute(ls[:j+1]); n > 0 { // between the comment and what it documents
+				j -= n - 1
+				continue
+			}
 			t := strings.TrimSpace(ls[j])
 			if !commentLine.MatchString(t) && !strings.HasPrefix(t, `"""`) {
 				break
@@ -432,6 +436,20 @@ func lineDecls(path string, src []byte, wanted map[string]bool, syms map[string]
 			Doc: cut(strings.TrimSpace(strings.Join(doc, "\n")), maxDoc), Path: path, Line: i + 1,
 		})
 	}
+}
+
+// attribute is how many lines the attribute ls ends with takes, Rust's and PHP's "#[…]"; 0 when it ends with none.
+func attribute(ls []string) int {
+	for n := 1; n <= len(ls) && n <= maxSigLines; n++ {
+		t := strings.TrimSpace(ls[len(ls)-n])
+		if strings.HasPrefix(t, "#[") {
+			return n
+		}
+		if t == "" || n == 1 && !strings.HasSuffix(t, "]") {
+			return 0
+		}
+	}
+	return 0
 }
 
 // maxSigLines is the lines a signature reads at most.
