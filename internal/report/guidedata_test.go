@@ -4,6 +4,7 @@ import (
 	"diffharbor/internal/diff"
 	"diffharbor/internal/review"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -36,6 +37,21 @@ func TestGuideEntities(t *testing.T) {
 	}
 }
 
+// A diff names lines of a file it doesn't hold: a small one far down builds no text up to there.
+func TestGuideEntitiesFarDown(t *testing.T) {
+	v := prepare(Data{
+		Diff: "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -90000000,2 +90000000,2 @@\n func Save() {\n-\tb()\n+\tc()\n",
+		Flow: []review.Step{{Title: "Save", Files: []string{"a.go"}}},
+	})
+	es := v.guideView().Stops[0].Files[0].Entities
+	if len(es) != 1 || es[0].Name != "Save" || es[0].To != [2]int{90000000, 90000001} {
+		t.Errorf("%+v", es)
+	}
+	if joinLines(map[int]string{maxJoined + 1: "x"}) != "" {
+		t.Error("a text past maxJoined lines was built")
+	}
+}
+
 // A method the index knows is the entity, not the class the hunk's header names; a moved Go function the index
 // knows pairs with the one the diff removes.
 func TestGuideIndexEntities(t *testing.T) {
@@ -58,6 +74,22 @@ func TestGuideIndexEntities(t *testing.T) {
 	v = prepare(d) // a changed decorator above it: its old head was removed above that one, and is still its own
 	if es := v.guideView().Stops[0].Files[0].Entities; len(es) != 1 || es[0].From != [2]int{5, 6} || es[0].To != [2]int{5, 7} {
 		t.Errorf("decorator: %+v", es)
+	}
+	d.Diff = "diff --git a/p.ts b/p.ts\n--- a/p.ts\n+++ b/p.ts\n@@ -1,1 +1,1 @@\n-class P {\n+class P extends B {\n@@ -6,1 +6,1 @@ class P {\n-    a()\n+    b()\n"
+	v = prepare(d) // the class's own line changed too: it stays beside its method
+	if es := v.guideView().Stops[0].Files[0].Entities; len(es) != 2 || es[0].Name != "P" || es[1].Name != "P.m" {
+		t.Errorf("header and method: %+v", es)
+	}
+	d.Diff = "diff --git a/p.ts b/p.ts\n--- a/p.ts\n+++ b/p.ts\n@@ -2,1 +2,2 @@ class P {\n   x = 1\n+  y = 2\n@@ -5,2 +6,2 @@ class P {\n   m() {\n-    a()\n+    b()\n"
+	d.Symbols["P.m"][0].Line, d.Symbols["P.m"][0].From, d.Symbols["P.m"][0].To = 6, 6, 8
+	v = prepare(d) // a field of the class changed too
+	if es := v.guideView().Stops[0].Files[0].Entities; len(es) != 2 || es[0].Name != "P" || es[0].Change != "modified" || es[1].Name != "P.m" {
+		t.Errorf("field and method: %+v", es)
+	}
+	d.Diff = "diff --git a/p.ts b/p.ts\n--- a/p.ts\n+++ b/p.ts\n@@ -3,4 +3,5 @@ class P {\n+\n-  // calls a\n+  // calls b\n   @Get()\n   m() {\n-    a()\n+    b()\n"
+	v = prepare(d) // the comment above a method is the method's, a blank line nobody's
+	if es := v.guideView().Stops[0].Files[0].Entities; len(es) != 1 || es[0].Name != "P.m" {
+		t.Errorf("comment and method: %+v", es)
 	}
 	body := []string{"a := 1", "b := 2", "return"}
 	v = prepare(Data{Diff: moveDiff("Run", body, body), Symbols: map[string][]Symbol{"b.Run": {{Kind: "function", Pkg: "b", Path: "b.go", Line: 2, From: 2, To: 6, State: "new"}}}})
@@ -100,6 +132,28 @@ func TestGuideMoves(t *testing.T) {
 		if len(ms) != 1 || ms[0] != (gmove{Name: "Run", From: "a.go:2", To: "b.go:2", Lines: 7, Exact: c.exact}) || !slices.Equal(moves["a.go"], ms) {
 			t.Errorf("%s: %+v / %+v", c.name, ms, moves["a.go"])
 		}
+	}
+}
+
+// Two of one name moved together: each pairs with its own, though the first, edited on the way, looks more like the
+// other's copy.
+func TestPairMovesBestFirst(t *testing.T) {
+	es := map[string][]gentity{
+		"a.go": {
+			{Name: "A.String", Change: "removed", From: [2]int{1, 8}, text: strings.Fields("f a b c d e r }")},
+			{Name: "B.String", Change: "removed", From: [2]int{10, 17}, text: strings.Fields("f a b c d x r }")},
+		},
+		"b.go": {
+			{Name: "B.String", Change: "added", To: [2]int{1, 8}, text: strings.Fields("f a b c d x r }")},
+			{Name: "A.String", Change: "added", To: [2]int{10, 17}, text: strings.Fields("f a2 b c d e2 r }")},
+		},
+	}
+	got := map[string]string{}
+	for _, m := range pairMoves(es)["a.go"] {
+		got[m.From] = m.To
+	}
+	if want := map[string]string{"a.go:1": "b.go:10", "a.go:10": "b.go:1"}; !maps.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
 	}
 }
 
@@ -161,6 +215,21 @@ func TestSinceLines(t *testing.T) {
 	if got := SinceLines(since, raw, was); !slices.Equal(got["a.go"], []int{2}) {
 		t.Errorf("removed at the end: %v", got)
 	}
+	gone := "diff --git a/c.go b/c.go\ndeleted file mode 100644\n--- a/c.go\n+++ /dev/null\n@@ -1,1 +0,0 @@\n-x\n"
+	got = SinceLines(since+gone+strings.ReplaceAll(gone, "c.go", "base.go"), raw+gone, was)
+	if ls, ok := got["c.go"]; !ok || len(ls) != 0 || len(got) != 2 { // base.go went with the base, not with the PR
+		t.Errorf("a file deleted since: %v", got)
+	}
+	logo := "diff --git a/logo.png b/logo.png\ndeleted file mode 100644\nindex 1111111..0000000\nBinary files a/logo.png and /dev/null differ\n"
+	got = SinceLines(logo+strings.ReplaceAll(logo, "logo", "base"), raw+logo, was)
+	if _, ok := got["logo.png"]; !ok || len(got) != 1 {
+		t.Errorf("a binary file deleted since: %v", got)
+	}
+	raw = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1,3 +1,4 @@\n x\n y\n z\n+one\n"
+	since = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1,4 +1,4 @@\n x\n-why\n+y\n z\n one\n"
+	if got := SinceLines(since, raw, was); !slices.Equal(got["a.go"], []int{2}) {
+		t.Errorf("back to the base's line: %v", got)
+	}
 	if SinceLines("", raw, was) != nil {
 		t.Error("no since diff: nil")
 	}
@@ -196,7 +265,7 @@ func TestCardHunks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(page), `<div class="gx-cardb"><div><p>It returns <code`) {
+	if !strings.Contains(string(page), `gx-cardb"><div><p>It returns <code`) {
 		t.Error("the sentence isn't on the card")
 	}
 	if s := string(page); !strings.Contains(s, `href="#a%2fz.go%3a1">L1-31</a>`) || strings.Contains(s, ">L0<") {

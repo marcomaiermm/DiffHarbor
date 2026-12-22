@@ -215,7 +215,7 @@ const refocus = table => {
     (bs[keep.i]?.hidden ? bs.findLast(b => !b.hidden) : bs[keep.i])?.focus();
   } else { // the gap is gone: the first line it showed
     const n = lineOf.get(keep.prev ? keep.prev.nextElementSibling : keep.body.rows[0]);
-    if (n) { n.tabIndex = -1; n.focus(); }
+    if (n) { n.tabIndex = -1; n.closest("[aria-hidden]")?.removeAttribute("aria-hidden"); n.focus(); } // a screen reader says what has the focus
   }
   keep = null;
 };
@@ -301,8 +301,10 @@ const pairs = table => {
   for (const c of box.querySelectorAll(":scope > .sx-c, :scope > .sx-grip")) c.setAttribute("aria-hidden", "true"); // the code reads from the copy below; bars and findings stay
   box.append(linear(table, rows));
   built.add(table);
+  const focused = document.activeElement, fold = table.parentElement.contains(focused) && focused.dataset.gx === "efold" && focused.dataset.i;
   table.parentElement.querySelector(":scope > .split")?.remove();
   table.after(box);
+  if (fold) box.querySelector(`[data-gx="efold"][data-i="${fold}"]`)?.focus({ preventScroll: true }); // the colours come while the page is read
   refocus(table);
 };
 const split = table => {

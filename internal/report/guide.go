@@ -8,6 +8,7 @@ import (
 	"maps"
 	"math"
 	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -266,7 +267,8 @@ func (v *view) allFiles(ents map[string][]gentity, moves map[string][]gmove) gst
 	v.countFound(&st)
 	st.Cards = v.stopCards(&st)
 	for _, b := range v.Bares() {
-		st.Files = append(st.Files, gfile{Path: b.Path, Bare: b.What, New: b.Change == "added", Gone: b.Change == "deleted", Renamed: b.Change == "renamed"})
+		_, since := v.Since[b.Path]
+		st.Files = append(st.Files, gfile{Path: b.Path, Bare: b.What, Since: since, New: b.Change == "added", Gone: b.Change == "deleted", Renamed: b.Change == "renamed"})
 	}
 	slices.SortStableFunc(st.Files, func(a, b gfile) int { return byTree(a.Path, b.Path) })
 	return st
@@ -413,7 +415,12 @@ func (v *view) coverage(g *guide) {
 		n[k]++
 		g.NLeft++
 	}
-	for _, k := range [][3]string{{"deleted", "deleted", "deleted"}, {"tests", "test", "tests"}, {"code", "code file", "code files"}, {"tooling", "doc or config file", "docs and config files"}, {"generated", "generated", "generated"}} {
+	if bs := v.Bares(); len(bs) > 0 { // renamed or binary: no stop shows them
+		first["bare"], n["bare"] = bs[0].Path, len(bs)
+		g.NFiles += len(bs)
+		g.NLeft += len(bs)
+	}
+	for _, k := range [][3]string{{"deleted", "deleted", "deleted"}, {"tests", "test", "tests"}, {"code", "code file", "code files"}, {"tooling", "doc or config file", "docs and config files"}, {"generated", "generated", "generated"}, {"bare", "file without lines", "files without lines"}} {
 		if n[k[0]] > 0 {
 			g.Left = append(g.Left, glink{Text: plural(n[k[0]], k[1], k[2]), Href: "#" + first[k[0]]})
 		}
@@ -1061,6 +1068,9 @@ func people(names []string) string {
 	return names[0] + ", " + names[1] + " and " + plural(len(names)-2, "other", "others")
 }
 
+// mdHead is a heading's hashes; "#123 fixes it" is an issue, no heading.
+var mdHead = regexp.MustCompile(`^#{1,6}(\s+|$)`)
+
 // mdBlock is a PR description as the Guide shows it: a heading a bold line, "- " or "* " lines a list, a blank line
 // a new paragraph, the spans through md. Everything else stays text: it is the forge's, untrusted.
 func mdBlock(s string) template.HTML {
@@ -1082,9 +1092,9 @@ func mdBlock(s string) template.HTML {
 		switch {
 		case l == "":
 			flush()
-		case strings.HasPrefix(l, "#"):
+		case mdHead.MatchString(l):
 			flush()
-			b.WriteString(`<h4 class="gx-mh">` + string(md(strings.TrimSpace(strings.TrimLeft(l, "#")))) + "</h4>")
+			b.WriteString(`<h4 class="gx-mh">` + string(md(mdHead.ReplaceAllString(l, ""))) + "</h4>")
 		case strings.HasPrefix(l, "- ") || strings.HasPrefix(l, "* "):
 			if len(para) > 0 {
 				flush()

@@ -44,13 +44,16 @@ func TestOffline(t *testing.T) {
 			`rb:()=>import("/npm/@shikijs/langs@1/ruby/+esm")},t=()=>import("/npm/@shikijs/themes@1/tokyo-night/+esm");`)},
 		"npm/dep@1/+esm":                         {Data: []byte(`export const x=1`)},
 		"npm/elkjs@1/+esm":                       {Data: []byte(`export default 1`)},
+		"npm/@ui/web@1/browser/menu.js":          {Data: []byte(`import{a}from"./chunks/A.js";import"./chunks/A.js"`)},
+		"npm/@ui/web@1/browser/chunks/A.js":      {Data: []byte(`import"../base.js";export const a=1`)},
+		"npm/@ui/web@1/browser/base.js":          {Data: []byte(`export{}`)},
 		"npm/@shikijs/langs@1/go/+esm":           {Data: []byte(`export default"go"`)},
 		"npm/@shikijs/langs@1/ruby/+esm":         {Data: []byte(`export default"ruby"`)},
 		"npm/@shikijs/themes@1/tokyo-night/+esm": {Data: []byte(`export default"tn"`)},
 	}
 	page := `<html><head><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/f@1/index.css"></head><body>` +
 		`<table data-path="a/b.go"></table><script type="module">import "https://cdn.jsdelivr.net/npm/hl@1/+esm";` +
-		`import "https://cdn.jsdelivr.net/npm/gone@1/+esm"; $$("[data-erd]"); import("https://cdn.jsdelivr.net/npm/elkjs@1/+esm")</script></body></html>`
+		`import "https://cdn.jsdelivr.net/npm/@ui/web@1/browser/menu.js"; import "https://cdn.jsdelivr.net/npm/gone@1/+esm"; $$("[data-erd]"); import("https://cdn.jsdelivr.net/npm/elkjs@1/+esm")</script></body></html>`
 	s := string(Offline([]byte(page), "", ""))
 	if !strings.Contains(s, `<style>@font-face{src:url(data:font/woff2;base64,Zm9udA==) format("woff2")}</style>`) || strings.Contains(s, "<link") {
 		t.Errorf("stylesheet not inside: %s", s)
@@ -62,6 +65,8 @@ func TestOffline(t *testing.T) {
 	got := slices.Sorted(maps.Keys(m))
 	want := []string{
 		"https://cdn.jsdelivr.net/npm/@shikijs/langs@1/go/+esm", "https://cdn.jsdelivr.net/npm/@shikijs/themes@1/tokyo-night/+esm",
+		"https://cdn.jsdelivr.net/npm/@ui/web@1/browser/base.js", "https://cdn.jsdelivr.net/npm/@ui/web@1/browser/chunks/A.js",
+		"https://cdn.jsdelivr.net/npm/@ui/web@1/browser/menu.js",
 		"https://cdn.jsdelivr.net/npm/dep@1/+esm", "https://cdn.jsdelivr.net/npm/hl@1/+esm",
 	}
 	if !slices.Equal(got, want) {
@@ -70,6 +75,9 @@ func TestOffline(t *testing.T) {
 	if hl := m["https://cdn.jsdelivr.net/npm/hl@1/+esm"]; !strings.HasPrefix(hl, `import{x}from"https://cdn.jsdelivr.net/npm/dep@1/+esm";`) ||
 		!strings.Contains(hl, `import("https://cdn.jsdelivr.net/npm/@shikijs/langs@1/ruby/+esm")`) {
 		t.Errorf("imports not absolute: %s", hl)
+	}
+	if a := m["https://cdn.jsdelivr.net/npm/@ui/web@1/browser/chunks/A.js"]; a != `import"https://cdn.jsdelivr.net/npm/@ui/web@1/browser/base.js";export const a=1` {
+		t.Errorf("a relative import isn't absolute: %s", a)
 	}
 	if !strings.Contains(string(Offline([]byte(strings.Replace(page, "<table", "<div class=dbc data-erd></div><table", 1)))), "npm/elkjs@1") {
 		t.Error("a page with an ERD has no ELK")

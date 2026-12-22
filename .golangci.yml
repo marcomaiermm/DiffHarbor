@@ -80,8 +80,8 @@ linters:
         linters: [noctx]
       - path: cmd/
         linters: [noctx]
-      # A build step: it reads the templates and writes jsdelivr's files by their paths there, fs.ValidPath ones.
-      - path: internal/report/fetch/
+      # Commands a developer or the build runs: they read a fixed host and write into internal/report.
+      - path: internal/report/(fetch|shadcn)/
         linters: [gosec, noctx]
 
 formatters:

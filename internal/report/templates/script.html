@@ -17,7 +17,7 @@
   // across PRs, not the default. "diffharbor:diff" held the default too, so it says nothing about what a reader chose
   const choose = v => {
     document.documentElement.dataset.diff = v;
-    for (const b of $$("button[data-diff]")) b.setAttribute(b.matches("[role=menuitemradio]") ? "aria-checked" : "aria-pressed", b.dataset.diff === v);
+    for (const b of $$("button[data-diff]")) b.setAttribute("aria-pressed", b.dataset.diff === v);
   };
   choose(get("diffharbor:layout") || (matchMedia("(min-width: 1280px)").matches ? "split" : "unified")); // wide: side by side first
 
@@ -845,7 +845,6 @@
           return r;
         });
         row[where](...rs);
-        document.dispatchEvent(new CustomEvent("diff:rows", { detail: { table: t, rows: rs } }));
         return rs;
       };
       // the buttons are made once and hidden when they don't fit: the one clicked keeps the focus, else Show N
@@ -856,11 +855,12 @@
         b.type = "button";
         b.className = "btn";
         b.dataset.variant = "outline";
-        b.dataset.size = "xs";
+        b.dataset.size = "sm";
         b.onclick = e => {
           e.stopPropagation();
           const had = row.contains(document.activeElement), rs = act();
           draw();
+          document.dispatchEvent(new CustomEvent("diff:rows", { detail: { table: t, rows: rs } }));
           if (had && !row.isConnected) rs[0].cells[2].tabIndex = -1, rs[0].cells[2].focus();
           else if (had && b.hidden) all.focus();
         };
@@ -984,7 +984,7 @@
   // the top bar: the short merge status while the panel isn't all in view (a phone's first screen shows it); the
   // rail: the section in view is current
   const stand = $("#stand");
-  if (stand) new IntersectionObserver(([e]) => { for (const s of $$("[data-short]")) s.hidden = e.intersectionRatio > 0.99; }, { rootMargin: "-56px 0px 0px 0px", threshold: [0, 1] }).observe(stand);
+  if (stand) new IntersectionObserver(([e]) => { for (const s of $$("[data-short]")) s.hidden = e.intersectionRatio > 0.99; }, { rootMargin: "-56px 0px 0px 0px", threshold: [0, 0.99, 1] }).observe(stand);
   const rail = $$(".rail a.rrow");
   const spy = new IntersectionObserver(es => {
     const el = es.filter(e => e.isIntersecting).map(e => e.target).pop();

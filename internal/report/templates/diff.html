@@ -30,7 +30,7 @@
   </div>
 </div>{{end}}
 
-{{define "line"}}{{if eq .Class "hunk"}}<tr class="hunk"><td colspan="4"><span class="hunk-in"><span class="hunk-text">{{.Range}}{{with .Fn}}<span>{{.}}</span>{{end}}</span><span class="hunk-folded"></span><button type="button" class="btn hunk-seen" data-variant="outline" data-size="xs" aria-pressed="false" title="Hide this hunk once read">Fold</button></span></td></tr>{{else}}<tr class="{{.Class}}"{{with .ID}} id="{{.}}"{{end}}{{with .Old}} data-old="{{.}}"{{end}}><td>{{.No}}</td><td>{{if eq .Class "add"}}+{{else if eq .Class "del"}}−{{end}}</td><td>{{.Text}}</td></tr>{{end}}
+{{define "line"}}{{if eq .Class "hunk"}}<tr class="hunk"><td colspan="4"><span class="hunk-in"><span class="hunk-text">{{.Range}}{{with .Fn}}<span>{{.}}</span>{{end}}</span><span class="hunk-folded"></span><button type="button" class="btn hunk-seen" data-variant="outline" data-size="sm" aria-pressed="false" title="Hide this hunk once read">Fold</button></span></td></tr>{{else}}<tr class="{{.Class}}"{{with .ID}} id="{{.}}"{{end}}{{with .Old}} data-old="{{.}}"{{end}}><td>{{.No}}</td><td>{{if eq .Class "add"}}+{{else if eq .Class "del"}}−{{end}}</td><td>{{.Text}}</td></tr>{{end}}
 {{range .Findings}}<tr class="fnote-row"><td colspan="4">{{template "finding" .}}</td></tr>{{end}}{{end}}
 
 {{define "finding"}}<div class="fnote"{{with .ID}} id="{{.}}"{{end}} role="note">
@@ -42,9 +42,9 @@
 {{define "sev"}}<span class="sev" data-sev="{{.}}">{{if eq . "critical"}}Blocker{{else if eq . "major"}}Major{{else if eq . "nit"}}Nit{{else}}Minor{{end}}</span>{{end}}
 
 {{define "graph"}}<div class="graph" data-graph="{{json .}}"><div class="cy"></div>
-  <div class="graph-tools btn-group" role="group" aria-label="Graph">
-    <button type="button" class="btn" data-variant="outline" data-size="icon-sm" data-act="fit" title="Fit to view" aria-label="Fit to view">{{icon "maximize" ""}}</button>
-    <button type="button" class="btn" data-variant="outline" data-size="icon-sm" data-act="layout" title="Arrange again" aria-label="Arrange again">{{icon "rotate-ccw" ""}}</button>
-    <button type="button" class="btn" data-variant="outline" data-size="icon-sm" data-act="full" title="Full screen" aria-label="Full screen">{{icon "expand" ""}}</button>
+  <div class="graph-tools btn-group" data-slot="button-group" role="group" aria-label="Graph">
+    <button type="button" data-slot="button" class="btn" data-variant="outline" data-size="icon-sm" data-act="fit" title="Fit to view" aria-label="Fit to view">{{icon "maximize" ""}}</button>
+    <button type="button" data-slot="button" class="btn" data-variant="outline" data-size="icon-sm" data-act="layout" title="Arrange again" aria-label="Arrange again">{{icon "rotate-ccw" ""}}</button>
+    <button type="button" data-slot="button" class="btn" data-variant="outline" data-size="icon-sm" data-act="full" title="Full screen" aria-label="Full screen">{{icon "expand" ""}}</button>
   </div>
   <div class="graph-bar"><span class="graph-status"></span><span class="graph-legend"></span></div></div>{{end}}
