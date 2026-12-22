@@ -812,7 +812,7 @@ a.gh:hover{color:var(--inkhi);text-decoration-color:var(--ink2)}
 .gate h3{font:600 15px/1.5 var(--sans);color:var(--inkhi);scroll-margin-top:80px}
 .gate .slines{margin-top:12px;gap:12px}
 .chip.st svg{color:var(--ink2)}
-.badge{border:1px solid var(--line3);color:var(--ink2);font-weight:400}
+.chip.badge{border:1px solid var(--line3);color:var(--ink2);font-weight:400}
 /* test-change group (18) */
 .tg-stats{font-size:13px;color:var(--ink2)}
 .tbl{width:100%;border-collapse:collapse;font-size:13px}

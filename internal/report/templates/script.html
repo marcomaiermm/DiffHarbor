@@ -16,7 +16,7 @@
   // the diff view: <html data-diff> unified or split, kept across PRs; the CSS and the split script do the rest
   const choose = v => {
     document.documentElement.dataset.diff = v;
-    for (const b of $$("button[data-diff]")) b.setAttribute("aria-pressed", b.dataset.diff === v);
+    for (const b of $$("button[data-diff]")) b.setAttribute(b.matches("[role=menuitemradio]") ? "aria-checked" : "aria-pressed", b.dataset.diff === v);
     set("diffharbor:diff", v);
   };
   choose(get("diffharbor:diff") || (matchMedia("(min-width: 1280px)").matches ? "split" : "unified")); // wide: side by side first
