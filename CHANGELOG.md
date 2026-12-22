@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.20.0](https://github.com/marcomaiermm/DiffHarbor/compare/v0.19.1...v0.20.0) (2026-12-22)
+
+
+### Features
+
+* **forge:** guard line in the posted agent prompts ([#203](https://github.com/marcomaiermm/DiffHarbor/issues/203)) ([5ea88ac](https://github.com/marcomaiermm/DiffHarbor/commit/5ea88acb1667606c35c3c6dab3fce108e1f90a7a))
+* **forge:** list open and resolved findings in the walkthrough ([#204](https://github.com/marcomaiermm/DiffHarbor/issues/204)) ([e913cd9](https://github.com/marcomaiermm/DiffHarbor/commit/e913cd93009a1de4f8ab9416e8dd39db730575f1))
+* per-forge entries in REVIEW_AUTHORS ([#206](https://github.com/marcomaiermm/DiffHarbor/issues/206)) ([c07a9ef](https://github.com/marcomaiermm/DiffHarbor/commit/c07a9efaa535cab6215080aadbce19480234f0f9))
+* prompt to fix all issues lists open findings only ([#197](https://github.com/marcomaiermm/DiffHarbor/issues/197)) ([68b04a9](https://github.com/marcomaiermm/DiffHarbor/commit/68b04a9d2c42e016304ea0ecd17782ca8d14dbed))
+* **report:** Guide in three panes, with word marks and a sentence per hunk ([#209](https://github.com/marcomaiermm/DiffHarbor/issues/209)) ([599e1a5](https://github.com/marcomaiermm/DiffHarbor/commit/599e1a55966df9ca6cf46d161484f2bb0bd29230))
+* **review:** a "Review again" box in the walkthrough ([#213](https://github.com/marcomaiermm/DiffHarbor/issues/213)) ([ebb0168](https://github.com/marcomaiermm/DiffHarbor/commit/ebb01687196128e49ca65b539b355b2ea8d3c01e))
+* **review:** rate a PR's risk from its diff, and passes that run on risky PRs only ([#208](https://github.com/marcomaiermm/DiffHarbor/issues/208)) ([48d01dd](https://github.com/marcomaiermm/DiffHarbor/commit/48d01dde4f7ca3b8e1bc8a9d51a3faf959c12592))
+* **review:** read the issues a PR closes, on GitHub, GitLab and Forgejo ([#212](https://github.com/marcomaiermm/DiffHarbor/issues/212)) ([67c8775](https://github.com/marcomaiermm/DiffHarbor/commit/67c87751e0265484d0f23df4db09e3c6efdc66ad))
+* **server:** review a repo's PRs side by side (MAX_JOBS) ([#200](https://github.com/marcomaiermm/DiffHarbor/issues/200)) ([e77ddd3](https://github.com/marcomaiermm/DiffHarbor/commit/e77ddd39b5c1b03591f7ce8cc62a9dc62cff1271))
+* **server:** waited counts from the webhook, not from queueing ([#202](https://github.com/marcomaiermm/DiffHarbor/issues/202)) ([1da4e22](https://github.com/marcomaiermm/DiffHarbor/commit/1da4e221c596111c561fb73a29ffe385b143a11f))
+
+
+### Bug Fixes
+
+* **checks:** a Forgejo or Gitea workflow that runs the tests counts as CI ([#201](https://github.com/marcomaiermm/DiffHarbor/issues/201)) ([23b26b7](https://github.com/marcomaiermm/DiffHarbor/commit/23b26b737cacc4d6a8ac708ae31c3b57a9ed0ea5))
+* **docker:** pin typescript 7.1.2, the stable release ([#207](https://github.com/marcomaiermm/DiffHarbor/issues/207)) ([8ff3dd9](https://github.com/marcomaiermm/DiffHarbor/commit/8ff3dd97e907837b32df63c2d661a2b4f392b5ac))
+* **review:** read a model's JSON that has a stray quote in it ([#214](https://github.com/marcomaiermm/DiffHarbor/issues/214)) ([b9f1a7d](https://github.com/marcomaiermm/DiffHarbor/commit/b9f1a7de24ecb8cefea4f09d8c2ab5bff8893bbe))
+
+
+### Performance Improvements
+
+* fewer and parallel forge calls, base files from the checkout ([#198](https://github.com/marcomaiermm/DiffHarbor/issues/198)) ([b771060](https://github.com/marcomaiermm/DiffHarbor/commit/b7710603e0d569b2c4cb262a1b2f3762e2a4dbda))
+* **report:** cut the memory for finding moved declarations from quadratic to linear ([#211](https://github.com/marcomaiermm/DiffHarbor/issues/211)) ([6b82816](https://github.com/marcomaiermm/DiffHarbor/commit/6b828166b8bccefb2c06928235eb7eaceda7c801))
+
 ## [0.19.1](https://github.com/marcomaiermm/DiffHarbor/compare/v0.19.0...v0.19.1) (2026-12-21)
 
 
