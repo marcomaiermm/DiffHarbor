@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.0](https://github.com/marcomaiermm/DiffHarbor/compare/v0.20.1...v0.21.0) (2026-12-22)
+
+
+### Features
+
+* **review:** offer defects out of a PR's scope as issues of their own ([#217](https://github.com/marcomaiermm/DiffHarbor/issues/217)) ([6fe7c9e](https://github.com/marcomaiermm/DiffHarbor/commit/6fe7c9ecfc770b30b1e57bfdeef7a9571108c8e7))
+
 ## [0.20.1](https://github.com/marcomaiermm/DiffHarbor/compare/v0.20.0...v0.20.1) (2026-12-22)
 
 
