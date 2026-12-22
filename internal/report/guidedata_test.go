@@ -1,11 +1,15 @@
 package report
 
 import (
+	"cmp"
 	"diffharbor/internal/diff"
 	"diffharbor/internal/review"
 	"fmt"
 	"maps"
+	"math/rand/v2"
+	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -154,6 +158,76 @@ func TestPairMovesBestFirst(t *testing.T) {
 	}
 	if want := map[string]string{"a.go:1": "b.go:10", "a.go:10": "b.go:1"}; !maps.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+// The moves are those a walk over all pairs, the closest first and then in the files' order, takes.
+func TestPairMovesAsAllPairs(t *testing.T) {
+	rnd := rand.New(rand.NewPCG(1, 2))
+	for range 2000 {
+		es := map[string][]gentity{"a.go": nil, "b.go": nil}
+		for i := range 4 + rnd.IntN(12) {
+			e := gentity{Name: "Run", Change: "removed", From: [2]int{i + 1, i + 1}}
+			if rnd.IntN(2) == 0 {
+				e = gentity{Name: "Run", Change: "added", To: e.From}
+			}
+			for l := range 7 + rnd.IntN(2) {
+				if rnd.IntN(6) == 0 { // one line in six is another
+					l = 0
+				}
+				e.text = append(e.text, strconv.Itoa(l))
+			}
+			p := []string{"a.go", "b.go"}[rnd.IntN(2)]
+			es[p] = append(es[p], e)
+		}
+		type pair struct {
+			from, to string
+			share    float64
+		}
+		var all []pair
+		for _, f := range [][2]string{{"a.go", "b.go"}, {"b.go", "a.go"}} {
+			for _, r := range es[f[0]] {
+				for _, a := range es[f[1]] {
+					if r.Change != "removed" || a.Change != "added" {
+						continue
+					}
+					if s := share(slices.Sorted(slices.Values(r.text)), slices.Sorted(slices.Values(a.text))); s >= moveShare {
+						all = append(all, pair{fmt.Sprintf("%s:%d", f[0], r.From[0]), fmt.Sprintf("%s:%d", f[1], a.To[0]), s})
+					}
+				}
+			}
+		}
+		slices.SortStableFunc(all, func(x, y pair) int { return cmp.Compare(y.share, x.share) })
+		var want, got []string
+		taken := map[string]bool{}
+		for _, x := range all {
+			if !taken[x.from] && !taken[x.to] {
+				taken[x.from], taken[x.to] = true, true
+				want = append(want, x.from+" "+x.to)
+			}
+		}
+		for _, m := range pairMoves(es)["a.go"] { // each move is between the two, so at both
+			got = append(got, m.From+" "+m.To)
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("got %v, want %v of %v", got, want, all)
+		}
+	}
+}
+
+// Many of one name take memory for each, not for each pair of them.
+func TestPairMovesMemory(t *testing.T) {
+	es := map[string][]gentity{}
+	for i := range 1000 {
+		es["a.go"] = append(es["a.go"], gentity{Name: "Run", Change: "removed", From: [2]int{i + 1, i + 1}, text: []string{"x"}})
+		es["b.go"] = append(es["b.go"], gentity{Name: "Run", Change: "added", To: [2]int{i + 1, i + 1}, text: []string{"x"}})
+	}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	n := len(pairMoves(es)["a.go"])
+	runtime.ReadMemStats(&after)
+	if mb := (after.TotalAlloc - before.TotalAlloc) >> 20; n != 1000 || mb > 8 {
+		t.Errorf("%d moves with %d MB, want 1000 with 8 at most", n, mb)
 	}
 }
 
