@@ -183,6 +183,13 @@ func TestReadTermsFails(t *testing.T) {
 	if len(r.Contracts) != 1 || r.Contracts[0].Rows[0].Status != NotChecked {
 		t.Errorf("an ask the reply skips reads Not checked: %+v", r.Contracts)
 	}
+
+	// a first answer of the wrong type is half read; a repair without verdicts must not leave that standing
+	f = &fakeAgent{replies: map[string][]string{"gates": {`{"gates":[]}`}, "contract": {diff}, "check": {`{"verdicts":[{"i":0,"keep":"yes"}]}`, `{}`}}}
+	r = ReadTerms(context.Background(), TermsInput{Agent: f, Sandbox: sb, Tickets: []ticket.Ticket{{Key: "ABC-4", Outcome: "It retries."}}})
+	if len(r.Errs) != 1 || len(r.Differences) != 1 || r.Differences[0].Evidence != Inferred {
+		t.Errorf("a repair without verdicts: errs %v, differences %+v", r.Errs, r.Differences)
+	}
 }
 
 func TestQuoted(t *testing.T) {

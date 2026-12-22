@@ -787,6 +787,7 @@ func crossCheck(ctx context.Context, in TermsInput, model string, cs []Contract,
 	}
 	out, err := in.Agent.Run(ctx, in.Sandbox, "check", checkSystem, "## Claims\n\n"+list, "Check these claims. End with the JSON verdicts.", model)
 	if err == nil && (!agent.Object(out, &v) || v.Verdicts == nil) {
+		v.Verdicts = nil // a failed decode can leave it set
 		out, err = in.Agent.Continue(ctx, in.Sandbox, "check", checkSystem, verifyRepair, model)
 		if err == nil && (!agent.Object(out, &v) || v.Verdicts == nil) {
 			err = fmt.Errorf("no JSON, ends with %q", text.Tail(out))

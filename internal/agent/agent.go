@@ -376,10 +376,18 @@ func Low(model string) string {
 	return base + ":low"
 }
 
-// Object unmarshals the outermost {...} in a model reply into v.
+// slip finds the stray "" or " a small model at times writes behind an object's last text: "premise":"",""}. It takes
+// every text whole, so none is changed inside.
+var slip = regexp.MustCompile(`("(?:[^"\\]|\\.)*")(?:,""?(}))?`)
+
+// Object unmarshals the outermost {...} in a model reply into v; one that is no JSON is read again without its slips.
 func Object(text string, v any) bool {
 	i, j := strings.Index(text, "{"), strings.LastIndex(text, "}")
-	return i >= 0 && j > i && json.Unmarshal([]byte(text[i:j+1]), v) == nil
+	if i < 0 || j < i {
+		return false
+	}
+	text = text[i : j+1]
+	return json.Unmarshal([]byte(text), v) == nil || json.Unmarshal([]byte(slip.ReplaceAllString(text, "$1$2")), v) == nil
 }
 
 // Pass is what one pass used, summed over its Pi session's model turns. Model is the provider/id that answered, more

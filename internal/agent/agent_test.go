@@ -270,3 +270,38 @@ func TestCalls(t *testing.T) {
 		t.Errorf("no session: %q", got)
 	}
 }
+
+func TestObject(t *testing.T) {
+	type reply struct {
+		Verdicts []struct {
+			I       int
+			Premise string
+		}
+	}
+	for _, c := range []struct {
+		name, text string
+		ok         bool
+	}{
+		{"plain", `{"verdicts":[{"i":0,"premise":"a"},{"i":1,"premise":""}]}`, true},
+		{"prose around it", "Done.\n```json\n" + `{"verdicts":[{"i":0,"premise":"a"},{"i":1,"premise":""}]}` + "\n```", true},
+		{"stray empty string", `{"verdicts":[{"i":0,"premise":"a",""},{"i":1,"premise":"",""}]}`, true},
+		{"stray quote", `{"verdicts":[{"i":0,"premise":"a","},{"i":1,"premise":"","}]}`, true},
+		{"stray quote beside a text of one comma", `{"verdicts":[{"i":0,"premise":"a","only":","},{"i":1,"premise":"",""}]}`, true},
+		{"stray quote beside a text that quotes one", `{"verdicts":[{"i":0,"premise":"a","only":"abc\","},{"i":1,"premise":"","}]}`, true},
+		{"cut off", `{"verdicts":[{"i":0,"premise":"a"},{"i":1,"pre`, false},
+		{"no object", "nothing found", false},
+	} {
+		var v reply
+		if ok := Object(c.text, &v); ok != c.ok {
+			t.Errorf("%s: Object = %v, want %v", c.name, ok, c.ok)
+		}
+		if c.ok && (len(v.Verdicts) != 2 || v.Verdicts[0].Premise != "a" || v.Verdicts[1].I != 1) {
+			t.Errorf("%s: read %+v", c.name, v)
+		}
+	}
+	// a sound reply is read as it stands, also when a text quotes the slip
+	var v struct{ A, B string }
+	if !Object(`{"a":"ends in a comma,","b":"\",\"}"}`, &v) || v.A != "ends in a comma," || v.B != `","}` {
+		t.Errorf("sound reply read as %+v", v)
+	}
+}
