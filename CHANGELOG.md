@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.21.1](https://github.com/marcomaiermm/DiffHarbor/compare/v0.21.0...v0.21.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **review:** review hand-patched vendored files and code in doc folders ([#221](https://github.com/marcomaiermm/DiffHarbor/issues/221)) ([19e0090](https://github.com/marcomaiermm/DiffHarbor/commit/19e0090ee98188ac131fae99334a9307b49be17c))
+* **review:** skip Releasaurus's release PRs, like a bot author's ([#219](https://github.com/marcomaiermm/DiffHarbor/issues/219)) ([e3a3c99](https://github.com/marcomaiermm/DiffHarbor/commit/e3a3c9927d9f0a98befa0f0e35632e7f4e5e9b94))
+
 ## [0.21.0](https://github.com/marcomaiermm/DiffHarbor/compare/v0.20.1...v0.21.0) (2026-12-22)
 
 
