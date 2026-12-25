@@ -110,7 +110,7 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 		return nil
 	}
 	// Dependency bumps and release PRs get no review unless asked for. Green, so a required check passes.
-	// A self-hosted Renovate on a user token is a User, under any name: its branch or its description tells.
+	// A self-hosted Renovate or Releasaurus on a user token is a User, under any name: its branch or its description tells.
 	if (pr.User.Type == "Bot" || botBranch.MatchString(pr.Head.Ref) || botBody.MatchString(pr.Body)) && !manual {
 		s.Write("⏭️ **Review skipped:** bot author. For a review, "+again(f)+".", "")
 		p.Status(sha, "success", "Skipped: bot author")
@@ -825,10 +825,10 @@ func issues(p forge.PR, e *forge.Event, cfg review.Settings, own bool) ticket.Is
 	return ticket.Issues{Path: e.Repository.FullName, Repo: prPath.ReplaceAllString(e.PullRequest.HTMLURL, ""), Get: p.Issue}
 }
 
-// botBranch is the branch of a dependency bump, Renovate's or Dependabot's default prefix; botBody is the
-// hidden comments Renovate puts in every description, whatever its branchPrefix.
+// botBranch is the branch of a dependency bump, Renovate's or Dependabot's default prefix, or of a Releasaurus
+// release; botBody is the hidden comments Renovate puts in every description, whatever its branchPrefix.
 var (
-	botBranch = regexp.MustCompile(`^(renovate|dependabot)/`)
+	botBranch = regexp.MustCompile(`^(renovate/|dependabot/|releasaurus-release-)`)
 	botBody   = regexp.MustCompile(`<!--renovate-(debug|config-hash):`)
 )
 

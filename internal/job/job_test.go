@@ -333,13 +333,14 @@ func TestAllowFailure(t *testing.T) {
 	}
 }
 
-// A self-hosted Renovate on a user token is no Bot type, its branch or description skips the review.
+// A self-hosted Renovate or Releasaurus on a user token is no Bot type, its branch or description skips the review.
 func TestReviewSkipsBotBranch(t *testing.T) {
 	e := &forge.Event{Action: "opened"}
 	e.Repository.DefaultBranch = "main"
 	e.PullRequest.State, e.PullRequest.Head.SHA, e.PullRequest.Base.Ref = "open", strings.Repeat("a", 40), "main"
 	for _, c := range []struct{ ref, body string }{
 		{"renovate/vite-7.x", ""},
+		{"releasaurus-release-main", ""},
 		{"deps/vite-7.x", "Update vite\n\n<!--renovate-debug:eyJjcmVhdGVk-->"},
 	} {
 		pr := &skipPR{}

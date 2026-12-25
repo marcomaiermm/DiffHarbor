@@ -84,7 +84,7 @@ Runners for both:
 
 **Skipped PRs** get a green status. `@<bot> review` still reviews them.
 
-- PRs from bots: Dependabot, Renovate, also a self-hosted one on a user token. Its branch starts with `renovate/` or `dependabot/`, or Renovate's hidden comments are in the description.
+- PRs from bots: Dependabot, Renovate, release-please, Releasaurus, also a self-hosted one on a user token. Its branch starts with `renovate/`, `dependabot/` or `releasaurus-release-`, or Renovate's hidden comments are in the description.
 - PRs into a branch other than the default branch or one in [`base_branches`](../per-repo/#reviewjson-reference).
 - PRs by someone not in [`authors`](../per-repo/#reviewjson-reference) or the server's [`REVIEW_AUTHORS`](../configuration/#forges), when set.
 
