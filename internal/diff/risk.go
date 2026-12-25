@@ -67,7 +67,7 @@ var (
 )
 
 // signals is every check Classify makes. A path row reads each changed or deleted path, a line row each changed line
-// of a code or data file that isn't generated, vendored or a lockfile (Skip).
+// of a code or data file that isn't generated, vendored or a lockfile (Skipped).
 var signals = []signal{
 	{why: "CI workflow", path: ciPath},
 	{why: "package manifest", path: regexp.MustCompile(`(^|/)(package\.json|go\.mod|Cargo\.toml|pyproject\.toml|requirements[^/]*\.txt|Pipfile|setup\.(py|cfg)|Gemfile|[^/]+\.gemspec|composer\.json|pom\.xml|(build|settings)\.gradle(\.kts)?|[^/]+\.csproj|Directory\.Packages\.props|mix\.exs|pubspec\.yaml|Package\.swift|deno\.jsonc?|\.npmrc|\.yarnrc(\.yml)?)$`)},
@@ -108,9 +108,10 @@ func Classify(diff string) Risk {
 	}
 	gen := map[string]bool{} // a file whose diff says it is generated: its lines are not read
 	each(diff, newPath, func(p, f string) { gen[p] = generated.MatchString(f) })
+	skipped := Skipped(diff)
 	scanned := func(p string) bool {
 		k := Kind(p)
-		return (k == "code" || k == "data") && !Skip.MatchString(p) && !gen[p]
+		return (k == "code" || k == "data") && !skipped(p) && !gen[p]
 	}
 	paths := append(Paths(diff), Deleted(diff)...)
 	for _, m := range renamed.FindAllStringSubmatch(diff, -1) { // a rename's old path, and a pure rename's new one

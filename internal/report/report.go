@@ -299,6 +299,7 @@ type file struct {
 	Skipped          int        // tests it skips or narrows to one (skip, only)
 	New, Gone        bool       // the PR adds or deletes it
 	Generated        bool       // says so in its first lines: no deploy risk of its own
+	Skip             bool       // the review leaves it out: diff.Skipped
 	Src              string     // its text at the head, for the lines between hunks: Data.Sources
 	SrcN             int        // its lines
 }
@@ -427,8 +428,10 @@ func prepare(d Data) view {
 	files := v.files
 	var order []string
 	ids := diff.PatchIDs(d.Diff)
+	skipped := diff.Skipped(d.Diff)
 	diff.EachFile(d.Diff, func(p, f string) {
 		files[p] = parse(p, f, d.Walkthrough[p])
+		files[p].Skip = skipped(p)
 		files[p].ID = ids[p]
 		files[p].Generated = diff.Generated("", p, f) || diff.GeneratedText(d.Sources[p])
 		if fl := files[p]; !fl.New && fl.Cut == 0 && d.Sources[p] != "" {
@@ -441,7 +444,7 @@ func prepare(d Data) view {
 	diff.EachDeleted(d.Diff, func(p, f string) {
 		files[p] = parse(p, f, d.Walkthrough[p])
 		files[p].ID = ids[p]
-		files[p].Gone = true
+		files[p].Gone, files[p].Skip = true, skipped(p)
 		var old []string
 		for _, l := range files[p].Lines {
 			if l.Class == "del" {

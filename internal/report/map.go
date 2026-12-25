@@ -295,10 +295,11 @@ func BuildMap(sb *proc.Sandbox, d Data, outside []OutsideCall) *Map {
 func (b *mapper) parts(root string) {
 	var kept, gone []string
 	fresh := map[string]bool{}
+	skipped := diff.Skipped(b.d.Diff)
 	diff.EachFile(b.d.Diff, func(p, f string) {
 		switch {
 		case !mapCode(p):
-		case diff.Skip.MatchString(p) || diff.Generated(root, p, f):
+		case skipped(p) || diff.Generated(root, p, f):
 			b.gen[p] = true
 		default:
 			kept = append(kept, p)
@@ -306,7 +307,7 @@ func (b *mapper) parts(root string) {
 		}
 	})
 	diff.EachDeleted(b.d.Diff, func(p, _ string) {
-		if mapCode(p) && !diff.Skip.MatchString(p) {
+		if mapCode(p) && !skipped(p) {
 			gone = append(gone, p)
 		}
 	})

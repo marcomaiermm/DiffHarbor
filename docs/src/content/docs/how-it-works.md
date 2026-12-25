@@ -23,8 +23,9 @@ Your own go in [`.review/checks.sh`](../per-repo/).
 
 ## What the review reads
 
-- Up to 60k characters per pass: code first, then tests, data, stylesheets and docs. Larger PRs can be reviewed [in parts](../per-repo/#large-prs).
-- Left out: lockfiles, build output, vendored code, binaries and generated code (by name, Drizzle's migration snapshots or a "Code generated … DO NOT EDIT" header).
+- Up to 60k characters per pass: code first, then tests, data, stylesheets, docs and vendored code. Larger PRs can be reviewed [in parts](../per-repo/#large-prs).
+- Left out: lockfiles, build output, binaries and generated code (by name, Drizzle's migration snapshots or a "Code generated … DO NOT EDIT" header).
+- Vendored code (`vendor/`, `third_party/`) is left out when the PR adds, deletes or updates a package. A file the PR patches by hand is reviewed: one it changes without a new version in the package's manifest, `vendor/modules.txt` or Composer's `installed.json`. For packages without a manifest, add their folder to [`ignore`](../per-repo/).
 - Left out too, but named to the model: the same import or comment edit repeated across 3 or more files. The first file stays, it shows the edit. Other repeated edits, build and lint directives and whitespace changes stay in the diff. Deleted files stay in the list of deleted files the model checks for remaining uses.
 
 ## Pushes

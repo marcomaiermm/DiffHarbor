@@ -258,7 +258,7 @@ func stillNamed(g search, ts []Table) {
 			// --all-match: the file has a line for each name; the lines it prints match either
 			hits, cut := g(maxHits, "-i", "-w", "-F", "--all-match", "-e", old, "-e", t.Name)
 			for _, h := range hits {
-				if !code(h.Path) || diff.Skip.MatchString(h.Path) || path.Ext(h.Path) == ".sql" && history[path.Dir(h.Path)] || !word.MatchString(h.Text) {
+				if !code(h.Path) || diff.Skip(h.Path) || path.Ext(h.Path) == ".sql" && history[path.Dir(h.Path)] || !word.MatchString(h.Text) {
 					continue
 				}
 				if len(c.Named) == maxPlaces {
@@ -523,8 +523,9 @@ func fileKinds(g search, root string, d Data, entered []string) []FileKind {
 			ks[k].Read++
 		}
 	}
+	skipped := diff.Skipped(d.Diff)
 	diff.EachFile(d.Diff, func(p, f string) {
-		if diff.Skip.MatchString(p) || diff.Generated(root, p, f) {
+		if skipped(p) || diff.Generated(root, p, f) {
 			ks[3].Generated++
 			add(3, p, f)
 			return
@@ -543,7 +544,7 @@ func fileKinds(g search, root string, d Data, entered []string) []FileKind {
 		if name == "index" {
 			name = path.Base(path.Dir(p))
 		}
-		if diff.Skip.MatchString(p) {
+		if skipped(p) {
 			ks[3].Generated++
 			add(3, p, f)
 			return
@@ -577,8 +578,9 @@ func fileKinds(g search, root string, d Data, entered []string) []FileKind {
 // head, as Before you merge needs them: a git grep for each name, at most maxRisks*2 of them.
 func envVars(g search, raw string) map[string]EnvVar {
 	n := names{env: map[string]*[2]string{}, defaults: map[string]bool{}, deps: map[string]*lib{}}
+	skipped := diff.Skipped(raw)
 	scan := func(p, f string) {
-		if !isTest(p) && !diff.Skip.MatchString(p) {
+		if !isTest(p) && !skipped(p) {
 			n.scan(parse(p, f, ""), nil)
 		}
 	}
@@ -624,8 +626,9 @@ func envVars(g search, raw string) map[string]EnvVar {
 // file's name without extension.
 func migrations(g search, raw string) []Migration {
 	var out []Migration
+	skipped := diff.Skipped(raw)
 	diff.EachFile(raw, func(p, _ string) {
-		if !migration.MatchString(p) || diff.Skip.MatchString(p) || isTest(p) || diff.Kind(p) == "doc" || len(out) == maxRisks {
+		if !migration.MatchString(p) || skipped(p) || isTest(p) || diff.Kind(p) == "doc" || len(out) == maxRisks {
 			return
 		}
 		m := Migration{Path: p}
