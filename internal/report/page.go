@@ -477,8 +477,8 @@ func (v *view) status() mstatus {
 	// the files the review didn't read
 	unread, code := v.unread()
 	total := 0
-	for p := range v.files {
-		if !diff.Skip.MatchString(p) {
+	for _, f := range v.files {
+		if !f.Skip {
 			total++
 		}
 	}

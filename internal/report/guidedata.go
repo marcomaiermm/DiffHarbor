@@ -616,7 +616,7 @@ func CardHunks(d Data, ignored func(string) bool) []review.Hunk {
 	for _, st := range v.Page.Guide.Pages() {
 		for _, r := range st.Ranges {
 			f := v.files[r.Path]
-			if r.Complexity == "low" || f.Generated || skip[r.Path] || diff.Skip.MatchString(r.Path) || ignored(r.Path) || seen[r.at()] {
+			if r.Complexity == "low" || f.Generated || skip[r.Path] || f.Skip || ignored(r.Path) || seen[r.at()] {
 				continue
 			}
 			seen[r.at()] = true

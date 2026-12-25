@@ -27,7 +27,7 @@ type Flag struct {
 	What string `json:"what"`
 }
 
-// Group is files with one mechanical change: the same edit, whitespace only, moved, or generated.
+// Group is files with one mechanical change: the same edit, whitespace only, moved, generated or vendored.
 type Group struct {
 	What  string   `json:"what"`
 	Files []string `json:"files"`
@@ -66,7 +66,7 @@ func Kind(path string) string {
 	switch {
 	case ciFile.MatchString(path): // before the test and doc rules: integration-test.yml, docs/action.yml
 		return "code"
-	case docFile.MatchString(path):
+	case docFile.MatchString(path), docDir.MatchString(path) && !sourceFile.MatchString(path):
 		return "doc"
 	case dataFile.MatchString(path):
 		return "data"
@@ -90,7 +90,8 @@ func Analyze(diff string) Outline {
 	plain := map[string]bool{}     // fingerprint -> a file has it in a line that isn't rote, or deletes the file
 	genHead := map[string]bool{}   // files whose diff shows a generated header: Filter drops them, none shows an edit
 	desc := map[string]string{}
-	var gen, blank []string
+	var gen, vendor, blank []string
+	skipped := Skipped(diff)
 	idx := fileStart.FindAllStringIndex(diff, -1)
 	for k, m := range idx {
 		end := len(diff)
@@ -110,8 +111,12 @@ func Analyze(diff string) Outline {
 		if snapshot.MatchString(p) {
 			o.Snapshots++
 		}
-		if Skip.MatchString(p) {
-			gen = append(gen, p)
+		if skipped(p) {
+			if skipFile.MatchString(p) {
+				gen = append(gen, p)
+			} else {
+				vendor = append(vendor, p)
+			}
 			continue
 		}
 		if Kind(p) == "test" {
@@ -181,7 +186,7 @@ func Analyze(diff string) Outline {
 	for _, m := range moved.FindAllStringSubmatch(diff, -1) {
 		mv = append(mv, m[1]+" → "+m[2])
 	}
-	for _, g := range []Group{{"Moved without changes", mv}, {"Whitespace only", blank}, {"Lockfiles and generated", gen}} {
+	for _, g := range []Group{{"Moved without changes", mv}, {"Whitespace only", blank}, {"Lockfiles and generated", gen}, {"Vendored, not reviewed", vendor}} {
 		if len(g.Files) > 0 {
 			ms = append(ms, g)
 		}

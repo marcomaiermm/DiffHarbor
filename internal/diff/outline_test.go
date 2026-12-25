@@ -196,3 +196,16 @@ func TestKindCIFiles(t *testing.T) {
 		}
 	}
 }
+
+// Source code in a folder named doc is a package's or a docs site's, not a document.
+func TestKindDocFolder(t *testing.T) {
+	for p, want := range map[string]string{
+		"crates/doc/src/markdown.rs": "code", "internal/docs/render.go": "code", "docs/src/Hero.tsx": "code",
+		"crates/doc/tests/read.rs": "test", "internal/doc/read_test.go": "test",
+		"docs/markdown.md": "doc", "crates/doc/README.md": "doc", "docs/logo.html": "doc", "docs/nav.json": "doc",
+	} {
+		if got := Kind(p); got != want {
+			t.Errorf("Kind(%q) = %q, want %q", p, got, want)
+		}
+	}
+}
