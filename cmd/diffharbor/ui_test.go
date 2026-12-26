@@ -68,7 +68,7 @@ func TestServerURL(t *testing.T) {
 
 // The model read untrusted code: what it repeats must not drive the terminal. A fix keeps its tabs.
 func TestShowClean(t *testing.T) {
-	r := review.Result{Summary: "s\x1b[2J", Comments: []review.Comment{{Path: "a\x1b]0;x\a.go", Severity: "major", Title: "t\x1b[2J", Body: "b\x9b2J", Fix: "\tif x {\x1b[2J\n\t}"}}}
+	r := review.Result{Summary: "s\x1b[2J", Comments: []review.Comment{{Path: "a\x1b]0;x\a.go", Severity: "major\x1b[2J", Title: "t\x1b[2J", Body: "b\x9b2J", Fix: "\tif x {\x1b[2J\n\t}"}}}
 	var pretty, plain bytes.Buffer
 	if err := errors.Join(showPretty(&pretty, r, 0, 80), show(&plain, r, 0, false, "text")); err != nil {
 		t.Fatal(err)

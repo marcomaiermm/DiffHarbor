@@ -653,7 +653,7 @@ func (m *model) detail(w int) []string {
 
 func (m *model) code(path, src string, w int) []string {
 	var out []string
-	for _, l := range m.highlight("snippet "+src, path, strings.Split(strings.Trim(src, "\n"), "\n")) {
+	for _, l := range m.highlight("snippet "+path+src, path, strings.Split(strings.Trim(src, "\n"), "\n")) {
 		out = append(out, on(m.t.s1, fit("  "+l, w)))
 	}
 	return out

@@ -43,6 +43,8 @@ It needs Docker or Podman, and no forge. Only your machine reaches the server, o
 
 The server takes the [model keys](/host/models/) that are set in your environment and keeps them in a file only you can read. To use a ChatGPT subscription, pick the login in `diffharbor init`.
 
+The provider you pick in `diffharbor init` gets your code, and no other one does, even if its key is still stored.
+
 | Command | What it does |
 | --- | --- |
 | `diffharbor server status` | Shows the version and whether a model is set up. |
@@ -91,7 +93,7 @@ Such a review misses a defect that your change causes in a file you left alone. 
 diffharbor review --full
 ```
 
-If a quarter of the files left the change, the CLI reviews everything on its own. A server older than the CLI always does.
+If a quarter of the files left the change, the CLI reviews everything on its own. It also does after you connect to another server. A server older than the CLI always reviews everything.
 
 The reviews are in `~/.local/state/diffharbor`, readable only for you, for 90 days. `diffharbor show` opens the last one of the branch.
 

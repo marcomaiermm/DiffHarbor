@@ -164,6 +164,9 @@ func usable(k string) error {
 		if fixedKeys[s] != "" {
 			return fmt.Errorf("%s always stays what it is", pretty(s))
 		}
+		if len([]rune(s)) > 1 && !named(s) && !strings.Contains(s, "+") {
+			return fmt.Errorf("%q is no key: want strokes with a space between them, as in g g", s)
+		}
 	}
 	return nil
 }

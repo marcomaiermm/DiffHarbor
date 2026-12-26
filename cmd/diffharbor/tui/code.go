@@ -92,11 +92,11 @@ func (m *model) card(i, w int) (out []string, fits bool) {
 	from, n := min(max(m.line(i), 1), len(raw))-1, 1
 	var add []string // the fix's lines, in color
 	if f.fixes() {
-		old, now := f.Existing, f.Fix
+		old, now, at := f.Existing, f.Fix, 0
 		if f.State == Applied {
-			old, now = now, old
+			old, now, at = now, old, m.fixAt(i)
 		}
-		if p, err := m.place(i, raw, old, now); err == nil {
+		if p, err := m.place(i, raw, old, now, at); err == nil {
 			fits = true
 			pre, post := 0, 0 // only the lines that differ
 			for n = p.to - p.from; pre < n && pre < len(p.lines) && raw[p.from+pre] == p.lines[pre]; {
@@ -107,7 +107,7 @@ func (m *model) card(i, w int) (out []string, fits bool) {
 			}
 			from, n = p.from+pre, n-pre-post
 			if f.State != Applied {
-				add = m.highlight("fix", f.Path, p.lines)
+				add = m.highlight("fix "+f.Path, f.Path, p.lines)
 				add = add[min(pre, len(add)):max(min(len(p.lines)-post, len(add)), min(pre, len(add)))]
 			}
 		}
@@ -146,6 +146,14 @@ func (m *model) card(i, w int) (out []string, fits bool) {
 			out = append(out, on(bg, fit(ink(c).Render(fmt.Sprintf("%5s %s ", no, sign))+r, w)))
 		}
 	}
+	added := func() {
+		for _, s := range add {
+			line("", "+", s, t.green, mix(t.s1, t.green, .16), true)
+		}
+	}
+	if from+n == 0 { // above the first line
+		added()
+	}
 	for k := max(from-3, 0); k < min(from+n+3, len(ls)); k++ {
 		no := fmt.Sprint(k + 1)
 		switch in := k >= from && k < from+n; {
@@ -159,9 +167,7 @@ func (m *model) card(i, w int) (out []string, fits bool) {
 			line(no, " ", ls[k], t.ghost, t.s1, false)
 		}
 		if k == from+n-1 {
-			for _, s := range add {
-				line("", "+", s, t.green, mix(t.s1, t.green, .16), true)
-			}
+			added()
 		}
 	}
 	return append(out, ink(t.s1).Render(strings.Repeat("▀", w))), fits

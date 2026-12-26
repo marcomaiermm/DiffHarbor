@@ -141,7 +141,7 @@ func TestEarlier(t *testing.T) {
 	}
 	var in Input
 	var c Carry
-	prior, addressed := e.earlier(&in, map[string]string{"a.go": "2"}, moved, &c)
+	prior, addressed := e.earlier(&in, map[string]string{"a.go": "2"}, moved, true, &c)
 	if !slices.Equal(prior, []int{0, 5}) || !slices.Equal(addressed, []int{2}) || !slices.Equal(c.Fixed, []int{1}) {
 		t.Fatal(prior, addressed, c.Fixed)
 	}
@@ -150,6 +150,34 @@ func TestEarlier(t *testing.T) {
 	}
 	if len(in.Closed) != 1 || in.Closed[0].Title != "no" || len(in.Noted) != 1 || in.Noted[0].Title != "later" {
 		t.Fatal(in.Closed, in.Noted)
+	}
+
+	// without the snapshot nothing says that a file is gone
+	c = Carry{}
+	if e.earlier(&Input{}, map[string]string{"a.go": "2"}, moved, false, &c); c.Fixed != nil {
+		t.Fatal(c.Fixed)
+	}
+
+	// past the cap the settled ones stay out of the prompts first, all keep their places
+	many := Earlier{Findings: []Past{{at("a.go", "open", 5), "open"}}}
+	for range maxEarlier {
+		many.Findings = append(many.Findings, Past{at("a.go", "done", 5), "fixed"})
+	}
+	in, c = Input{}, Carry{}
+	prior, addressed = many.earlier(&in, nil, moved, true, &c)
+	if !slices.Equal(prior, []int{0}) || len(addressed) != maxEarlier-1 || addressed[0] != 2 || len(c.Moved) != maxEarlier+1 {
+		t.Fatal(prior, addressed, len(c.Moved))
+	}
+}
+
+// A file the last review couldn't read is new as a whole, also when only another one changed since.
+func TestNear(t *testing.T) {
+	file := func(p string) string {
+		return "diff --git a/" + p + " b/" + p + "\n--- a/" + p + "\n+++ b/" + p + "\n@@ -1 +1,2 @@\n+x\n y\n"
+	}
+	near := Earlier{Failed: []string{"c.go"}}.near(file("b.go"), file("a.go")+file("b.go")+file("d.go"), map[string]bool{"a.go": true, "b.go": true})
+	if !near["a.go:1"] || !near["b.go:2"] || near["d.go:1"] {
+		t.Fatal(near)
 	}
 }
 
@@ -187,6 +215,19 @@ func TestLocalAgain(t *testing.T) {
 		}
 		return r, c, head
 	}
+	line := func(n int, to string) { // in a.md; sed -i differs on macOS
+		t.Helper()
+		f := filepath.Join(src, "a.md")
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ls := strings.Split(string(b), "\n")
+		ls[n-1] = to
+		if err := os.WriteFile(f, []byte(strings.Join(ls, "\n")), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	const keep = `{"verdicts":[{"i":0,"keep":true,"evidence":"seen","trigger":"x"},{"i":1,"keep":true,"evidence":"seen","trigger":"x"}],"fixed":[0]}`
 	sh("seq 1 40 > a.md; seq 1 9 > b.md; echo c > c.md; echo d > d.md; echo e > e.md")
 	f.replies = map[string][]string{"review": {`{"summary":"s","comments":[{"path":"a.md","line":3,"severity":"major","title":"first","body":"b"},{"path":"a.md","line":30,"severity":"major","title":"second","body":"b"}]}`}, "verify": {keep}}
@@ -205,7 +246,7 @@ func TestLocalAgain(t *testing.T) {
 		e.Findings = append(e.Findings, Past{f, "open"})
 	}
 	slices.SortFunc(e.Findings, func(a, b Past) int { return a.Comment.Line - b.Comment.Line })
-	sh("sed -i '3s/.*/three/; 3a new' a.md")
+	line(3, "three\nnew")
 	f.calls = nil
 	f.replies = map[string][]string{"review": {`{"summary":"t","fixed":[0],"comments":[{"path":"a.md","line":4,"severity":"minor","title":"on it","body":"b"},{"path":"a.md","line":20,"severity":"minor","title":"off it","body":"b"}]}`}, "verify": {keep}}
 	r, c, head = run(e)
@@ -221,10 +262,19 @@ func TestLocalAgain(t *testing.T) {
 
 	// fixed in one place and there anew in another, in the same words
 	again := Earlier{Head: head, Patches: c.Patches, Findings: []Past{{Comment{Path: "a.md", Line: 4, Severity: "major", Title: "on it", Body: "b"}, "open"}}}
-	sh("sed -i '10s/.*/ten/' a.md")
+	line(10, "ten")
 	f.replies = map[string][]string{"review": {`{"summary":"t","fixed":[0],"comments":[{"path":"a.md","line":10,"severity":"major","title":"on it","body":"b"}]}`}, "verify": {`{"verdicts":[{"i":0,"keep":true,"evidence":"seen","trigger":"x"}],"fixed":[0]}`}}
 	r, c, head = run(again)
 	if len(r.Comments) != 1 || !slices.Equal(c.Fixed, []int{0}) {
+		t.Fatalf("%+v %+v", r.Comments, c)
+	}
+
+	// still open and there in a second place, in the same words: both count
+	again = Earlier{Head: head, Patches: c.Patches, Findings: []Past{{Comment{Path: "a.md", Line: 4, Severity: "major", Title: "on it", Body: "b"}, "open"}}}
+	line(35, "x")
+	f.replies = map[string][]string{"review": {`{"summary":"t","comments":[{"path":"a.md","line":35,"severity":"major","title":"on it","body":"b"},{"path":"a.md","line":5,"severity":"major","title":"On it","body":"b"}]}`}, "verify": {keep}}
+	r, c, head = run(again)
+	if len(r.Comments) != 1 || r.Comments[0].Line != 35 {
 		t.Fatalf("%+v %+v", r.Comments, c)
 	}
 

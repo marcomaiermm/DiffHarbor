@@ -435,6 +435,9 @@ func Moved(d string) func(path string, line int) (string, int) {
 		ends  []hunk
 	}
 	files := map[string]*file{}
+	for _, m := range renamedTo.FindAllStringSubmatch(d, -1) { // one without a hunk is no file to EachFile
+		files[m[1]] = &file{name: m[2]}
+	}
 	EachFile(d, func(p, f string) {
 		old := p
 		if m := renamedFrom.FindStringSubmatch(f); m != nil {
@@ -499,6 +502,7 @@ func Moved(d string) func(path string, line int) (string, int) {
 var (
 	hunkBoth    = regexp.MustCompile(`^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@`)
 	renamedFrom = regexp.MustCompile(`(?m)^rename from (.+)$`)
+	renamedTo   = regexp.MustCompile(`(?m)^rename from (.+)\nrename to (.+)$`)
 )
 
 // Paths lists the new paths of the changed files, each once (a file in pieces too); deletions have none.

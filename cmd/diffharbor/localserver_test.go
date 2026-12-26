@@ -33,7 +33,8 @@ run) if [ -e crash ]; then json false > c-diffharbor-local; else json true > c-d
   while [ "$1" != --env-file ]; do shift; done; cp "$2" envfile ;;
 logs) echo "fatal: bad key sk-secret-1234" >&2 ;;
 exec) case "$*" in *cli-token) echo tok ;; *auth.json) [ -e loggedin ] ;; esac ;;
-volume) [ -e "v-$3" ] || { echo "Error: no such volume $3" >&2; exit 1; }; [ "$2" = inspect ] || rm "v-$3" ;;
+volume) v="v-$(last "$@")"; [ "$2" = create ] && { echo 1 > "$v"; exit; }; [ -e "$v" ] || { echo "Error: no such volume $v" >&2; exit 1; }
+  if [ "$2" = inspect ]; then cat "$v"; else rm "$v"; fi ;;
 esac
 `
 
@@ -197,9 +198,6 @@ func TestServerUninstall(t *testing.T) {
 	}
 	vol := filepath.Join(dir, "v-"+localData)
 	keys, _ := keysFile()
-	if err := os.WriteFile(vol, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
 	if err := uninstall(ctx, false); err != nil {
 		t.Fatal(err)
 	}
@@ -218,6 +216,48 @@ func TestServerUninstall(t *testing.T) {
 		if _, err := os.Stat(f); err == nil {
 			t.Fatal(f, "is still there")
 		}
+	}
+	if err := os.WriteFile(vol, nil, 0o600); err != nil { // someone else's: no label
+		t.Fatal(err)
+	}
+	if err := uninstall(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(vol); err != nil {
+		t.Fatal("a volume that isn't ours was deleted")
+	}
+}
+
+// A connection that can't be saved leaves the server from before, and one picked provider keeps the others out.
+func TestServerInstallNotSaved(t *testing.T) {
+	dir, l := fakeRuntime(t)
+	ctx, step := context.Background(), func(string) {}
+	if _, err := l.install(ctx, step); err != nil {
+		t.Fatal(err)
+	}
+	f, _ := serverFile()
+	if err := os.Remove(f); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(f, "x"), 0o700); err != nil { // no file can take its place
+		t.Fatal(err)
+	}
+	if _, err := l.install(ctx, step); err == nil || !strings.Contains(err.Error(), "from before runs again") {
+		t.Fatal(err)
+	}
+	if !strings.Contains(read(t, filepath.Join(dir, "argv")), "start diffharbor-local\n") {
+		t.Fatal("the old container wasn't started")
+	}
+}
+
+func TestPicked(t *testing.T) {
+	env := map[string]string{"ANTHROPIC_API_KEY": "k"}
+	if got := picked(env, providers(env)...); !strings.HasPrefix(got["REVIEW_MODEL"], "anthropic/") || !strings.HasPrefix(got["FALLBACK_MODEL"], "anthropic/") || got["ANTHROPIC_API_KEY"] != "k" {
+		t.Fatal(got)
+	}
+	env["DEEPSEEK_API_KEY"] = "k"
+	if got := picked(env, providers(env)...); !strings.HasPrefix(got["REVIEW_MODEL"], "anthropic/") || !strings.HasPrefix(got["FALLBACK_MODEL"], "deepseek/") {
+		t.Fatal(got)
 	}
 }
 
@@ -285,7 +325,8 @@ func TestServerInstallOldStays(t *testing.T) {
 	if err := os.WriteFile(stuck, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "diffharbor", "server.json")); err != nil {
+	conn, _ := serverFile()
+	if err := os.Remove(conn); err != nil {
 		t.Fatal(err)
 	}
 	if s, err := l.install(ctx, step); err != nil || saved() != s {

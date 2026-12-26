@@ -33,6 +33,7 @@ const goFile = "package a\n\nfunc a() {\n\tone()\n\ttwo()\n}\n\nfunc b() {\n\tth
 // start is the TUI on a review of a checkout with a few files; saved counts what it keeps.
 func start(t *testing.T) (m *model, saved *int) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir()) // macOS's config dir
 	dir := t.TempDir()
 	for _, f := range []string{"a.go", "b.go", "sub/c.go"} {
 		if err := os.MkdirAll(filepath.Join(dir, "sub"), 0o755); err != nil {
@@ -152,6 +153,49 @@ func TestApplyUndo(t *testing.T) {
 	}
 }
 
+// Undo takes back the fix where it was written, not the same code next to it. The file keeps its mode, and what an
+// agent gets names the line of now.
+func TestUndoInPlace(t *testing.T) {
+	m, _ := start(t)
+	f := filepath.Join(m.host.Dir, "a.go")
+	if err := os.WriteFile(f, []byte("package a\n\nfunc a() {\n\tone()\n\ttwo()\n\tzwei()\n}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(f, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m.finding(1).Fix = "zwei()"
+	m.keys("1", "G", "a")
+	if fi, err := os.Stat(f); err != nil || fi.Mode().Perm() != 0o755 || m.finding(1).State != Applied {
+		t.Fatal(fi, err, m.note)
+	}
+	byHand := "package a\n\nfunc a() {\n\tone()\n\tdrei()\n\tzwei()\n}\n"
+	if err := os.WriteFile(f, []byte(byHand), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m.keys("u")
+	if b, _ := os.ReadFile(f); string(b) != byHand || m.finding(1).State != Open {
+		t.Fatalf("%q %s", b, m.note)
+	}
+	if es, _ := filepath.Glob(f + ".*"); es != nil {
+		t.Fatal(es)
+	}
+	m.finding(1).State, m.finding(1).Existing, m.finding(1).Fix = Applied, "two()", "zwei()\nzwei()"
+	if p := m.prompt(2); !strings.Contains(p, "line 10") {
+		t.Fatal(p)
+	}
+}
+
+// A fix above the first line shows in the card.
+func TestCardTop(t *testing.T) {
+	m, _ := start(t)
+	f := m.finding(1)
+	f.Line, f.Existing, f.Fix = 1, "package a", "// License\npackage a"
+	if out, fits := m.card(1, 80); !fits || !strings.Contains(ansi.Strip(strings.Join(out, "\n")), "+ // License") {
+		t.Fatal(ansi.Strip(strings.Join(out, "\n")))
+	}
+}
+
 func TestApplyCRLF(t *testing.T) {
 	m, _ := start(t)
 	f := filepath.Join(m.host.Dir, "a.go")
@@ -262,7 +306,7 @@ func TestBrokenConfig(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range []string{`{`, `{"keys":{"nope":["x"]}}`, `{"keys":{"up":["j"]}}`, `{"keys":{"up":["esc"]}}`, `{"keys":{"up":[" "]}}`, `{"keys":{"top":["g","g g"]}}`, `{"icons":"x"}`} {
+	for _, s := range []string{`{`, `{"keys":{"nope":["x"]}}`, `{"keys":{"up":["j"]}}`, `{"keys":{"up":["esc"]}}`, `{"keys":{"up":[" "]}}`, `{"keys":{"up":["banana"]}}`, `{"keys":{"top":["g","g g"]}}`, `{"icons":"x"}`} {
 		if err := os.WriteFile(file, []byte(s), 0o600); err != nil {
 			t.Fatal(err)
 		}

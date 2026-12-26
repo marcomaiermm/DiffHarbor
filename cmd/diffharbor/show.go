@@ -121,7 +121,9 @@ func cleaned(r review.Result) review.Result {
 		cs = slices.Clone(cs)
 		for i := range cs {
 			c := &cs[i]
-			c.Path, c.Title, c.Body, c.Fix = tui.Clean(c.Path), tui.Clean(c.Title), tui.Clean(c.Body), tui.Clean(c.Fix)
+			for _, s := range []*string{&c.Path, &c.Severity, &c.Title, &c.Body, &c.Fix} {
+				*s = tui.Clean(*s)
+			}
 		}
 		return cs
 	}

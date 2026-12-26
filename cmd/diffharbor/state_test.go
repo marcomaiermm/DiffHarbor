@@ -62,7 +62,11 @@ echo 1 > a.txt; echo 1 > b.txt; git add .; git commit -q -m base; git checkout -
 func TestReviewAgain(t *testing.T) {
 	branchRepo(t)
 	ctx := context.Background()
+	var meanwhile func()
 	s, got := reviewServer(t, `{"api":1,"earlier":1}`, func(n int) string {
+		if n == 3 {
+			meanwhile()
+		}
 		if n == 1 {
 			return `{"type":"result","result":{"summary":"All.","comments":[{"path":"a.txt","line":1,"severity":"major","title":"one"},{"path":"a.txt","line":2,"severity":"major","title":"two"},{"path":"a.txt","line":3,"severity":"minor","title":"three"}]},"carry":{"patches":{"a.txt":"1"},"files":1}}`
 		}
@@ -108,8 +112,18 @@ func TestReviewAgain(t *testing.T) {
 	if err := saveReview(first.last, true); !errors.Is(err, errNewer) {
 		t.Fatalf("the older review over the newer one: %v", err)
 	}
-	if _, err := reviewOn(ctx, s, reviewOpts{full: true}, nil); err != nil || len(*got) != 3 || !(*got)[2].Full {
+	meanwhile = func() { // the person decides while it runs
+		second.last.Findings[3].State = tui.Skipped
+		if err := saveReview(second.last, true); err != nil {
+			t.Error(err)
+		}
+	}
+	third, err := reviewOn(ctx, s, reviewOpts{full: true}, nil)
+	if err != nil || len(*got) != 3 || !(*got)[2].Full {
 		t.Fatalf("--full: %v, %d reviews", err, len(*got))
+	}
+	if third.last.Findings[3].State != tui.Skipped {
+		t.Fatalf("the decision is lost: %+v", third.last.Findings)
 	}
 	if e := (*got)[2]; e.Findings[0].State != "fixed" {
 		t.Fatalf("a settled finding goes along as %q", e.Findings[0].State)
@@ -136,6 +150,40 @@ func TestReviewOlderServer(t *testing.T) {
 	}
 }
 
+// Another server reviews the same tree again, all of it. Detached checkouts don't share a review.
+func TestReviewElsewhere(t *testing.T) {
+	branchRepo(t)
+	ctx := context.Background()
+	answer := func(int) string {
+		return `{"type":"result","result":{"walkthrough":{"a.txt":"w"},"comments":[]},"carry":{"patches":{"a.txt":"1"},"files":1}}`
+	}
+	a, _ := reviewServer(t, `{"api":1,"earlier":1}`, answer)
+	b, got := reviewServer(t, `{"api":1,"earlier":1}`, answer)
+	for _, s := range []target{a, b} {
+		if r, err := reviewOn(ctx, s, reviewOpts{}, nil); err != nil || r.same || r.last.Result.Walkthrough["a.txt"] != "w" {
+			t.Fatalf("%+v %v", r, err)
+		}
+	}
+	if len(*got) != 1 || (*got)[0].Head != "" {
+		t.Fatalf("%+v", *got)
+	}
+	var names []string
+	for _, git := range []string{"git checkout -q --detach && git commit -qam a", "git commit -q --allow-empty -m b"} {
+		if out, err := exec.Command("sh", "-c", git).CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		g, err := openRepo(ctx, ".")
+		if err != nil {
+			t.Fatal(err)
+		}
+		names = append(names, g.branch(ctx))
+		os.RemoveAll(g.tmp)
+	}
+	if names[0] == names[1] {
+		t.Fatal(names)
+	}
+}
+
 // What was committed since is no longer uncommitted work, but not fixed either: the next review starts anew.
 func TestReviewUncommitted(t *testing.T) {
 	branchRepo(t)
@@ -152,6 +200,16 @@ func TestReviewUncommitted(t *testing.T) {
 	r, err := reviewOn(context.Background(), s, o, nil)
 	if err != nil || len(*got) != 2 || (*got)[1].Findings != nil || len(r.last.Findings) != 1 {
 		t.Fatalf("%+v %+v %v", *got, r.last, err)
+	}
+	if out, err := exec.Command("git", "commit", "-qam", "b").CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if none, err := reviewOn(context.Background(), s, o, nil); err != nil || none.last != nil {
+		t.Fatalf("%+v %v", none, err)
+	}
+	last, err := lastReview(r.last.Repo, "feat")
+	if err != nil || last == nil || len(last.Findings) != 0 {
+		t.Fatalf("all is committed, still open: %+v %v", last, err)
 	}
 }
 

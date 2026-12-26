@@ -283,7 +283,7 @@ func (m *model) do(name, k string, n int) tea.Cmd {
 	case "copy":
 		if i := m.sel(); i >= 0 {
 			m.say("Copied as a prompt for your agent")
-			return tea.SetClipboard(Clean(m.finding(i).Prompt()))
+			return tea.SetClipboard(Clean(m.prompt(i)))
 		}
 	case "copy-all":
 		return m.copyAll()

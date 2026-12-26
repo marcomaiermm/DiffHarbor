@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"diffharbor/internal/agent"
 	"errors"
 	"fmt"
 	"log"
@@ -116,6 +117,7 @@ func setupRemote(ctx context.Context) error {
 			return err
 		}
 		s.Token = strings.TrimSpace(s.Token)
+		s.warnPlain()
 		if err = s.check(ctx); err == nil {
 			break
 		}
@@ -125,7 +127,6 @@ func setupRemote(ctx context.Context) error {
 		return err
 	}
 	answered("Server", s.URL)
-	s.warnPlain()
 	return nil
 }
 
@@ -202,8 +203,11 @@ func askModel(ctx context.Context, l *localServer) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if model == "env" {
-		l.Env = env
+	switch model {
+	case "env":
+		l.Env = picked(env, providers(env)...)
+	case "login":
+		l.Env = picked(nil, agent.Matrix[0])
 	}
 	if strings.HasSuffix(model, "_API_KEY") {
 		var key string
@@ -212,9 +216,18 @@ func askModel(ctx context.Context, l *localServer) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		l.Env = map[string]string{model: strings.TrimSpace(key)}
+		env := map[string]string{model: strings.TrimSpace(key)}
+		l.Env = picked(env, providers(env)...)
 	}
 	return model, err
+}
+
+// picked is env and the models of its providers ps, for the review and its fallback: the keys stored before and a
+// login stay, but the code goes only where the person said.
+func picked(env map[string]string, ps ...agent.Provider) map[string]string {
+	out := map[string]string{"REVIEW_MODEL": ps[0].Review, "FALLBACK_MODEL": ps[min(1, len(ps)-1)].Review}
+	maps.Copy(out, env)
+	return out
 }
 
 func setupSkill(ctx context.Context) error {

@@ -411,7 +411,8 @@ func TestPushed(t *testing.T) {
 // took its place, and a file the diff leaves alone stays.
 func TestMoved(t *testing.T) {
 	at := Moved("diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -3,3 +3,5 @@\n three\n+new\n+new\n-four\n+FOUR\n five\n@@ -20,2 +21,0 @@\n-x\n-y\n" +
-		"diff --git a/old.go b/new.go\nsimilarity index 90%\nrename from old.go\nrename to new.go\n--- a/old.go\n+++ b/new.go\n@@ -0,0 +1 @@\n+top\n")
+		"diff --git a/old.go b/new.go\nsimilarity index 90%\nrename from old.go\nrename to new.go\n--- a/old.go\n+++ b/new.go\n@@ -0,0 +1 @@\n+top\n" +
+		"diff --git a/was.go b/is.go\nsimilarity index 100%\nrename from was.go\nrename to is.go\n")
 	for _, x := range []struct {
 		path string
 		line int
@@ -419,7 +420,7 @@ func TestMoved(t *testing.T) {
 	}{
 		{"a.go", 1, "a.go:1"},
 		{"a.go", 3, "a.go:3"}, {"a.go", 4, "a.go:6"}, {"a.go", 5, "a.go:7"}, {"a.go", 10, "a.go:12"},
-		{"a.go", 21, "a.go:22"}, {"a.go", 30, "a.go:30"}, {"old.go", 7, "new.go:8"}, {"b.go", 9, "b.go:9"},
+		{"a.go", 21, "a.go:22"}, {"a.go", 30, "a.go:30"}, {"old.go", 7, "new.go:8"}, {"b.go", 9, "b.go:9"}, {"was.go", 9, "is.go:9"},
 	} {
 		if p, l := at(x.path, x.line); fmt.Sprintf("%s:%d", p, l) != x.want {
 			t.Errorf("%s:%d is at %s:%d, want %s", x.path, x.line, p, l, x.want)

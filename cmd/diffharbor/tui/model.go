@@ -485,15 +485,22 @@ type placed struct {
 var errMoved = errors.New("the code here is not what was reviewed any more: nothing written")
 
 // place finds where the lines old stand in src, near finding i, to become now there: in the file's indentation and
-// line endings.
-func (m *model) place(i int, src []string, old, now string) (placed, error) {
+// line endings. With at it is that line or nowhere: what we wrote there ourselves.
+func (m *model) place(i int, src []string, old, now string, at int) (placed, error) {
+	if at > 0 {
+		o := strings.Split(old, "\n")
+		if at-1+len(o) > len(src) || !slices.Equal(src[at-1:at-1+len(o)], o) {
+			return placed{}, errMoved
+		}
+		return placed{at - 1, at - 1 + len(o), strings.Split(now, "\n")}, nil
+	}
 	f := m.finding(i)
 	c := forge.Finding{Comment: review.Comment{Path: f.Path, Line: m.line(i), Existing: old, Fix: now}}
-	at := map[string]string{}
+	text := map[string]string{}
 	for k, l := range src {
-		at[fmt.Sprintf("%s:%d", f.Path, k+1)] = l
+		text[fmt.Sprintf("%s:%d", f.Path, k+1)] = l
 	}
-	forge.Place(&c, at)
+	forge.Place(&c, text)
 	if c.Start == 0 {
 		return placed{}, errMoved
 	}
@@ -506,25 +513,54 @@ func (m *model) place(i int, src []string, old, now string) (placed, error) {
 	return p, nil
 }
 
-// swap writes now where old stands in finding i's file and returns both as they are in the file.
-func (m *model) swap(i int, old, now string) (was, is string, err error) {
+// swap writes now where old stands in finding i's file, by place's at, and returns both as they are in the file and
+// the line.
+func (m *model) swap(i int, old, now string, at int) (was, is string, line int, err error) {
 	path := m.finding(i).Path
 	src, err := m.source(path)
 	if err != nil {
-		return "", "", err
+		return "", "", 0, err
 	}
-	p, err := m.place(i, src, old, now)
+	p, err := m.place(i, src, old, now, at)
 	if err != nil {
-		return "", "", err
+		return "", "", 0, err
 	}
+	out := strings.Join(slices.Concat(src[:p.from], p.lines, src[p.to:]), "\n")
+	return strings.Join(src[p.from:p.to], "\n"), strings.Join(p.lines, "\n"), p.from + 1, m.write(path, out)
+}
+
+// write replaces a file of the checkout as a whole: a full disk leaves the old one.
+func (m *model) write(path, text string) error {
 	root, err := os.OpenRoot(m.host.Dir)
 	if err != nil {
-		return "", "", err
+		return err
 	}
 	defer root.Close()
-	out := strings.Join(slices.Concat(src[:p.from], p.lines, src[p.to:]), "\n")
-	return strings.Join(src[p.from:p.to], "\n"), strings.Join(p.lines, "\n"), root.WriteFile(path, []byte(out), 0o644) // the file exists: it keeps its mode
+	fi, err := root.Lstat(path)
+	if err != nil {
+		return err
+	}
+	if !fi.Mode().IsRegular() || fi.Mode().Perm()&0o200 == 0 {
+		return fmt.Errorf("%s is no file to write to", path)
+	}
+	tmp := fmt.Sprintf("%s.%d.tmp", path, time.Now().UnixNano())
+	f, err := root.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = f.WriteString(text)
+	err = errors.Join(err, f.Chmod(fi.Mode().Perm()), f.Close())
+	if err == nil {
+		err = root.Rename(tmp, path)
+	}
+	if err != nil {
+		_ = root.Remove(tmp)
+	}
+	return err
 }
+
+// fixAt is the line finding i's fix was written to.
+func (m *model) fixAt(i int) int { return m.line(i) + m.finding(i).Off }
 
 func (m *model) apply() {
 	i := m.sel()
@@ -536,18 +572,18 @@ func (m *model) apply() {
 		m.fail("No ready fix here: " + pretty(m.key("copy")) + " copies it as a prompt for your agent")
 		return
 	}
-	was, is, err := m.swap(i, f.Existing, f.Fix)
+	was, is, at, err := m.swap(i, f.Existing, f.Fix, 0)
 	if err != nil {
 		m.fail(err.Error())
 		return
 	}
 	old, fix := f.Existing, f.Fix
-	f.Existing, f.Fix = was, is // for undo
+	f.Existing, f.Fix, f.Off = was, is, at-m.line(i) // for undo
 	if !m.decide(i, Applied) {
-		if _, _, err := m.swap(i, is, was); err != nil {
+		if _, _, _, err := m.swap(i, is, was, at); err != nil {
 			m.fail("Not saved, and the fix is still in the file: " + err.Error())
 		}
-		f.Existing, f.Fix = old, fix
+		f.Existing, f.Fix, f.Off = old, fix, 0
 	} else {
 		m.say("Fix written to " + filepath.Base(f.Path) + ", " + pretty(m.key("undo")) + " takes it back")
 	}
@@ -559,11 +595,11 @@ func (m *model) undo() {
 	if i < 0 || m.finding(i).State == Open {
 		return
 	}
-	f, note, swapped := m.finding(i), "Open again", false
+	f, note, swapped, at := m.finding(i), "Open again", false, m.fixAt(i)
 	if f.State == Applied {
-		switch _, _, err := m.swap(i, f.Fix, f.Existing); {
+		switch _, _, _, err := m.swap(i, f.Fix, f.Existing, at); {
 		case errors.Is(err, errMoved): // changed by hand since
-			note = "Open again, the file stays as it is: the fix isn't there any more"
+			note = "Open again, the file stays as it is: the fix isn't where it was any more"
 		case err != nil:
 			m.fail(err.Error())
 			return
@@ -574,11 +610,18 @@ func (m *model) undo() {
 	if m.decide(i, Open) {
 		m.say(note)
 	} else if swapped {
-		if _, _, err := m.swap(i, f.Existing, f.Fix); err != nil {
+		if _, _, _, err := m.swap(i, f.Existing, f.Fix, at); err != nil {
 			m.fail("Not saved, and the fix is out of the file: " + err.Error())
 		}
 	}
 	m.build()
+}
+
+// prompt is finding i for an agent, at its line of now.
+func (m *model) prompt(i int) string {
+	c := m.finding(i).Comment
+	c.Line = m.line(i)
+	return c.Prompt()
 }
 
 func (m *model) copyAll() tea.Cmd {
@@ -588,7 +631,7 @@ func (m *model) copyAll() tea.Cmd {
 	if m.r != nil {
 		for i := range m.r.Findings {
 			if f := m.finding(i); f.State == Open && !f.FollowUp {
-				b.WriteString(f.Prompt() + "\n\n")
+				b.WriteString(m.prompt(i) + "\n\n")
 				n++
 			}
 		}
@@ -629,6 +672,9 @@ func (m *model) edit() tea.Cmd {
 func (m *model) review(scope string, full bool) {
 	m.at, m.scroll = live, 0
 	if m.running {
+		if scope != m.scope || full && !m.full {
+			m.fail("Another review is running: stop it with " + pretty(m.key("quit")) + " first")
+		}
 		return
 	}
 	ctx, cancel := context.WithCancel(m.ctx)

@@ -194,14 +194,16 @@ func localEnv() map[string]string {
 	return env
 }
 
-// keyed reports whether env has all that one provider needs.
-func keyed(env map[string]string) bool {
-	return slices.ContainsFunc(agent.Matrix, func(p agent.Provider) bool {
-		return slices.ContainsFunc(needs(p), func(set []string) bool {
+// providers are those env has all for that they need, the preferred first.
+func providers(env map[string]string) []agent.Provider {
+	return slices.DeleteFunc(slices.Clone(agent.Matrix), func(p agent.Provider) bool {
+		return !slices.ContainsFunc(needs(p), func(set []string) bool {
 			return !slices.ContainsFunc(set, func(k string) bool { return env[k] == "" })
 		})
 	})
 }
+
+func keyed(env map[string]string) bool { return len(providers(env)) > 0 }
 
 func parseEnv(lines []string) map[string]string {
 	env := map[string]string{}
@@ -293,12 +295,15 @@ func (l localServer) install(ctx context.Context, step func(string)) (target, er
 	if l.Port, err = l.pickPort(cur, step); err != nil {
 		return target{}, err
 	}
+	image := localImage()
+	if err := l.pull(ctx, image, step); err != nil {
+		return target{}, err
+	}
 	envFile, keys, err := storeKeys(l.Env)
 	if err != nil {
 		return target{}, err
 	}
-	image := localImage()
-	if err := l.pull(ctx, image, step); err != nil {
+	if err := l.volumes(ctx); err != nil {
 		return target{}, err
 	}
 	if cur != nil {
@@ -307,7 +312,11 @@ func (l localServer) install(ctx context.Context, step func(string)) (target, er
 			return target{}, err
 		}
 	}
+	before := saved().URL
 	s, err := l.start(ctx, cur != nil, runArgs(image, l.Port, envFile, runtime.GOARCH), keys, step)
+	if err == nil {
+		_, err = s.save()
+	}
 	if err != nil {
 		undo, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute) // after Ctrl-C too
 		defer cancel()
@@ -324,11 +333,25 @@ func (l localServer) install(ctx context.Context, step func(string)) (target, er
 			step(fmt.Sprintf("The old container %s is still there: %v", localOld, err))
 		}
 	}
-	if old := saved().URL; old != "" && old != s.URL {
-		step(fmt.Sprintf("Replacing the saved server %s with %s (back: diffharbor connect %s)", old, s.URL, old))
+	if before != "" && before != s.URL {
+		step(fmt.Sprintf("Replaced the saved server %s with %s (back: diffharbor connect %s)", before, s.URL, before))
 	}
-	_, err = s.save()
-	return s, err
+	return s, nil
+}
+
+// volumes makes the server's volumes, with our label: remove deletes no others.
+func (l localServer) volumes(ctx context.Context) error {
+	for _, v := range []string{localData, localCache} {
+		if _, err := l.run(ctx, "volume", "inspect", v); err == nil {
+			continue
+		} else if !missing(err) {
+			return err
+		}
+		if _, err := l.run(ctx, "volume", "create", "--label", localLabel+"=1", v); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // pickPort is the port to publish: the picked one, else the installed server's, else the first free one from 3000 on,
@@ -722,7 +745,7 @@ func uninstall(ctx context.Context, purge bool) error {
 		}
 		found = found || removed
 		for _, v := range []string{localData, localCache} {
-			if _, err := l.run(ctx, "volume", "inspect", v); err == nil {
+			if _, err := l.run(ctx, "volume", "inspect", v); err == nil && !purge {
 				kept = append(kept, "the "+rt+" volume "+v)
 			}
 		}
@@ -742,8 +765,8 @@ func uninstall(ctx context.Context, purge bool) error {
 	if len(kept) > 0 {
 		fmt.Printf("Kept: %s. diffharbor server uninstall --purge deletes that.\n", strings.Join(kept, ", "))
 	}
-	if !found && len(silent) > 0 {
-		return fmt.Errorf("no local server in %s, and %s doesn't answer: a server there stays, start it and uninstall again", strings.Join(rts, ", "), silent[0])
+	if len(silent) > 0 {
+		return fmt.Errorf("%s doesn't answer: a server there stays, start it and uninstall again", silent[0])
 	}
 	if !found {
 		fmt.Println("No local server is installed.")
@@ -751,7 +774,8 @@ func uninstall(ctx context.Context, purge bool) error {
 	return nil
 }
 
-// remove removes our containers, with purge the volumes too, and reports whether there was a container.
+// remove removes our containers, with purge the volumes too, and reports whether there was a container. A volume is
+// ours by its label or by the container that had it.
 func (l localServer) remove(ctx context.Context, purge bool) (found bool, err error) {
 	for _, name := range []string{localName, localOld} {
 		c, err := l.find(ctx, name)
@@ -784,6 +808,11 @@ func (l localServer) remove(ctx context.Context, purge bool) (found bool, err er
 		return found, nil
 	}
 	for _, v := range []string{localData, localCache} {
+		label, err := l.run(ctx, "volume", "inspect", "--format", `{{index .Labels "`+localLabel+`"}}`, v)
+		if err == nil && label != "1" && !found {
+			fmt.Printf("Left the %s volume %s: nothing says it is DiffHarbor's. To delete it: %s volume rm %s\n", l.Runtime, v, l.Runtime, v)
+			continue
+		}
 		if _, err := l.run(ctx, "volume", "rm", v); err != nil && !missing(err) { // no -f: Podman's removes containers with it
 			return found, err
 		} else if err == nil {

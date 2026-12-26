@@ -308,8 +308,8 @@ func parseReview(args []string) (reviewOpts, error) {
 // setFormat takes the flags for how a review is printed.
 func (o *reviewOpts) setFormat(asJSON, asAgent bool) error {
 	switch {
-	case asJSON && asAgent:
-		return fmt.Errorf("%w: --json or --agent, not both", errUsage)
+	case asJSON && asAgent || o.plain && (asJSON || asAgent):
+		return fmt.Errorf("%w: only one of --plain, --json and --agent", errUsage)
 	case asJSON:
 		o.format = "json"
 	case asAgent:
@@ -404,17 +404,15 @@ func showCmd(args []string) error {
 
 // reviewed is what a review came to.
 type reviewed struct {
-	result review.Result // as the server gave it; the zero one with same
-	last   *tui.Review   // as kept, with the earlier findings; nil: nothing changed against the base
-	same   bool          // nothing changed since the last review: this is that one
+	last *tui.Review // as kept, with the earlier findings; nil: nothing changed against the base
+	same bool        // nothing changed since the last review: this is that one
 }
 
 // print shows the open findings, of the last review and earlier ones.
 func (d reviewed) print(format string) error {
-	r := d.result
-	r.Comments = []review.Comment{}
-	settled := 0
+	r, settled := review.Result{Comments: []review.Comment{}}, 0
 	if d.last != nil {
+		r = d.last.Result
 		r.Summary, r.Failed = d.last.Summary, d.last.Failed
 		r.Comments, r.FollowUps = d.last.Open()
 		settled = d.last.Settled()
@@ -457,7 +455,7 @@ func reviewOn(ctx context.Context, s target, o reviewOpts, files func([]tui.File
 	if err != nil {
 		return reviewed{}, err
 	}
-	now := &tui.Review{Repo: g.common, Branch: g.branch(ctx), Scope: o.scope(), Against: name, Base: base, Head: snap, Tree: tree, Files: len(changed)}
+	now := &tui.Review{Repo: g.common, Branch: g.branch(ctx), Scope: o.scope(), Against: name, Server: s.URL, Base: base, Head: snap, Tree: tree, Files: len(changed)}
 	f, err := reviewFile(now.Repo, now.Branch, now.Scope)
 	if err != nil {
 		return reviewed{}, err
@@ -465,9 +463,6 @@ func reviewOn(ctx context.Context, s target, o reviewOpts, files func([]tui.File
 	last, err := readReview(f)
 	if err != nil { // a review without it costs more, one that refuses to run helps nobody
 		log.Printf("the last review can't be read, reviewing everything: %v", err)
-	}
-	if last != nil && o.uncommitted && last.Base != base { // committed since, not fixed: this is another change
-		last = nil
 	}
 	if len(changed) == 0 {
 		log.Printf("no changes against %s", name)
@@ -480,6 +475,10 @@ func reviewOn(ctx context.Context, s target, o reviewOpts, files func([]tui.File
 			}
 		}
 		return reviewed{}, nil
+	}
+	// Committed since, not fixed: this is another change. And another server gets neither the old one's findings nor its word.
+	if last != nil && (o.uncommitted && last.Base != base || last.Server != s.URL) {
+		last = nil
 	}
 	if last != nil && last.Base == base && last.Tree == tree && len(last.Failed) == 0 && !o.full {
 		log.Printf("nothing changed since the last review, %s ago: --full reviews it again", ago(last.Time))
@@ -501,6 +500,8 @@ func reviewOn(ctx context.Context, s target, o reviewOpts, files func([]tui.File
 	}
 	now.Time, now.Took = time.Now(), time.Since(began)
 	now.Summary, now.Stats, now.Failed = res.result.Summary, res.stats, res.result.Failed
+	now.Result = res.result
+	now.Result.Comments, now.Result.FollowUps = nil, nil
 	for _, c := range byFile(res.result.Comments) {
 		now.Findings = append(now.Findings, tui.Finding{Comment: c, State: tui.Open})
 	}
@@ -510,13 +511,16 @@ func reviewOn(ctx context.Context, s target, o reviewOpts, files func([]tui.File
 	if res.carry != nil {
 		now.Patches, now.Incremental, now.Read = res.carry.Patches, res.carry.Incremental, res.carry.Files
 		if e != nil {
+			if cur, err := readReview(f); err == nil && cur != nil && cur.Time.Equal(last.Time) { // what the person decided meanwhile
+				last = cur
+			}
 			now.Follow(last, *res.carry)
 		}
 	}
 	if err := saveReview(now, false); err != nil {
 		log.Printf("the review can't be kept, the next one reads everything again: %v", err)
 	}
-	return reviewed{result: res.result, last: now}, nil
+	return reviewed{last: now}, nil
 }
 
 // ago is the time since t in the unit that fits.

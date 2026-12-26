@@ -11,9 +11,10 @@ import (
 // what changed since.
 type Review struct {
 	Repo        string            `json:"repo"`   // the repo's git dir, shared by its worktrees
-	Branch      string            `json:"branch"` // HEAD when detached
+	Branch      string            `json:"branch"` // "detached at <commit>" without one
 	Scope       string            `json:"scope"`  // branch, uncommitted, or base:<ref>
 	Against     string            `json:"against"`
+	Server      string            `json:"server"` // the URL of the one that reviewed
 	Base        string            `json:"base"`
 	Head        string            `json:"head"` // the snapshot commit
 	Tree        string            `json:"tree"`
@@ -26,6 +27,7 @@ type Review struct {
 	Stats       string            `json:"stats,omitempty"`
 	Failed      []string          `json:"failed,omitempty"`
 	Patches     map[string]string `json:"patches,omitempty"` // review.Carry's
+	Result      review.Result     `json:"result"`            // the server's, without the findings: for --json
 	Findings    []Finding         `json:"findings"`
 }
 
@@ -48,11 +50,12 @@ type Finding struct {
 	FollowUp bool  `json:"follow_up,omitempty"` // out of the change's scope
 	Earlier  bool  `json:"earlier,omitempty"`   // from a review before the last one
 	Old      bool  `json:"old,omitempty"`       // settled before the last review: kept for the next one, not shown
+	Off      int   `json:"off,omitempty"`       // Applied: the lines from its line to where the fix was written
 }
 
 // Earlier is r as the server takes it for the next review.
 func (r *Review) Earlier() review.Earlier {
-	e := review.Earlier{Head: r.Head, Patches: r.Patches}
+	e := review.Earlier{Head: r.Head, Patches: r.Patches, Failed: r.Failed}
 	for _, f := range r.Findings {
 		p := review.Past{Comment: f.Comment, State: map[State]string{Open: "open", Skipped: "declined"}[f.State]}
 		switch {

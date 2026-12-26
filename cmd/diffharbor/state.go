@@ -40,8 +40,11 @@ func reviewFile(repo, branch, scope string) (string, error) {
 	return filepath.Join(d, hex.EncodeToString(h[:12])+".json"), err
 }
 
-// readReview is the review in f, nil when there is none.
+// readReview is the review in f, nil when there is none or it is past keepReviews.
 func readReview(f string) (*tui.Review, error) {
+	if fi, err := os.Stat(f); err == nil && time.Since(fi.ModTime()) > keepReviews {
+		return nil, nil //nolint:nilnil // as if it were deleted
+	}
 	b, err := os.ReadFile(f) //nolint:gosec // our state dir
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil //nolint:nilnil // none is no error
@@ -119,11 +122,12 @@ func lastReview(repo, branch string) (*tui.Review, error) {
 	return last, nil
 }
 
-// branch is the branch checked out, HEAD when none is.
+// branch is the branch checked out; without one the commit, as each detached checkout is a change of its own.
 func (r repo) branch(ctx context.Context) string {
 	b, err := r.git(ctx, nil, "symbolic-ref", "-q", "--short", "HEAD")
 	if err != nil || strings.TrimSpace(b) == "" {
-		return "HEAD"
+		sha, _ := r.git(ctx, nil, "rev-parse", "--short=12", "HEAD")
+		return "detached at " + sha
 	}
 	return b
 }

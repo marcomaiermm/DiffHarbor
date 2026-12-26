@@ -40,6 +40,7 @@ func Tree(ctx context.Context, sb *proc.Sandbox, cwd, title string, closed []Com
 type Earlier struct {
 	Head     string            `json:"head,omitempty"`    // the snapshot it reviewed
 	Patches  map[string]string `json:"patches,omitempty"` // its Carry.Patches; none: review everything
+	Failed   []string          `json:"failed,omitempty"`  // files it could not review
 	Findings []Past            `json:"findings,omitempty"`
 	Full     bool              `json:"full,omitempty"` // review everything all the same
 }
@@ -57,7 +58,7 @@ type Carry struct {
 	Files       int               `json:"files"`                 // how many files this review read
 	Fixed       []int             `json:"fixed,omitempty"`       // open ones the code settles now, or whose file left the diff
 	Back        []int             `json:"back,omitempty"`        // fixed ones the change brings back: among the findings anew
-	Moved       map[int]Place     `json:"moved,omitempty"`       // open ones on another line now
+	Moved       map[int]Place     `json:"moved,omitempty"`       // those on another line now
 }
 
 // Place is a line of a file.
@@ -66,31 +67,46 @@ type Place struct {
 	Line int    `json:"line"`
 }
 
-// maxEarlier is how many earlier findings go into the prompts, the newest: as many as a PR's threads.
+// maxEarlier is how many earlier findings go into the prompts: as many as a PR's threads.
 const maxEarlier = 100
 
-// earlier puts e's findings into in, their places as of now by moved, and returns for Prior and Addressed the index
-// of each in e.Findings. Open ones whose file is no longer part of the change go into c.Fixed.
-func (e Earlier) earlier(in *Input, now map[string]string, moved func(string, int) (string, int), c *Carry) (prior, addressed []int) {
-	for i, p := range e.Findings {
-		if i < len(e.Findings)-maxEarlier {
-			continue
+// leftOut is the findings past maxEarlier, by index: the oldest settled ones, open ones only when those are not enough.
+func (e Earlier) leftOut() map[int]bool {
+	out, n := map[int]bool{}, len(e.Findings)-maxEarlier
+	for _, open := range []bool{false, true} {
+		for i, p := range e.Findings {
+			if len(out) < n && (p.State == "open") == open {
+				out[i] = true
+			}
 		}
+	}
+	return out
+}
+
+// earlier puts e's findings into in, their places as of now by moved, and returns for Prior and Addressed the index
+// of each in e.Findings. Open ones whose file is no longer part of the change go into c.Fixed, unless moved knows
+// nothing (no snapshot to compare with): the file may only have a new name.
+func (e Earlier) earlier(in *Input, now map[string]string, moved func(string, int) (string, int), known bool, c *Carry) (prior, addressed []int) {
+	out := e.leftOut()
+	for i, p := range e.Findings {
 		path, line := moved(p.Comment.Path, p.Comment.Line)
 		f := Comment{Path: path, Line: line, Severity: p.Comment.Severity, Title: p.Comment.Title, Body: text.Truncate(p.Comment.Body, 600)}
+		_, was := e.Patches[p.Comment.Path]
+		if _, is := now[path]; p.State == "open" && known && was && !is {
+			c.Fixed = append(c.Fixed, i)
+			continue
+		}
+		if path != p.Comment.Path || line != p.Comment.Line {
+			if c.Moved == nil {
+				c.Moved = map[int]Place{}
+			}
+			c.Moved[i] = Place{path, line}
+		}
+		if out[i] {
+			continue
+		}
 		switch p.State {
 		case "open":
-			_, was := e.Patches[p.Comment.Path]
-			if _, is := now[path]; was && !is {
-				c.Fixed = append(c.Fixed, i)
-				continue
-			}
-			if path != p.Comment.Path || line != p.Comment.Line {
-				if c.Moved == nil {
-					c.Moved = map[int]Place{}
-				}
-				c.Moved[i] = Place{path, line}
-			}
 			in.Prior, prior = append(in.Prior, f), append(prior, i)
 		case "fixed":
 			in.Addressed, addressed = append(in.Addressed, f), append(addressed, i)
@@ -101,6 +117,18 @@ func (e Earlier) earlier(in *Input, now map[string]string, moved func(string, in
 		}
 	}
 	return prior, addressed
+}
+
+// near is the lines a review of the files only reports minor findings on: those since touched, and all of a file the
+// last review left unread, whose change since doesn't show.
+func (e Earlier) near(since, raw string, only map[string]bool) map[string]bool {
+	near, touched := diff.RightLines(since, true), diff.Paths(since)
+	for at := range diff.RightLines(raw, true) {
+		if f := at[:strings.LastIndexByte(at, ':')]; only[f] && (!slices.Contains(touched, f) || slices.Contains(e.Failed, f)) {
+			near[at] = true
+		}
+	}
+	return near
 }
 
 // since is the diff from the last review's snapshot, "" without a last review. An error when the snapshot is gone, as
@@ -197,10 +225,10 @@ func local(ctx context.Context, in Input, dir, raw string, read func(string) ([]
 	if learnings != nil {
 		learned, declined = learnings(cfg.Learnings)
 	}
-	prior, addressed := e.earlier(&in, patches, diff.Moved(since), &c)
+	prior, addressed := e.earlier(&in, patches, diff.Moved(since), err == nil, &c)
 	c.Incremental = only != nil
 	if only != nil && since != "" {
-		in.Near = diff.RightLines(since, true)
+		in.Near = e.near(since, raw, only)
 	}
 	files := diff.Paths(strings.Join(parts, ""))
 	c.Files = len(files)
@@ -234,8 +262,10 @@ func local(ctx context.Context, in Input, dir, raw string, read func(string) ([]
 		}
 	}
 	r.Fixed = nil
-	r.Comments = slices.DeleteFunc(r.Comments, func(n Comment) bool { // an open one in the same words: it stays as it is
-		return slices.ContainsFunc(open, func(o Comment) bool { return n.Path == o.Path && strings.EqualFold(n.Title, o.Title) })
+	r.Comments = slices.DeleteFunc(r.Comments, func(n Comment) bool { // an open one here in the same words: it stays as it is
+		return slices.ContainsFunc(open, func(o Comment) bool {
+			return n.Path == o.Path && strings.EqualFold(n.Title, o.Title) && max(n.Line-o.Line, o.Line-n.Line) <= 10
+		})
 	})
 	for i := range r.Comments {
 		if a := r.Comments[i].Again; a != nil {
