@@ -16,9 +16,9 @@ The first provider in this list that has a key does the reviews:
 | Provider | Reviews with | Verifies with |
 | --- | --- | --- |
 | `openai` | `gpt-6.1-terra:high` | `gpt-6-luna:high` |
-| `anthropic` | `claude-sonnet-5-5:high` | `claude-haiku-5-5:low` |
+| `anthropic` | `claude-sonnet-5-6:high` | `claude-haiku-5-5:low` |
 | `deepseek` | `deepseek-flash:high` | `deepseek-flash:off` |
-| `amazon-bedrock` | `global.anthropic.claude-sonnet-5-5:high` | `global.anthropic.claude-haiku-5-5:low` |
+| `amazon-bedrock` | `global.anthropic.claude-sonnet-5-6:high` | `global.anthropic.claude-haiku-5-5:low` |
 | `azure` | `gpt-6.1-sol:high` | `gpt-6-luna:high` |
 
 ## A Second Provider

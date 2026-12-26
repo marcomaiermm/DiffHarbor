@@ -99,7 +99,7 @@ func TestMatrix(t *testing.T) {
 		t.Setenv(k, "")
 	}
 	t.Setenv("ANTHROPIC_API_KEY", "k")
-	if d := Default(); d != "anthropic/claude-sonnet-5-5:high" || VerifyFor(d) != "anthropic/claude-haiku-5-5:low" || FallbackFor(d, "review") != "" {
+	if d := Default(); d != "anthropic/claude-sonnet-5-6:high" || VerifyFor(d) != "anthropic/claude-haiku-5-5:low" || FallbackFor(d, "review") != "" {
 		t.Fatalf("anthropic only: %q %q %q", d, VerifyFor(d), FallbackFor(d, "review"))
 	}
 	t.Setenv("DEEPSEEK_API_KEY", "k")
@@ -113,7 +113,7 @@ func TestMatrix(t *testing.T) {
 	}
 	os.MkdirAll(AuthDir(), 0o700)
 	os.WriteFile(filepath.Join(AuthDir(), "auth.json"), []byte(`{"openai":{"type":"oauth"}}`), 0o600)
-	if d := Default(); d != "openai/gpt-6.1-terra:high" || FallbackFor(d, "review") != "anthropic/claude-sonnet-5-5:high" {
+	if d := Default(); d != "openai/gpt-6.1-terra:high" || FallbackFor(d, "review") != "anthropic/claude-sonnet-5-6:high" {
 		t.Fatalf("ChatGPT login first: %q, fallback %q", d, FallbackFor(d, "review"))
 	}
 }

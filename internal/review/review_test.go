@@ -318,7 +318,7 @@ func TestSettings(t *testing.T) {
 	if r, v := (Settings{}).Models(); r != "openai/gpt-6.1-terra:high" || v != "openai/gpt-6-luna:high" {
 		t.Errorf("defaults: %q %q", r, v)
 	}
-	cfg, _ = LoadSettings(`{"review_model":"anthropic/claude-sonnet-5-5"}`)
+	cfg, _ = LoadSettings(`{"review_model":"anthropic/claude-sonnet-5-6"}`)
 	if _, v := cfg.Models(); v != "anthropic/claude-haiku-5-5:low" {
 		t.Errorf("verify model %q doesn't follow the review model's provider", v)
 	}
@@ -754,7 +754,7 @@ func TestInversion(t *testing.T) {
 	t.Setenv("OPENAI_API_KEY", "k")
 	const (
 		gpt, gptV = "openai/gpt-6.1-terra:high", "openai/gpt-6-luna:high"
-		cl, clV   = "anthropic/claude-sonnet-5-5:high", "anthropic/claude-haiku-5-5:low"
+		cl, clV   = "anthropic/claude-sonnet-5-6:high", "anthropic/claude-haiku-5-5:low"
 	)
 	claude := []string{"anthropic"}
 	for _, c := range []struct {
@@ -809,7 +809,7 @@ func TestInversion(t *testing.T) {
 	if r, _ := cfg.Models(); r != "anthropic/x" || cfg.Inversion() != "" {
 		t.Errorf("no other maker with a key: %q", r)
 	}
-	agent.Model = "amazon-bedrock/global.anthropic.claude-sonnet-5-5:high"
+	agent.Model = "amazon-bedrock/global.anthropic.claude-sonnet-5-6:high"
 	if r, _ := cfg.Models(); r != agent.Model || cfg.Inversion() != "" {
 		t.Errorf("bedrock reviewing claude with no other maker: %q", r)
 	}
