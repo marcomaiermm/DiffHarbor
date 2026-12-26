@@ -62,12 +62,12 @@ func (in Input) settle(ctx context.Context, model string) (wait func() []int) {
 	return func() []int { <-done; return fixed }
 }
 
-// settled reads the settle pass's answer on n findings: those it calls fixed at a line the checkout has (has). ok
-// false when it answered nothing.
+// settled reads the settle pass's answer on n findings: those it calls fixed at a line the checkout has (has), and
+// nowhere open too. ok false when it answered nothing.
 func settled(reply string, n int, has func(path string, line int) bool) (fixed []int, ok bool) {
 	var v struct {
 		Findings []struct {
-			I     int    `json:"i"`
+			I     *int   `json:"i"`
 			At    string `json:"at"`
 			Fixed bool   `json:"fixed"`
 		} `json:"findings"`
@@ -75,19 +75,26 @@ func settled(reply string, n int, has func(path string, line int) bool) (fixed [
 	if !agent.Object(reply, &v) || len(v.Findings) == 0 {
 		return nil, false
 	}
+	open := map[int]bool{}
 	for _, f := range v.Findings {
-		if f.Fixed && f.I >= 0 && f.I < n && located(f.At, has) {
-			fixed = append(fixed, f.I)
+		if f.I == nil || *f.I < 0 || *f.I >= n {
+			continue
+		}
+		if f.Fixed && located(f.At, has) {
+			fixed = append(fixed, *f.I)
+		} else {
+			open[*f.I] = true
 		}
 	}
 	slices.Sort(fixed)
-	return slices.Compact(fixed), true
+	return slices.DeleteFunc(slices.Compact(fixed), func(i int) bool { return open[i] }), true
 }
 
 // split is where Prior's findings went once the settle pass answered, by their index in it: the open ones stay, the
 // fixed ones stand behind the addressed ones Addressed had, so a reviewer who sees one still happen reports it again.
 type split struct {
 	open, fixed []int
+	paths       []string // of the fixed ones
 	addressed   int
 }
 
@@ -98,7 +105,7 @@ func (in *Input) splitPrior(fixed []int) split {
 	in.Addressed = slices.Clone(in.Addressed)
 	for i, c := range in.Prior {
 		if slices.Contains(fixed, i) {
-			in.Addressed = append(in.Addressed, c)
+			in.Addressed, s.paths = append(in.Addressed, c), append(s.paths, c.Path)
 		} else {
 			open, s.open = append(open, c), append(s.open, i)
 		}
@@ -108,7 +115,7 @@ func (in *Input) splitPrior(fixed []int) split {
 }
 
 // join turns r's indexes back into those of the Prior and Addressed splitPrior got. A fixed one a reviewer reported
-// again, and verify kept, stays open as it was.
+// again, and verify kept, stays open as it was, and so does one in a file whose review failed: nobody could.
 func (s split) join(r *Result) {
 	still := map[int]bool{}
 	r.Comments = slices.DeleteFunc(r.Comments, func(c Comment) bool {
@@ -122,8 +129,8 @@ func (s split) join(r *Result) {
 	for _, i := range r.Fixed {
 		fixed = append(fixed, s.open[i])
 	}
-	for _, i := range s.fixed {
-		if !still[i] {
+	for k, i := range s.fixed {
+		if !still[i] && !slices.Contains(r.Failed, s.paths[k]) {
 			fixed = append(fixed, i)
 		}
 	}

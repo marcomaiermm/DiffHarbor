@@ -155,7 +155,7 @@ func (e Earlier) near(since, raw string, only map[string]bool) map[string]bool {
 const sinceNote = "\n\nReviewed before: of files read then, the diff shows only what changed since. `git diff refs/base -- <file>` shows a file's whole change where you need it."
 
 // unread is raw with only what changed since the last review of each file it read, and sinceNote if that is less. A
-// file no review read stays whole, and all do when the base moved.
+// file no review read stays whole, and all do when the base moved. A merge of another branch is part of what changed.
 func (e Earlier) unread(ctx context.Context, sb *proc.Sandbox, dir, since, raw string) (toRead, note string) {
 	if !e.onBase(ctx, sb, dir) {
 		return raw, ""
@@ -193,7 +193,7 @@ func (e Earlier) since(ctx context.Context, sb *proc.Sandbox, dir string) (strin
 }
 
 // onBase reports whether the last review's snapshot has the base of this one: what changed since is the branch's own
-// then. After a rebase or a merge it is the base's too.
+// then. After a rebase, or a merge of the base, it is the base's too.
 func (e Earlier) onBase(ctx context.Context, sb *proc.Sandbox, dir string) bool {
 	if e.Head == "" {
 		return false
