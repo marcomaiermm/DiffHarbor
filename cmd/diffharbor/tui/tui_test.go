@@ -262,12 +262,15 @@ func TestBrokenConfig(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range []string{`{`, `{"keys":{"nope":["x"]}}`, `{"keys":{"up":["j"]}}`, `{"keys":{"up":["esc"]}}`, `{"keys":{"top":["g","g g"]}}`, `{"icons":"x"}`} {
+	for _, s := range []string{`{`, `{"keys":{"nope":["x"]}}`, `{"keys":{"up":["j"]}}`, `{"keys":{"up":["esc"]}}`, `{"keys":{"up":[" "]}}`, `{"keys":{"top":["g","g g"]}}`, `{"icons":"x"}`} {
 		if err := os.WriteFile(file, []byte(s), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		if c, err := loadConfig(); err == nil || c.of("up")[0] != "k" {
 			t.Errorf("%s: %v", s, err)
+		}
+		if err := (config{}).save(); err == nil {
+			t.Errorf("%s: overwritten", s)
 		}
 	}
 	t.Setenv("XDG_CONFIG_HOME", "")
@@ -383,8 +386,8 @@ func TestViews(t *testing.T) {
 	if s := m.View().Content; !strings.Contains(s, "Quit") {
 		t.Errorf("the smallest start page lacks an entry:\n%s", ansi.Strip(s))
 	}
-	for s, want := range map[string]bool{"func a() {": true, "default:": false, "typeof x": false, "class A:": true, "## Head": true} {
-		if scopeLine.MatchString(s) != want {
+	for s, want := range map[string]bool{"func a() {": true, "default:": false, "typeof x": false, "class A:": true, "# a comment": false} {
+		if scopeOf("a.py").MatchString(s) != want {
 			t.Errorf("scope %q", s)
 		}
 	}

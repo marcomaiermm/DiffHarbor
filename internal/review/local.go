@@ -184,7 +184,7 @@ func local(ctx context.Context, in Input, dir, raw string, read func(string) ([]
 		return Result{}, c, "", ctx.Err()
 	}
 	if err != nil {
-		log.Println("review: no change since the last one, reading everything:", err)
+		log.Println("review: the last one's snapshot is unavailable, reading everything:", err)
 	} else if e.Patches != nil && !e.Full {
 		only = diff.Pushed(e.Patches, patches)
 	}

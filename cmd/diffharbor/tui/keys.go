@@ -111,7 +111,11 @@ func loadConfig() (config, error) {
 	return got, nil
 }
 
+// save writes ui.json, but not over one that loadConfig refused: its other keys would be lost.
 func (c config) save() error {
+	if _, err := loadConfig(); err != nil {
+		return fmt.Errorf("ui.json has to be fixed first: %w", err)
+	}
 	f, err := configFile()
 	if err != nil {
 		return err
@@ -150,8 +154,8 @@ func clash(a, b string) bool {
 // usable reports why k can't be bound.
 func usable(k string) error {
 	first, _, _ := strings.Cut(k, " ")
-	if k == "" {
-		return errors.New("an empty key")
+	if k == "" || k != strings.Join(strings.Fields(k), " ") {
+		return fmt.Errorf("the key %q: want strokes with one space between them", k)
 	}
 	if len(first) == 1 && first[0] >= '0' && first[0] <= '9' {
 		return errors.New("digits are counts, as in 5j")
@@ -164,7 +168,7 @@ func usable(k string) error {
 	return nil
 }
 
-// owner is another action than not whose keys clash with k.
+// owner is the name of an action, other than the one called not, that has a key clashing with k; "" for none.
 func (c config) owner(k, not string) string {
 	for _, a := range actions {
 		if a.name == not {

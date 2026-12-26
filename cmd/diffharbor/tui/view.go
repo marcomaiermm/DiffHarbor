@@ -6,6 +6,7 @@ import (
 	"math"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -689,7 +690,10 @@ func (m *model) overview(w int) []string {
 	var out []string
 	if n == all && len(m.r.Failed) == 0 {
 		why := "every finding is decided"
-		if all == 0 {
+		switch {
+		case all == 0 && slices.ContainsFunc(m.r.Findings, func(f Finding) bool { return f.FollowUp && !f.Old }):
+			why = "nothing found in the scope of this change"
+		case all == 0:
 			why = "nothing found"
 		}
 		out = append(out, t.scene(w, m.clock())...)

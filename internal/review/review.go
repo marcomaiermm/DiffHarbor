@@ -683,13 +683,13 @@ func runPart(ctx context.Context, in Input, name string, prompt func(d string) s
 		return false
 	})
 	log.Printf("review%s: %d finding(s) to verify", name, len(r.Comments)) // progress: a run takes minutes
-	if name == "" {
-		in.step("checking %d finding(s) against the code", len(r.Comments))
-	} else {
-		in.step("part %s read, checking %d finding(s) against the code", name, len(r.Comments))
-	}
 	if len(r.Comments) == 0 && len(r.Fixed) == 0 {
 		return part{r: r}
+	}
+	if name == "" {
+		in.step("checking %d finding(s) against the code", len(r.Comments)+len(r.Fixed))
+	} else {
+		in.step("part %s read, checking %d finding(s) against the code", name, len(r.Comments)+len(r.Fixed))
 	}
 
 	// A second agent confirms each finding in the code. It gets only what it needs (no hints, no fix prompts)

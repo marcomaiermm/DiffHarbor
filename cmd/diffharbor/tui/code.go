@@ -68,7 +68,18 @@ func (m *model) color(path, src string) []string {
 	return out
 }
 
-var scopeLine = regexp.MustCompile(`^((func|def|class|export|type)\b|#+ )`)
+var (
+	scopeLine = regexp.MustCompile(`^(func|def|class|export|type)\b`)
+	heading   = regexp.MustCompile(`^#+ `)
+)
+
+// scopeOf is what a line that opens a scope looks like in the file path.
+func scopeOf(path string) *regexp.Regexp {
+	if ext := filepath.Ext(path); ext == ".md" || ext == ".mdx" { // elsewhere "# " is a comment
+		return heading
+	}
+	return scopeLine
+}
 
 // card is the place in the file, as a diff while a fix waits. fits: the fix, if there is one, is in it.
 func (m *model) card(i, w int) (out []string, fits bool) {
@@ -111,9 +122,9 @@ func (m *model) card(i, w int) (out []string, fits bool) {
 	case f.fixes() && f.State == Open:
 		tag = ink(t.amber).Render("the code changed")
 	}
-	scope := ""
+	scope, opens := "", scopeOf(f.Path)
 	for k := min(from, len(raw)-1); k >= 0; k-- {
-		if scopeLine.MatchString(raw[k]) {
+		if opens.MatchString(raw[k]) {
 			scope = strings.TrimRight(Clean(raw[k]), " {")
 			break
 		}
