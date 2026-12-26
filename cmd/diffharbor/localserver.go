@@ -774,8 +774,7 @@ func uninstall(ctx context.Context, purge bool) error {
 	return nil
 }
 
-// remove removes our containers, with purge the volumes too, and reports whether there was a container. A volume is
-// ours by its label or by the container that had it.
+// remove removes our containers, with purge the volumes with our label too, and reports whether there was a container.
 func (l localServer) remove(ctx context.Context, purge bool) (found bool, err error) {
 	for _, name := range []string{localName, localOld} {
 		c, err := l.find(ctx, name)
@@ -809,8 +808,8 @@ func (l localServer) remove(ctx context.Context, purge bool) (found bool, err er
 	}
 	for _, v := range []string{localData, localCache} {
 		label, err := l.run(ctx, "volume", "inspect", "--format", `{{index .Labels "`+localLabel+`"}}`, v)
-		if err == nil && label != "1" && !found {
-			fmt.Printf("Left the %s volume %s: nothing says it is DiffHarbor's. To delete it: %s volume rm %s\n", l.Runtime, v, l.Runtime, v)
+		if err == nil && label != "1" {
+			fmt.Printf("Left the %s volume %s: DiffHarbor didn't make it. To delete it: %s volume rm %s\n", l.Runtime, v, l.Runtime, v)
 			continue
 		}
 		if _, err := l.run(ctx, "volume", "rm", v); err != nil && !missing(err) { // no -f: Podman's removes containers with it

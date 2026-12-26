@@ -167,6 +167,23 @@ func TestReviewElsewhere(t *testing.T) {
 	if len(*got) != 1 || (*got)[0].Head != "" {
 		t.Fatalf("%+v", *got)
 	}
+	if err := os.WriteFile("a.txt", []byte("1\n"), 0o600); err != nil { // all reverted, on the other server
+		t.Fatal(err)
+	}
+	if r, err := reviewOn(ctx, a, reviewOpts{}, nil); err != nil || r.last != nil {
+		t.Fatalf("%+v %v", r, err)
+	}
+	g, err := openRepo(ctx, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(g.tmp)
+	if last, err := lastReview(g.common, g.branch(ctx)); err != nil || last == nil || last.Server != b.URL {
+		t.Fatalf("a review went over to another server: %+v %v", last, err)
+	}
+	if err := os.WriteFile("a.txt", []byte("2\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	var names []string
 	for _, git := range []string{"git checkout -q --detach && git commit -qam a", "git commit -q --allow-empty -m b"} {
 		if out, err := exec.Command("sh", "-c", git).CombinedOutput(); err != nil {

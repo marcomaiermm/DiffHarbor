@@ -217,7 +217,10 @@ func TestServerUninstall(t *testing.T) {
 			t.Fatal(f, "is still there")
 		}
 	}
-	if err := os.WriteFile(vol, nil, 0o600); err != nil { // someone else's: no label
+	if err := os.WriteFile(vol, nil, 0o600); err != nil { // someone else's: no label, also once our container has used it
+		t.Fatal(err)
+	}
+	if _, err := l.install(ctx, func(string) {}); err != nil {
 		t.Fatal(err)
 	}
 	if err := uninstall(ctx, true); err != nil {

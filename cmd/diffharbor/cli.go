@@ -466,7 +466,7 @@ func reviewOn(ctx context.Context, s target, o reviewOpts, files func([]tui.File
 		log.Printf("no changes against %s", name)
 		if last != nil { // reverted or merged: nothing is open here, what the person decided stays for the next change
 			last.Findings = slices.DeleteFunc(last.Findings, func(f tui.Finding) bool { return f.State == tui.Open })
-			now.Time = time.Now()
+			now.Time, now.Server = time.Now(), last.Server // no server was asked
 			now.Follow(last, review.Carry{})
 			if err := saveReview(now, false); err != nil {
 				log.Printf("the last review stays as it was: %v", err)
