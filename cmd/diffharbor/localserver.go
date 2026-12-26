@@ -47,6 +47,8 @@ const (
 	localData  = localName + "-data"
 	localCache = localName + "-cache"
 	localLabel = "dev.diffharbor.local" // =1; a container without it is never touched
+	// volumeLabel prints a volume's, "" without one.
+	volumeLabel = `{{index .Labels "` + localLabel + `"}}`
 )
 
 // healthWait is how long a new server may take to answer, emulated on arm64 too.
@@ -313,7 +315,7 @@ func (l localServer) install(ctx context.Context, step func(string)) (_ target, 
 	if err != nil {
 		return target{}, err
 	}
-	if err := l.volumes(ctx); err != nil {
+	if err := l.volumes(ctx, cur != nil); err != nil {
 		return target{}, err
 	}
 	if cur != nil {
@@ -349,10 +351,14 @@ func (l localServer) install(ctx context.Context, step func(string)) (_ target, 
 	return s, nil
 }
 
-// volumes makes the server's volumes, with our label: remove deletes no others.
-func (l localServer) volumes(ctx context.Context) error {
+// volumes makes the server's volumes, with our label: remove deletes no others. One that is there without it is
+// somebody else's, unless our container uses it already.
+func (l localServer) volumes(ctx context.Context, used bool) error {
 	for _, v := range []string{localData, localCache} {
-		if _, err := l.run(ctx, "volume", "inspect", v); err == nil {
+		if label, err := l.run(ctx, "volume", "inspect", "--format", volumeLabel, v); err == nil {
+			if label != "1" && !used {
+				return fmt.Errorf("the %s volume %s is there already, and DiffHarbor didn't make it. If nothing needs it, delete it: %s volume rm %s", l.Runtime, v, l.Runtime, v)
+			}
 			continue
 		} else if !missing(err) {
 			return err
@@ -817,7 +823,7 @@ func (l localServer) remove(ctx context.Context, purge bool) (found bool, err er
 		return found, nil
 	}
 	for _, v := range []string{localData, localCache} {
-		label, err := l.run(ctx, "volume", "inspect", "--format", `{{index .Labels "`+localLabel+`"}}`, v)
+		label, err := l.run(ctx, "volume", "inspect", "--format", volumeLabel, v)
 		if err != nil && missing(err) {
 			continue
 		}

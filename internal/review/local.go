@@ -227,6 +227,7 @@ func local(ctx context.Context, in Input, dir, raw string, read func(string) ([]
 	log.Printf("review: risk %s", in.Risk)
 	patches := diff.PatchIDs(raw)
 	var only map[string]bool
+	gone := 0 // files deleted since: they have no patch ID, what still uses them is to be found all the same
 	since, err := e.since(ctx, sb, dir)
 	if ctx.Err() != nil {
 		return Result{}, c, "", ctx.Err()
@@ -234,7 +235,14 @@ func local(ctx context.Context, in Input, dir, raw string, read func(string) ([]
 	if err != nil {
 		log.Println("review: the last one's snapshot is unavailable, reading everything:", err)
 	} else if e.Patches != nil && !e.Full {
-		only = diff.Pushed(e.Patches, patches)
+		if only = diff.Pushed(e.Patches, patches); only != nil {
+			for _, f := range diff.Deleted(since) {
+				if slices.Contains(diff.Deleted(raw), f) {
+					only[f] = true
+					gone++
+				}
+			}
+		}
 	}
 	skip, note := diff.Analyze(raw).Unread(dir, func(p string) bool { return (only == nil || only[p]) && !cfg.Ignored(p) })
 	parts, omitted := diff.Filter(raw, dir, only, func(p string) bool { return skip[p] || cfg.Ignored(p) }, cfg.Parts(large))
@@ -251,7 +259,7 @@ func local(ctx context.Context, in Input, dir, raw string, read func(string) ([]
 		in.Near = e.near(since, raw, only)
 	}
 	files := diff.Paths(strings.Join(parts, ""))
-	c.Files = len(files)
+	c.Files = len(files) + gone
 	c.reviewed(e, patches, nil, nil)
 	if only != nil && len(parts) == 0 { // a rebase, or only files a review leaves out
 		return Result{Comments: []Comment{}}, c, "", nil

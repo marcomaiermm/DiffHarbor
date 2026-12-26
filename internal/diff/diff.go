@@ -187,8 +187,8 @@ func split(f string) []string {
 // file) and what ignore matches; only (nil = all) limits to these paths. It packs files into at most n parts of up to
 // Max each, a file past Max in pieces (split), code before tests, data, bulk code, docs and vendored code, a file next
 // to others of its directory; in a part they keep the diff's order. The last part names the omitted files, also
-// returned (a file with a piece left out too), and with only nil the deleted files: their diffs are no use, what still
-// relies on them is.
+// returned (a file with a piece left out too), and the deleted files, those in only: their diffs are no use, what
+// still relies on them is.
 func Filter(diff, root string, only map[string]bool, ignore func(string) bool, n int) ([]string, []string) {
 	type file struct {
 		i          int
@@ -245,7 +245,7 @@ func Filter(diff, root string, only map[string]bool, ignore func(string) bool, n
 	}
 	var gone []string
 	for _, m := range deleted.FindAllStringSubmatch(diff, -1) {
-		if only == nil && !skipped(m[1]) && (ignore == nil || !ignore(m[1])) {
+		if (only == nil || only[m[1]]) && !skipped(m[1]) && (ignore == nil || !ignore(m[1])) {
 			gone = append(gone, m[1])
 		}
 	}

@@ -222,11 +222,11 @@ func TestServerUninstall(t *testing.T) {
 			t.Fatal(f, "is still there")
 		}
 	}
-	if err := os.WriteFile(vol, nil, 0o600); err != nil { // someone else's: no label, also once our container has used it
+	if err := os.WriteFile(vol, nil, 0o600); err != nil { // someone else's: no label
 		t.Fatal(err)
 	}
-	if _, err := l.install(ctx, func(string) {}); err != nil {
-		t.Fatal(err)
+	if _, err := l.install(ctx, func(string) {}); err == nil || !strings.Contains(err.Error(), "didn't make it") {
+		t.Fatalf("installed over somebody else's volume: %v", err)
 	}
 	if err := uninstall(ctx, true); err != nil {
 		t.Fatal(err)

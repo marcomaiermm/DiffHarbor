@@ -582,6 +582,11 @@ func (m *model) apply() {
 		m.fail("No ready fix here: " + pretty(m.key("copy")) + " copies it as a prompt for your agent")
 		return
 	}
+	if !m.wide() && !m.inText { // the list alone: nobody has seen yet what it writes
+		m.inText, m.scroll = true, 0
+		m.say("This is the fix: " + pretty(m.key("apply")) + " writes it")
+		return
+	}
 	was, is, at, err := m.swap(i, f.Existing, f.Fix, 0)
 	if err != nil {
 		m.fail(err.Error())

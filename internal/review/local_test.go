@@ -294,6 +294,15 @@ func TestLocalAgain(t *testing.T) {
 		t.Fatal(f.calls, r.Comments, c)
 	}
 
+	// a file of the base deleted since, and nothing else
+	if err := os.Remove(filepath.Join(src, "z.md")); err != nil {
+		t.Fatal(err)
+	}
+	f.replies = map[string][]string{"review": {`{"summary":"t","comments":[]}`}}
+	if _, c, _ = run(Earlier{Head: head, Patches: all}); !c.Incremental || c.Files != 1 || !strings.Contains(f.tasks["review"], "1 file(s) deleted: z.md") {
+		t.Fatalf("%+v %s", c, f.tasks["review"])
+	}
+
 	// the cache lost the snapshot: nothing says where the findings are now, so all of it is read
 	f.replies = map[string][]string{"review": {`{"summary":"t","comments":[]}`}}
 	if _, c, _ = run(Earlier{Head: strings.Repeat("0", 40), Patches: all}); c.Incremental || c.Files != 5 {

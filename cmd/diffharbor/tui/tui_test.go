@@ -212,6 +212,20 @@ func TestApplyAsDrawn(t *testing.T) {
 	}
 }
 
+// On a narrow terminal the list hides the card: the first key shows the fix, the next one writes it.
+func TestApplyNarrow(t *testing.T) {
+	m, _ := start(t)
+	m.w = 80
+	m.keys("1", "G", "a")
+	if m.finding(1).State != Open || !m.inText {
+		t.Fatal(m.finding(1).State, m.inText)
+	}
+	m.keys("a")
+	if m.finding(1).State != Applied {
+		t.Fatal(m.note)
+	}
+}
+
 // A line added between a finding and its fix moves the fix alone: undo still finds it after the next review.
 func TestFollowApplied(t *testing.T) {
 	f := Finding{State: Applied, Off: 2}
