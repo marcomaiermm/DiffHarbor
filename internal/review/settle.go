@@ -96,11 +96,12 @@ type split struct {
 	open, fixed []int
 	paths       []string // of the fixed ones
 	addressed   int
+	still       map[int]bool // the fixed ones a reviewer reported again, and verify kept: open as they were
 }
 
 // splitPrior moves in's fixed ones from Prior to Addressed.
 func (in *Input) splitPrior(fixed []int) split {
-	s := split{fixed: fixed, addressed: len(in.Addressed)}
+	s := split{fixed: fixed, addressed: len(in.Addressed), still: map[int]bool{}}
 	var open []Comment
 	in.Addressed = slices.Clone(in.Addressed)
 	for i, c := range in.Prior {
@@ -114,23 +115,26 @@ func (in *Input) splitPrior(fixed []int) split {
 	return s
 }
 
-// join turns r's indexes back into those of the Prior and Addressed splitPrior got. A fixed one a reviewer reported
-// again, and verify kept, stays open as it was, and so does one in a file whose review failed: nobody could.
-func (s split) join(r *Result) {
-	still := map[int]bool{}
-	r.Comments = slices.DeleteFunc(r.Comments, func(c Comment) bool {
+// reopen takes out of cs the ones that report a fixed one again.
+func (s split) reopen(cs []Comment) []Comment {
+	return slices.DeleteFunc(cs, func(c Comment) bool {
 		if c.Again == nil || *c.Again < s.addressed {
 			return false
 		}
-		still[s.fixed[*c.Again-s.addressed]] = true
+		s.still[s.fixed[*c.Again-s.addressed]] = true
 		return true
 	})
+}
+
+// join turns r's indexes back into those of the Prior splitPrior got, and adds the fixed ones. One in a file whose
+// review failed stays open: no reviewer could report it again.
+func (s split) join(r *Result) {
 	var fixed []int
 	for _, i := range r.Fixed {
 		fixed = append(fixed, s.open[i])
 	}
 	for k, i := range s.fixed {
-		if !still[i] && !slices.Contains(r.Failed, s.paths[k]) {
+		if !s.still[i] && !slices.Contains(r.Failed, s.paths[k]) {
 			fixed = append(fixed, i)
 		}
 	}

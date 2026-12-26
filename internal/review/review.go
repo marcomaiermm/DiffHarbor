@@ -512,6 +512,9 @@ func Analyze(ctx context.Context, in Input) (Result, string, error) {
 		wg.Wait()
 	}
 	logMoves(ps)
+	for i := range ps { // before merge, which keeps one finding a line
+		ps[i].r.Comments = earlier.reopen(ps[i].r.Comments)
+	}
 	r, tag, err := merge(ps, m, vm, ci)
 	earlier.join(&r)
 	if len(dead) > 0 {
@@ -700,8 +703,8 @@ func runPart(ctx context.Context, in Input, name string, prompt func(d string) s
 			return true
 		}
 		// A push's review posts no minor finding off the push (Fresh): none is verified for it. Verify only lowers a
-		// severity; one it would have moved onto the push is lost.
-		if in.Near != nil && !Blocks(c.Severity) && !in.Near[fmt.Sprintf("%s:%d", c.Path, c.Line)] {
+		// severity; one it would have moved onto the push is lost. One the settle pass called fixed stays open by it.
+		if back := in.Since != "" && c.Again != nil; !back && in.Near != nil && !Blocks(c.Severity) && !in.Near[fmt.Sprintf("%s:%d", c.Path, c.Line)] {
 			r.OffPush++
 			return true
 		}

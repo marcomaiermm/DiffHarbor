@@ -312,6 +312,19 @@ func TestLocalAgain(t *testing.T) {
 		t.Fatal(f.tasks["review"])
 	}
 
+	// a reviewer sees the settled one still happen: it stays open, though it is minor, off the change and behind another
+	// one on its line
+	again = Earlier{Head: head, Patches: c.Patches, Findings: []Past{{Comment{Path: "a.md", Line: 5, Severity: "minor", Title: "two", Body: "b"}, "open"}}}
+	line(35, "yy")
+	f.replies = map[string][]string{
+		"settle": {`{"findings":[{"i":0,"why":"w","at":"a.md:5","fixed":true}]}`},
+		"review": {`{"summary":"t","comments":[{"path":"a.md","line":5,"severity":"major","title":"new","body":"other"},{"path":"a.md","line":5,"severity":"minor","title":"two","body":"b","again":0}]}`},
+		"verify": {strings.Replace(keep, `"fixed":[0]`, `"fixed":[]`, 1)},
+	}
+	if _, c, head = run(again); len(c.Fixed) > 0 {
+		t.Fatalf("%+v", c)
+	}
+
 	// a file with a change no review has read is read whole
 	line(35, "z")
 	f.replies = map[string][]string{"review": {`{"summary":"t","comments":[]}`}}

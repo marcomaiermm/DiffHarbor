@@ -34,11 +34,13 @@ func TestSplitPrior(t *testing.T) {
 	}
 	// the reviewers: d is fixed too, c still happens, z is back
 	r := Result{Fixed: []int{1}, Comments: []Comment{{Title: "c still", Again: at(2)}, {Title: "z again", Again: at(0)}, {Title: "new"}}}
+	r.Comments = s.reopen(r.Comments)
 	s.join(&r)
 	if !slices.Equal(r.Fixed, []int{0, 3}) || len(r.Comments) != 2 || r.Comments[0].Title != "z again" || *r.Comments[0].Again != 0 {
 		t.Fatalf("%+v", r)
 	}
 	r = Result{Failed: []string{"a.go"}} // no reviewer saw a's file: it stays open
+	s.still = nil
 	if s.join(&r); !slices.Equal(r.Fixed, []int{2}) {
 		t.Fatal(r.Fixed)
 	}
