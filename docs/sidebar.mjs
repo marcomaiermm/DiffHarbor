@@ -38,6 +38,7 @@ export const pages = [
 		label: 'Terminal',
 		items: [
 			{ label: 'The CLI', slug: 'terminal/cli' },
+			{ label: 'The Terminal UI', slug: 'terminal/ui' },
 			{ label: 'Coding Agents', slug: 'terminal/agents' },
 		],
 	},

@@ -6,9 +6,11 @@ import (
 	"diffharbor/internal/job"
 	core "diffharbor/internal/review"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -90,15 +92,15 @@ func TestCLIReview(t *testing.T) {
 	ok := "repo=github.com/o/r&base=" + sha + "&head=" + strings.Repeat("b", 40)
 	var got job.CLI
 	var body string
-	reviewCLI = func(_ context.Context, c job.CLI, progress func(string)) (core.Result, string, error) {
+	reviewCLI = func(_ context.Context, c job.CLI, progress func(string)) (core.Result, job.Carry, string, error) {
 		got = c
 		b, _ := os.ReadFile(c.Bundle)
 		body = string(b)
 		progress("checkout")
 		if c.Base == sha {
-			return core.Result{}, "", job.ErrNeedHistory
+			return core.Result{}, job.Carry{}, "", job.ErrNeedHistory
 		}
-		return core.Result{Comments: []core.Comment{{Path: "a.go", Title: "Leak"}}}, "1 pass", nil
+		return core.Result{Comments: []core.Comment{{Path: "a.go", Title: "Leak"}}}, job.Carry{Patches: map[string]string{"a.go": "1"}}, "1 pass", nil
 	}
 	t.Cleanup(func() { reviewCLI = job.ReviewCLI })
 	forges["github"] = &instanceForge{"api.github.com"}
@@ -156,6 +158,44 @@ func TestCLILearnings(t *testing.T) {
 	} {
 		if r, o := learnings(repo); r != want[0] || o != want[1] {
 			t.Errorf("%s: %q %q, want %q", repo, r, o, want)
+		}
+	}
+}
+
+// The last review comes before the bundle and reaches the job apart from it; a length that doesn't fit is a 400.
+func TestCLIEarlier(t *testing.T) {
+	srv := cliServer(t, "secret")
+	var got job.CLI
+	var bundle string
+	reviewCLI = func(_ context.Context, c job.CLI, _ func(string)) (core.Result, job.Carry, string, error) {
+		b, _ := os.ReadFile(c.Bundle)
+		got, bundle = c, string(b)
+		return core.Result{}, job.Carry{Incremental: true, Fixed: []int{0}}, "", nil
+	}
+	t.Cleanup(func() { reviewCLI = job.ReviewCLI })
+	sha := strings.Repeat("a", 40)
+	send := func(earlier, length string) (int, string) {
+		req, _ := http.NewRequest(http.MethodPost, srv.URL+"/cli/review?repo=local/x&base="+sha+"&head="+sha+"&earlier="+length, strings.NewReader(earlier+"bundle"))
+		req.Header.Set("Authorization", "Bearer secret")
+		resp, err := (&http.Client{Timeout: time.Minute}).Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(b)
+	}
+	e := `{"head":"h","patches":{"a.go":"1"},"findings":[{"comment":{"path":"a.go","title":"Leak"},"state":"open"}]}`
+	code, out := send(e, strconv.Itoa(len(e)))
+	if code != http.StatusOK || bundle != "bundle" || got.Earlier.Patches["a.go"] != "1" || got.Earlier.Findings[0].Comment.Title != "Leak" {
+		t.Fatal(code, bundle, got.Earlier)
+	}
+	if !strings.Contains(out, `"carry":{"patches":null,"incremental":true,"files":0,"fixed":[0]}`) {
+		t.Fatal(out)
+	}
+	for _, n := range []string{"-1", "x", "3", "99999999999", "5000"} {
+		if code, _ := send(e, n); code != http.StatusBadRequest {
+			t.Errorf("earlier=%s: %d", n, code)
 		}
 	}
 }

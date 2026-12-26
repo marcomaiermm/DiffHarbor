@@ -9,7 +9,7 @@ description: Review your local changes in the terminal before you push, on your 
 diffharbor review
 ```
 
-A review takes 3 to 4 minutes. `Ctrl C` stops it, on the server too.
+In a terminal, the review opens in the [terminal UI](/terminal/ui/), where you go through the findings and apply fixes. A review takes 3 to 4 minutes, and one of several thousand lines 10 or more. The next one of the same branch reads only what changed.
 
 ## Installing
 
@@ -21,7 +21,36 @@ curl -fsSL https://marcomaiermm.github.io/DiffHarbor/install.sh | sh
 
 It puts one binary for x86-64 or arm64 into `~/.local/bin` and checks it against the release's checksums. You need neither sudo nor Docker. On Windows, install it in WSL.
 
+Then set it up:
+
+```sh
+diffharbor init
+```
+
+It asks where reviews run, which model they use and which coding agents get the [skill](/terminal/agents/). Run it again to change something, because it offers to keep what works.
+
 `diffharbor update` installs the latest release.
+
+## A Server on Your Machine
+
+Without a team server, the CLI runs one on your machine. `diffharbor init` offers it, or you start it directly:
+
+```sh
+diffharbor server install
+```
+
+It needs Docker or Podman, and no forge. Only your machine reaches the server, on port 3000 or the next free one. Run the command again to upgrade: your data stays, and the old server comes back if the new one doesn't start.
+
+The server takes the [model keys](/host/models/) that are set in your environment and keeps them in a file only you can read. To use a ChatGPT subscription, pick the login in `diffharbor init`.
+
+| Command | What it does |
+| --- | --- |
+| `diffharbor server status` | Shows the version and whether a model is set up. |
+| `diffharbor server logs -f` | Follows the log. |
+| `diffharbor server uninstall` | Removes the server and keeps its data and keys. |
+| `diffharbor server uninstall --purge` | Deletes the data and the keys too. |
+
+The container gets no Docker, so checks that start containers can't run. On arm64 the image is emulated, which is slower. A rootless Podman doesn't start the server after a reboot until you enable that, and `diffharbor server install` prints how.
 
 ## Connecting to a Server
 
@@ -41,23 +70,6 @@ The command asks for the token, checks it and the address, and saves both in you
 
 In CI or for an agent, set `DIFFHARBOR_URL` and `DIFFHARBOR_TOKEN` instead.
 
-## A Server on Your Machine
-
-The Compose file of the [Quick Start](/quick-start/) also works on your own x86-64 machine, without a forge. Delete its `dind` service and the `DOCKER_HOST` line first, unless you have Sysbox. Then change the `ports` line, so that only your machine reaches the server:
-
-```yaml
-    ports: ["127.0.0.1:3000:3000"]
-```
-
-Start it and connect:
-
-```sh
-docker compose up -d
-diffharbor connect http://localhost:3000 --token "$(docker compose exec -T diffharbor cat /data/cli-token)"
-```
-
-The model key in `.env` pays for these reviews too.
-
 ## Choosing What to Review
 
 Without options, you get everything since your branch left the default branch. Uncommitted and untracked files are included.
@@ -67,12 +79,29 @@ Without options, you get everything since your branch left the default branch. U
 | `--uncommitted` | Only what isn't committed. |
 | `--base develop` | Everything since the branch left `develop`. |
 
+## Reviewing Again
+
+The CLI remembers the last review of each branch. The next one reads only the files that changed since, and says which earlier findings are fixed. If nothing changed, you get the last review again at once, without a model.
+
+What you did with a finding counts too: one you skipped doesn't come back.
+
+Such a review misses a defect that your change causes in a file you left alone. Before a merge, read everything again:
+
+```sh
+diffharbor review --full
+```
+
+If a quarter of the files left the change, the CLI reviews everything on its own. A server older than the CLI always does.
+
+The reviews are in `~/.local/state/diffharbor`, readable only for you, for 90 days. `diffharbor show` opens the last one of the branch.
+
 ## Output
 
-The findings are grouped by file, and the file with the worst one comes first. What is [out of scope](/review/out-of-scope/) comes last, with the text for an issue. Progress goes to stderr.
+In a pipe or with `--plain`, the CLI prints the review. The findings are grouped by file, and the file with the worst one comes first. What is [out of scope](/review/out-of-scope/) comes last, with the text for an issue. Progress goes to stderr, and `Ctrl C` stops the review on the server too.
 
 | Option | What it does |
 | --- | --- |
+| `--plain` | Text, also in a terminal. |
 | `--json` | The whole review as one JSON object. |
 | `--agent` | One JSON object per finding and line, then a summary. See [Coding Agents](/terminal/agents/). |
 

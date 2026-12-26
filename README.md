@@ -100,7 +100,7 @@ jobs:
 
 ```sh
 curl -fsSL https://marcomaiermm.github.io/DiffHarbor/install.sh | sh
-diffharbor connect https://<host> --token <the server's DATA_DIR/cli-token>
+diffharbor init     # a server here or one you have, a model, your coding agents
 diffharbor review
 ```
 

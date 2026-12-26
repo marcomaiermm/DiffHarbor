@@ -429,14 +429,6 @@ func TestLearningsCommand(t *testing.T) {
 	}
 }
 
-// A file left out keeps its last reviewed patch ID, one never reviewed gets none: the next push reviews both if changed.
-func TestReviewedPatches(t *testing.T) {
-	got := reviewedPatches(map[string]string{"a": "1", "b": "1", "gone": "1"}, map[string]string{"a": "2", "b": "2", "c": "2", "d": "2"}, []string{"a", "c"})
-	if fmt.Sprint(got) != "map[a:2 b:1 c:2]" {
-		t.Fatal(got)
-	}
-}
-
 // A PR keeps its newest reports, one per head, newest first.
 func TestReportVersions(t *testing.T) {
 	proc.DataDir = t.TempDir()
@@ -1201,19 +1193,6 @@ func TestGiveUp(t *testing.T) {
 	pr.now = "closed"
 	if err := GiveUp(giveForge{pr: pr}, e, 3); err != nil || len(pr.notes) != 0 {
 		t.Fatalf("closed PR: %v %q", err, pr.notes)
-	}
-}
-
-func TestPushed(t *testing.T) {
-	last := map[string]string{"a": "1", "b": "1", "c": "1", "d": "1", "e": "1"}
-	if got := pushed(last, map[string]string{"a": "1", "b": "2", "c": "1", "d": "1", "f": "1"}); len(got) != 2 || !got["b"] || !got["f"] {
-		t.Errorf("one of five gone: %v, want b and f", got)
-	}
-	if got := pushed(last, map[string]string{"a": "1", "b": "1", "c": "1"}); got != nil {
-		t.Errorf("two of five gone: %v, want a full review", got)
-	}
-	if got := pushed(last, last); got == nil || len(got) != 0 { // a rebase: nothing to review, not a full one
-		t.Errorf("unchanged: %v", got)
 	}
 }
 

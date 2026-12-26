@@ -343,10 +343,18 @@ type Input struct {
 	Risk        diff.Risk     // the host's class of the whole PR diff: a pass with when "risky" runs on a risky one only
 	Guide       bool          // ask for Result.Flow and Decisions
 	PriorFlow   []Step        // with Guide: the last full review's reading order, which the new one keeps where it fits
+	Step        func(string)  // told how far the review is, from several parts at once; nil: nobody watches
 	repros      *atomic.Int32 // the repro tests this review ran, of maxRepros
 	reproSlot   chan struct{} // one repro runs at a time: parts share the checkout
 	split       bool          // and with Guide for Result.Split: the PR reaches review.json's suggest_split
 	other       bool          // another finder than the first: findingsSchema
+}
+
+// step tells who watches how far the review is.
+func (in Input) step(format string, args ...any) {
+	if in.Step != nil {
+		in.Step(fmt.Sprintf(format, args...))
+	}
 }
 
 // Analyze is the pipeline: checks + history as hints, then per part a review pass and a verification pass on its findings.
@@ -442,13 +450,16 @@ func Analyze(ctx context.Context, in Input) (Result, string, error) {
 	in.repros, in.reproSlot = new(atomic.Int32), make(chan struct{}, 1)
 	ps := make([]part, len(in.Parts))
 	if len(in.Parts) == 1 {
+		in.step("reading the change")
 		// One pass over the whole diff: about the findings of parts at a third fewer tokens, so only a diff past
 		// diff.Max splits.
 		prompt := func(d string) string { return head + fmt.Sprintf("## Diff\n\n```diff\n%s\n```\n", d) }
 		ps[0] = runPart(ctx, in, "", prompt, in.Parts[0], fs, vm, sem)
 	} else {
+		in.step("reading the change in %d parts, %d at a time", len(in.Parts), partsAtOnce)
 		// One pass per part: each reads its files closely and its context stays small.
 		var wg sync.WaitGroup
+		var ended atomic.Int32
 		for k, d := range in.Parts {
 			wg.Go(func() {
 				defer proc.Recovered(func(err error) { ps[k] = part{err: err, files: diff.Paths(d)} })
@@ -471,6 +482,7 @@ func Analyze(ctx context.Context, in Input) (Result, string, error) {
 						head, strings.Join(files, "\n"), k+1, len(in.Parts), d) + others
 				}
 				ps[k] = runPart(ctx, in, strconv.Itoa(k+1), prompt, d, fs, vm, sem)
+				in.step("%d of %d parts done", ended.Add(1), len(in.Parts))
 			})
 		}
 		wg.Wait()
@@ -671,6 +683,11 @@ func runPart(ctx context.Context, in Input, name string, prompt func(d string) s
 		return false
 	})
 	log.Printf("review%s: %d finding(s) to verify", name, len(r.Comments)) // progress: a run takes minutes
+	if name == "" {
+		in.step("checking %d finding(s) against the code", len(r.Comments))
+	} else {
+		in.step("part %s read, checking %d finding(s) against the code", name, len(r.Comments))
+	}
 	if len(r.Comments) == 0 && len(r.Fixed) == 0 {
 		return part{r: r}
 	}

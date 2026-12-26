@@ -1,12 +1,12 @@
-// GitHub/GitLab webhook -> checks + Pi review + Pi verification -> one PR review with inline comments. Stdlib and golang.org/x/tools (VTA).
+// GitHub/GitLab webhook -> checks + Pi review + Pi verification -> one PR review with inline comments. Stdlib, golang.org/x/tools (VTA) and Charm (the CLI's terminal UI).
 //
-//	diffharbor       serve on :3000
+//	diffharbor serve serve on :3000; diffharbor alone does too without a terminal or with DATA_DIR set
 //	diffharbor login log in to a model subscription (ChatGPT/Codex) in Pi, stored in $DATA_DIR/pi
 //	diffharbor dry   review `git diff HEAD` of cwd, print JSON
 //	diffharbor stats [repo] print what became of the findings of closed PRs, per repo: owner/repo, gitlab/group/project
 //	diffharbor ci    review the PR of the GitHub Actions or GitLab CI job it runs in
 //	diffharbor vta   the calls VTA resolves in the Go module of cwd (report runs it)
-//	diffharbor review|skill|update|version  the CLI for the dev loop, see cli.go
+//	diffharbor init|review|connect|server|skill|update|version  the CLI for the dev loop, see cli.go
 //	go test         self-check
 package main
 
@@ -135,7 +135,11 @@ func main() {
 		}
 		return
 	}
-	if len(os.Args) > 1 && cli(os.Args[1], os.Args[2:]) { // the CLI's: review, skill, update, version
+	cmd := ""
+	if len(os.Args) > 1 {
+		cmd = os.Args[1]
+	}
+	if cli(cmd, os.Args[min(2, len(os.Args)):]) { // the CLI's, see usage
 		return
 	}
 	log.Printf("diffharbor %s", version)
