@@ -23,7 +23,13 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 			else target.removeAttribute('tabindex');
 		}
 	});
-	document.querySelectorAll('.expressive-code pre > code').forEach((code) => scrolls.observe(code));
+	const measure = () =>
+		document.querySelectorAll('.expressive-code pre > code').forEach((code) => {
+			scrolls.unobserve(code);
+			scrolls.observe(code); // calls back once, also without a change in size
+		});
+	measure();
+	document.fonts.addEventListener('loadingdone', measure); // the font changes how wide the code is, not its box
 
 	// Pagefind builds its field later, and names it only by a title.
 	const search = document.querySelector('site-search dialog');
