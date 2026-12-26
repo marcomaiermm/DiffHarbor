@@ -426,7 +426,7 @@ func Reviewed(last, now map[string]string, reviewed []string) map[string]string 
 }
 
 // Moved tells where a line of the old side of d sits on its new side: the file, renamed or not, and the line. A line d
-// removes goes to the one that took its place.
+// removes goes to the one that took its place: the second removed to the second added, those past the last one to it.
 func Moved(d string) func(path string, line int) (string, int) {
 	type hunk struct{ from, to, line int } // old lines [from, to) and the new line after them
 	type file struct {
@@ -446,7 +446,16 @@ func Moved(d string) func(path string, line int) (string, int) {
 		at := &file{name: p, lines: map[int]int{}}
 		files[old] = at
 		o, n, in := 0, 0, false
+		var cut []int // the lines removed last, and where the ones added for them start
+		put := 0
+		settle := func() {
+			for k, l := range cut {
+				at.lines[l] = put + min(k, max(n-put-1, 0))
+			}
+			cut = nil
+		}
 		end := func(from int) {
+			settle()
 			if in {
 				at.ends = append(at.ends, hunk{from, o, n})
 			}
@@ -471,10 +480,14 @@ func Moved(d string) func(path string, line int) (string, int) {
 			}
 			switch l[0] {
 			case ' ':
+				settle()
 				at.lines[o] = n
 				o, n = o+1, n+1
 			case '-':
-				at.lines[o] = n
+				if cut == nil {
+					put = n
+				}
+				cut = append(cut, o)
 				o++
 			case '+':
 				n++

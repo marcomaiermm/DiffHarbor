@@ -269,7 +269,8 @@ func TestServerInstallNotSaved(t *testing.T) {
 
 func TestPicked(t *testing.T) {
 	env := map[string]string{"ANTHROPIC_API_KEY": "k"}
-	if got := picked(env, providers(env)...); !strings.HasPrefix(got["REVIEW_MODEL"], "anthropic/") || !strings.HasPrefix(got["FALLBACK_MODEL"], "anthropic/") || got["ANTHROPIC_API_KEY"] != "k" {
+	if got := picked(env, providers(env)...); !strings.HasPrefix(got["REVIEW_MODEL"], "anthropic/") || !strings.HasPrefix(got["VERIFY_MODEL"], "anthropic/") ||
+		!strings.HasPrefix(got["FALLBACK_MODEL"], "anthropic/") || !strings.HasPrefix(got["FALLBACK_VERIFY_MODEL"], "anthropic/") || got["ANTHROPIC_API_KEY"] != "k" {
 		t.Fatal(got)
 	}
 	env["DEEPSEEK_API_KEY"] = "k"

@@ -55,7 +55,7 @@ type Past struct {
 // Carry is what a review leaves for the next one, and what became of Earlier.Findings, by their index.
 type Carry struct {
 	Patches     map[string]string `json:"patches"`               // of the files reviewed so far
-	Unread      []string          `json:"unread,omitempty"`      // files whose change no review has read yet: too large, a failed part
+	Unread      []string          `json:"unread,omitempty"`      // files whose change no review has read yet: too large, a failed part; deleted ones too
 	Incremental bool              `json:"incremental,omitempty"` // only what changed was reviewed
 	Files       int               `json:"files"`                 // how many files this review read
 	Fixed       []int             `json:"fixed,omitempty"`       // open ones the code settles now, or whose file left the diff
@@ -227,7 +227,9 @@ func local(ctx context.Context, in Input, dir, raw string, read func(string) ([]
 	log.Printf("review: risk %s", in.Risk)
 	patches := diff.PatchIDs(raw)
 	var only map[string]bool
-	gone := 0 // files deleted since: they have no patch ID, what still uses them is to be found all the same
+	// The deleted files to look for uses of. They have no patch ID: an incremental review takes those deleted since,
+	// and those whose part failed.
+	gone := slices.DeleteFunc(diff.Deleted(raw), func(f string) bool { return cfg.Ignored(f) || diff.Skip(f) })
 	since, err := e.since(ctx, sb, dir)
 	if ctx.Err() != nil {
 		return Result{}, c, "", ctx.Err()
@@ -235,13 +237,13 @@ func local(ctx context.Context, in Input, dir, raw string, read func(string) ([]
 	if err != nil {
 		log.Println("review: the last one's snapshot is unavailable, reading everything:", err)
 	} else if e.Patches != nil && !e.Full {
-		if only = diff.Pushed(e.Patches, patches); only != nil {
-			for _, f := range diff.Deleted(since) {
-				if slices.Contains(diff.Deleted(raw), f) {
-					only[f] = true
-					gone++
-				}
-			}
+		only = diff.Pushed(e.Patches, patches)
+	}
+	if only != nil {
+		anew := slices.Concat(diff.Deleted(since), e.Unread)
+		gone = slices.DeleteFunc(gone, func(f string) bool { return !slices.Contains(anew, f) })
+		for _, f := range gone {
+			only[f] = true
 		}
 	}
 	skip, note := diff.Analyze(raw).Unread(dir, func(p string) bool { return (only == nil || only[p]) && !cfg.Ignored(p) })
@@ -259,7 +261,7 @@ func local(ctx context.Context, in Input, dir, raw string, read func(string) ([]
 		in.Near = e.near(since, raw, only)
 	}
 	files := diff.Paths(strings.Join(parts, ""))
-	c.Files = len(files) + gone
+	c.Files = len(files) + len(gone)
 	c.reviewed(e, patches, nil, nil)
 	if only != nil && len(parts) == 0 { // a rebase, or only files a review leaves out
 		return Result{Comments: []Comment{}}, c, "", nil
@@ -300,8 +302,12 @@ func local(ctx context.Context, in Input, dir, raw string, read func(string) ([]
 			c.Back, r.Comments[i].Again = append(c.Back, addressed[*a]), nil
 		}
 	}
+	failed := len(r.Failed) > 0
 	r.Failed = append(r.Failed, omitted...) // a file with a piece left out is one of files too
 	c.reviewed(e, patches, files, r.Failed)
+	if failed { // perhaps the part that was to look for them
+		c.Unread = append(c.Unread, gone...)
+	}
 	return r, c, stats, nil
 }
 

@@ -51,7 +51,7 @@ type Finding struct {
 	FollowUp bool  `json:"follow_up,omitempty"` // out of the change's scope
 	Earlier  bool  `json:"earlier,omitempty"`   // from a review before the last one
 	Old      bool  `json:"old,omitempty"`       // settled before the last review: kept for the next one, not shown
-	Off      int   `json:"off,omitempty"`       // Applied: the lines from its line to where the fix was written
+	Off      int   `json:"off,omitempty"`       // Applied: the lines from its line to where the fix was written, both in the file as reviewed
 }
 
 // off is Off, 0 once the fix is taken back.

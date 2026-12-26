@@ -456,10 +456,27 @@ func (m *model) onward() {
 
 // line is where finding i is now: fixes applied above it since the review moved it.
 func (m *model) line(i int) int {
-	f := m.finding(i)
-	n := f.Line
+	n := m.finding(i).Line
+	return n + m.shift(i, n, false)
+}
+
+// shift is how far the fixes applied since the review, finding i's aside, moved a line of its file: one of the file
+// as reviewed, with now one as it is now.
+func (m *model) shift(i, line int, now bool) int {
+	var above []*Finding
 	for j := range m.r.Findings {
-		if o := m.finding(j); j != i && o.State == Applied && !o.Old && o.Path == f.Path && o.Line < f.Line {
+		if o := m.finding(j); j != i && o.State == Applied && !o.Old && o.Path == m.finding(i).Path {
+			above = append(above, o)
+		}
+	}
+	slices.SortStableFunc(above, func(a, b *Finding) int { return a.Line + a.Off - b.Line - b.Off })
+	n := 0
+	for _, o := range above {
+		at := o.Line + o.Off
+		if now {
+			at += n
+		}
+		if at < line {
 			n += strings.Count(o.Fix, "\n") - strings.Count(o.Existing, "\n")
 		}
 	}
@@ -570,7 +587,10 @@ func (m *model) write(path, from, to string) error {
 }
 
 // fixAt is the line finding i's fix was written to.
-func (m *model) fixAt(i int) int { return m.line(i) + m.finding(i).Off }
+func (m *model) fixAt(i int) int {
+	n := m.finding(i).Line + m.finding(i).Off
+	return n + m.shift(i, n, false)
+}
 
 func (m *model) apply() {
 	i := m.sel()
@@ -593,7 +613,7 @@ func (m *model) apply() {
 		return
 	}
 	old, fix := f.Existing, f.Fix
-	f.Existing, f.Fix, f.Off = was, is, at-m.line(i) // for undo
+	f.Existing, f.Fix, f.Off = was, is, at-m.shift(i, at, true)-f.Line // for undo
 	if !m.decide(i, Applied) {
 		if _, _, _, err := m.swap(i, is, was, at); err != nil {
 			m.fail("Not saved, and the fix is still in the file: " + err.Error())

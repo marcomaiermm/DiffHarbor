@@ -130,8 +130,12 @@ func TestEarlier(t *testing.T) {
 		return Comment{Path: path, Line: line, Title: title, Fix: "code"}
 	}
 	e := Earlier{Patches: map[string]string{"a.go": "1", "gone.go": "1"}, Findings: []Past{
-		{at("a.go", "open", 5), "open"}, {at("gone.go", "left", 1), "open"}, {at("a.go", "done", 9), "fixed"},
-		{at("a.go", "no", 9), "declined"}, {at("a.go", "later", 9), "followup"}, {at("a.go", "stays", 1), "open"},
+		{at("a.go", "open", 5), "open"},
+		{at("gone.go", "left", 1), "open"},
+		{at("a.go", "done", 9), "fixed"},
+		{at("a.go", "no", 9), "declined"},
+		{at("a.go", "later", 9), "followup"},
+		{at("a.go", "stays", 1), "open"},
 	}}
 	moved := func(p string, l int) (string, int) {
 		if l == 5 {
@@ -299,13 +303,19 @@ func TestLocalAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.replies = map[string][]string{"review": {`{"summary":"t","comments":[]}`}}
-	if _, c, _ = run(Earlier{Head: head, Patches: all}); !c.Incremental || c.Files != 1 || !strings.Contains(f.tasks["review"], "1 file(s) deleted: z.md") {
+	if _, c, head = run(Earlier{Head: head, Patches: all}); !c.Incremental || c.Files != 1 || !strings.Contains(f.tasks["review"], "1 file(s) deleted: z.md") {
+		t.Fatalf("%+v %s", c, f.tasks["review"])
+	}
+	// deleted before the last review, whose part for it failed: looked for again, and then done
+	f.tasks = nil
+	f.replies = map[string][]string{"review": {`{"summary":"t","comments":[]}`}}
+	if _, c, _ = run(Earlier{Head: head, Patches: all, Unread: []string{"z.md"}}); !strings.Contains(f.tasks["review"], "1 file(s) deleted: z.md") || len(c.Unread) > 0 {
 		t.Fatalf("%+v %s", c, f.tasks["review"])
 	}
 
 	// the cache lost the snapshot: nothing says where the findings are now, so all of it is read
 	f.replies = map[string][]string{"review": {`{"summary":"t","comments":[]}`}}
-	if _, c, _ = run(Earlier{Head: strings.Repeat("0", 40), Patches: all}); c.Incremental || c.Files != 5 {
+	if _, c, _ = run(Earlier{Head: strings.Repeat("0", 40), Patches: all}); c.Incremental || c.Files != 6 {
 		t.Fatalf("%+v", c)
 	}
 
@@ -321,6 +331,15 @@ func TestLocalAgain(t *testing.T) {
 	}
 	f.replies = map[string][]string{"review": {`{"summary":"t","comments":[]}`}}
 	if r, c, _ = run(Earlier{}); !slices.Contains(r.Failed, "y.go") || !slices.Contains(c.Unread, "y.go") || slices.Contains(c.Unread, "x.go") {
+		t.Fatal(r.Failed, c.Unread)
+	}
+
+	// two parts and one fails: perhaps the one that was to look for uses of the deleted file
+	if err := os.Remove(filepath.Join(src, "review.json")); err != nil {
+		t.Fatal(err)
+	}
+	f.replies = map[string][]string{"review1": {`{"summary":"t","comments":[]}`}}
+	if r, c, _ = run(Earlier{}); !slices.Equal(r.Failed, []string{"y.go"}) || !slices.Contains(c.Unread, "z.md") {
 		t.Fatal(r.Failed, c.Unread)
 	}
 }

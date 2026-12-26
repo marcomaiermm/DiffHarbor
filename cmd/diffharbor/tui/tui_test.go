@@ -212,6 +212,41 @@ func TestApplyAsDrawn(t *testing.T) {
 	}
 }
 
+// A fix moves what stands below the place it was written to, not below its finding, and moves with the fixes above it.
+func TestShift(t *testing.T) {
+	m, _ := start(t)
+	at := func(line int, was, is string) Finding {
+		return Finding{Comment: review.Comment{Path: "a.go", Line: line, Existing: was, Fix: is}, State: Open}
+	}
+	m.r.Findings = []Finding{at(3, "five", "FIVE\nFIVE"), at(4, "four", "FOUR"), at(1, "one", "ONE\nONE")}
+	f := filepath.Join(m.host.Dir, "a.go")
+	const src = "one\ntwo\nthree\nfour\nfive\n"
+	if err := os.WriteFile(f, []byte(src), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m.build()
+	do := func(i int, act func()) {
+		t.Helper()
+		m.cur = slices.IndexFunc(m.rows, func(r row) bool { return r.idx == i })
+		act()
+	}
+	do(0, m.apply)
+	if m.finding(0).Off != 2 || m.line(1) != 4 {
+		t.Fatal(m.finding(0).Off, m.line(1), m.note)
+	}
+	do(2, m.apply)
+	if m.fixAt(0) != 6 || m.line(1) != 5 {
+		t.Fatal(m.fixAt(0), m.line(1))
+	}
+	do(1, m.apply)
+	do(0, m.undo)
+	do(2, m.undo)
+	do(1, m.undo)
+	if b, _ := os.ReadFile(f); string(b) != src {
+		t.Fatalf("%q", b)
+	}
+}
+
 // On a narrow terminal the list hides the card: the first key shows the fix, the next one writes it.
 func TestApplyNarrow(t *testing.T) {
 	m, _ := start(t)

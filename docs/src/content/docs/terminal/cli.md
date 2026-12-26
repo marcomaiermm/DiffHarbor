@@ -93,7 +93,7 @@ Such a review misses a defect that your change causes in a file you left alone. 
 diffharbor review --full
 ```
 
-If a quarter of the files left the change, the CLI reviews everything on its own. It also does after you connect to another server. A server older than the CLI always reviews everything.
+If a quarter of the files left the change, the CLI reviews everything on its own. It also does after you connect to a server at another address. A server older than the CLI always reviews everything.
 
 The reviews are in `~/.local/state/diffharbor`, readable only for you, for 90 days. `diffharbor show` opens the last one of the branch.
 

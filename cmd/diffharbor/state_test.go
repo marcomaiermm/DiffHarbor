@@ -114,6 +114,7 @@ func TestReviewAgain(t *testing.T) {
 	}
 	meanwhile = func() { // the person decides while it runs
 		second.last.Findings[3].State = tui.Skipped
+		second.last.Findings[1].State, second.last.Findings[1].Off = tui.Applied, 2
 		if err := saveReview(second.last, true); err != nil {
 			t.Error(err)
 		}
@@ -124,6 +125,9 @@ func TestReviewAgain(t *testing.T) {
 	}
 	if third.last.Findings[3].State != tui.Skipped {
 		t.Fatalf("the decision is lost: %+v", third.last.Findings)
+	}
+	if f := third.last.Findings[1]; f.State != tui.Applied || f.Line+f.Off != 9 {
+		t.Fatalf("a fix written meanwhile moved like its finding: %+v", f)
 	}
 	if e := (*got)[2]; e.Findings[0].State != "fixed" {
 		t.Fatalf("a settled finding goes along as %q", e.Findings[0].State)

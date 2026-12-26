@@ -510,6 +510,11 @@ func reviewOn(ctx context.Context, s target, o reviewOpts, files func([]tui.File
 		now.Patches, now.Unread, now.Incremental, now.Read = res.carry.Patches, res.carry.Unread, res.carry.Incremental, res.carry.Files
 		if e != nil {
 			if cur, err := readReview(f); err == nil && cur != nil && cur.Time.Equal(last.Time) { // what the person decided meanwhile
+				for i, c := range cur.Findings { // applied since it was sent: where to is known, the server only knows about the finding
+					if c.State == tui.Applied && last.Findings[i].State != tui.Applied {
+						delete(res.carry.Moved, i)
+					}
+				}
 				last = cur
 			}
 			now.Follow(last, *res.carry)
