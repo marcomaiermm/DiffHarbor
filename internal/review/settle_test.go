@@ -1,7 +1,12 @@
 package review
 
 import (
+	"context"
+	"diffharbor/internal/proc"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -34,14 +39,47 @@ func TestSplitPrior(t *testing.T) {
 	}
 	// the reviewers: d is fixed too, c still happens, z is back
 	r := Result{Fixed: []int{1}, Comments: []Comment{{Title: "c still", Again: at(2)}, {Title: "z again", Again: at(0)}, {Title: "new"}}}
-	r.Comments = s.reopen(r.Comments)
-	s.join(&r)
+	var back []int
+	r.Comments, back = in.reopened(r.Comments)
+	s.join(&r, []part{{}, {back: back}})
 	if !slices.Equal(r.Fixed, []int{0, 3}) || len(r.Comments) != 2 || r.Comments[0].Title != "z again" || *r.Comments[0].Again != 0 {
 		t.Fatalf("%+v", r)
 	}
 	r = Result{Failed: []string{"a.go"}} // no reviewer saw a's file: it stays open
-	s.still = nil
-	if s.join(&r); !slices.Equal(r.Fixed, []int{2}) {
+	if s.join(&r, nil); !slices.Equal(r.Fixed, []int{2}) {
 		t.Fatal(r.Fixed)
+	}
+}
+
+// A settled finding a reviewer reports again stays open whatever keeps the report from being posted: another part owns
+// the line, or verify puts it below min_severity.
+func TestSettledStaysOpen(t *testing.T) {
+	const md = "diff --git a/a.md b/a.md\n--- a/a.md\n+++ b/a.md\n@@ -1 +1,2 @@\n x\n+y\n"
+	bmd := strings.ReplaceAll(md, "a.md", "b.md")
+	for name, again := range map[string]string{
+		"another part's line": `"path":"b.md","line":2,"severity":"major"`,
+		"below the floor":     `"path":"a.md","line":2,"severity":"minor"`,
+		"lowered below it":    `"path":"a.md","line":2,"severity":"major"`,
+	} {
+		sb := &proc.Sandbox{Dir: t.TempDir()}
+		if err := os.MkdirAll(sb.Repo(), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(sb.Repo(), "a.md"), []byte("x\ny\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		f := &fakeAgent{replies: map[string][]string{
+			"settle":  {`{"findings":[{"i":0,"at":"a.md:1","fixed":true}]}`},
+			"review1": {`{"summary":"s","comments":[{"title":"t","body":"b","again":0,` + again + `}]}`},
+			"verify1": {`{"verdicts":[{"i":0,"keep":true,"evidence":"seen","trigger":"x"}],"fixed":[]}`},
+			"review2": {`{"summary":"s","comments":[]}`},
+		}}
+		r, _, err := Analyze(context.Background(), Input{
+			Agent: f, Sandbox: sb, Parts: []string{md, bmd}, Since: md, Settings: Settings{pkgSettings: pkgSettings{MinSeverity: "major"}},
+			Prior: []Comment{{Path: "a.md", Line: 1, Severity: "major", Title: "t", Body: "b"}},
+		})
+		if err != nil || len(r.Fixed) > 0 || len(r.Comments) > 0 || !slices.Contains(f.calls, "verify1") {
+			t.Errorf("%s: %+v %v %v", name, r, f.calls, err)
+		}
 	}
 }

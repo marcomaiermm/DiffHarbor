@@ -349,6 +349,7 @@ type Input struct {
 	reproSlot   chan struct{} // one repro runs at a time: parts share the checkout
 	split       bool          // and with Guide for Result.Split: the PR reaches review.json's suggest_split
 	other       bool          // another finder than the first: findingsSchema
+	settledAt   int           // from here on Addressed holds what the settle pass called fixed (splitPrior)
 }
 
 // hasLine reports whether the checkout has a line a model cites, read as root: a symlink stays in the checkout.
@@ -512,11 +513,8 @@ func Analyze(ctx context.Context, in Input) (Result, string, error) {
 		wg.Wait()
 	}
 	logMoves(ps)
-	for i := range ps { // before merge, which keeps one finding a line
-		ps[i].r.Comments = earlier.reopen(ps[i].r.Comments)
-	}
 	r, tag, err := merge(ps, m, vm, ci)
-	earlier.join(&r)
+	earlier.join(&r, ps)
 	if len(dead) > 0 {
 		tag += " · no installs: " + strings.Join(dead, ", ") + " unreachable"
 	}
@@ -617,6 +615,7 @@ type part struct {
 	rechecked   int      // the steps of its blocking findings that no line showed, asked about again
 	moved       int      // of kept: those verify put on another line or file
 	regraded    int      // of kept: those verify gave another severity
+	back        []int    // the settled findings its reviewer reported again, by index in Addressed
 	err         error
 }
 
@@ -695,6 +694,9 @@ func runPart(ctx context.Context, in Input, name string, prompt func(d string) s
 		return (slices.Contains(mine, path) || !slices.Contains(all, path)) && (here[at] || !every[at])
 	}
 	r.Comments = slices.DeleteFunc(r.Comments, func(c Comment) bool { // before verify: it costs
+		if in.settledOne(c) { // not posted, so no filter of what is posted counts
+			return false
+		}
 		if !owns(c.Path, c.Line) {
 			log.Printf("review%s dropped %s:%d %s: another part's file", name, c.Path, c.Line, c.Title)
 			return true
@@ -703,8 +705,8 @@ func runPart(ctx context.Context, in Input, name string, prompt func(d string) s
 			return true
 		}
 		// A push's review posts no minor finding off the push (Fresh): none is verified for it. Verify only lowers a
-		// severity; one it would have moved onto the push is lost. One the settle pass called fixed stays open by it.
-		if back := in.Since != "" && c.Again != nil; !back && in.Near != nil && !Blocks(c.Severity) && !in.Near[fmt.Sprintf("%s:%d", c.Path, c.Line)] {
+		// severity; one it would have moved onto the push is lost.
+		if in.Near != nil && !Blocks(c.Severity) && !in.Near[fmt.Sprintf("%s:%d", c.Path, c.Line)] {
 			r.OffPush++
 			return true
 		}
@@ -766,7 +768,10 @@ func runPart(ctx context.Context, in Input, name string, prompt func(d string) s
 	if err != nil || !ok {
 		log.Printf("verification failed, posting unverified: %v %q", err, text.Tail(out))
 		r.Fixed = nil // resolving threads needs proof
-		return part{r: r, found: len(r.Comments)}
+		p := part{found: len(r.Comments)}
+		r.Comments, p.back = in.reopened(r.Comments)
+		p.r = r
+		return p
 	}
 	checked, rechecked := recheck(ctx, in, name, sys, vm, sem, kept)
 	if len(checked) > 0 { // the same verdicts, with what the re-check found
@@ -775,6 +780,7 @@ func runPart(ctx context.Context, in Input, name string, prompt func(d string) s
 	for _, c := range dropped {
 		log.Printf("verify dropped %s:%d %s: %s", c.Path, c.Line, c.Title, c.Evidence)
 	}
+	kept, back := in.reopened(kept)
 	held(sem, func() { reproduce(ctx, in, kept) })
 	// lowered below min_severity (a refuted repro too), or to a nit past the nits' cap
 	kept = capped(slices.DeleteFunc(kept, func(c Comment) bool { return !in.Settings.Keep(c) }))
@@ -788,8 +794,8 @@ func runPart(ctx context.Context, in Input, name string, prompt func(d string) s
 	if len(rejected) > 0 && len(kept) > 0 {
 		kept, dropped = repeats(ctx, in, name, vm, sys, sem, kept, dropped, rejected)
 	}
-	log.Printf("verify%s: kept %d of %d", name, len(kept), len(r.Comments))
-	p := part{r: r, found: len(r.Comments), kept: len(kept), verified: true, rechecked: rechecked}
+	log.Printf("verify%s: kept %d of %d", name, len(kept)+len(back), len(r.Comments))
+	p := part{r: r, found: len(r.Comments), kept: len(kept) + len(back), verified: true, rechecked: rechecked, back: back}
 	p.moved, p.regraded = moves(kept)
 	p.r.Fixed, p.r.Comments, p.r.Dropped = fixed, kept, dropped
 	return p

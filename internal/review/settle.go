@@ -91,17 +91,17 @@ func settled(reply string, n int, has func(path string, line int) bool) (fixed [
 }
 
 // split is where Prior's findings went once the settle pass answered, by their index in it: the open ones stay, the
-// fixed ones stand behind the addressed ones Addressed had, so a reviewer who sees one still happen reports it again.
+// fixed ones stand in Addressed from Input.settledAt on, so a reviewer who sees one still happen reports it again.
 type split struct {
 	open, fixed []int
 	paths       []string // of the fixed ones
-	addressed   int
-	still       map[int]bool // the fixed ones a reviewer reported again, and verify kept: open as they were
+	settledAt   int
 }
 
 // splitPrior moves in's fixed ones from Prior to Addressed.
 func (in *Input) splitPrior(fixed []int) split {
-	s := split{fixed: fixed, addressed: len(in.Addressed), still: map[int]bool{}}
+	in.settledAt = len(in.Addressed)
+	s := split{fixed: fixed, settledAt: in.settledAt}
 	var open []Comment
 	in.Addressed = slices.Clone(in.Addressed)
 	for i, c := range in.Prior {
@@ -115,26 +115,32 @@ func (in *Input) splitPrior(fixed []int) split {
 	return s
 }
 
-// reopen takes out of cs the ones that report a fixed one again.
-func (s split) reopen(cs []Comment) []Comment {
-	return slices.DeleteFunc(cs, func(c Comment) bool {
-		if c.Again == nil || *c.Again < s.addressed {
+// settledOne reports whether c is a finding the settle pass called fixed, reported again.
+func (in Input) settledOne(c Comment) bool { return c.Again != nil && *c.Again >= in.settledAt }
+
+// reopened takes the settled ones out of cs, back is their index in Addressed: they stay open as they were, and aren't
+// posted anew.
+func (in Input) reopened(cs []Comment) (rest []Comment, back []int) {
+	rest = slices.DeleteFunc(cs, func(c Comment) bool {
+		if !in.settledOne(c) {
 			return false
 		}
-		s.still[s.fixed[*c.Again-s.addressed]] = true
+		back = append(back, *c.Again)
 		return true
 	})
+	return rest, back
 }
 
-// join turns r's indexes back into those of the Prior splitPrior got, and adds the fixed ones. One in a file whose
-// review failed stays open: no reviewer could report it again.
-func (s split) join(r *Result) {
+// join turns r's indexes back into those of the Prior splitPrior got, and adds the fixed ones no part of ps reported
+// again. One in a file whose review failed stays open too: the reviewer to see it is missing.
+func (s split) join(r *Result, ps []part) {
 	var fixed []int
 	for _, i := range r.Fixed {
 		fixed = append(fixed, s.open[i])
 	}
 	for k, i := range s.fixed {
-		if !s.still[i] && !slices.Contains(r.Failed, s.paths[k]) {
+		again := slices.ContainsFunc(ps, func(p part) bool { return slices.Contains(p.back, s.settledAt+k) })
+		if !again && !slices.Contains(r.Failed, s.paths[k]) {
 			fixed = append(fixed, i)
 		}
 	}
