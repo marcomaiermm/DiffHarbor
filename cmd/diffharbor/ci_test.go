@@ -74,8 +74,8 @@ func TestGitHubEvent(t *testing.T) {
 	}
 }
 
-// A Forgejo Actions run's payload is Forgejo's webhook: a fork's PR and a label skip, another event and no
-// FORGEJO_TOKEN are errors before any call.
+// A Forgejo Actions run's payload is Forgejo's webhook: a push reviews, a re-run asks for a full review; a fork's PR
+// and a label skip, another event and no FORGEJO_TOKEN are errors before any call.
 func TestForgejoEvent(t *testing.T) {
 	dir := t.TempDir()
 	payload := func(action string, head int) string {
@@ -88,7 +88,7 @@ func TestForgejoEvent(t *testing.T) {
 	}
 	run := map[string]string{
 		"GITHUB_EVENT_NAME": "pull_request", "GITHUB_EVENT_PATH": payload("synchronized", 7),
-		"GITHUB_SERVER_URL": "https://fj", "GITHUB_REPOSITORY": "o/r", "GITHUB_RUN_NUMBER": "4",
+		"GITHUB_RUN_ATTEMPT": "1", "GITHUB_SERVER_URL": "https://fj", "GITHUB_REPOSITORY": "o/r", "GITHUB_RUN_NUMBER": "4",
 	}
 	for name, env := range map[string]map[string]string{
 		"fork":    with(run, "GITHUB_EVENT_PATH", payload("synchronized", 8)),
@@ -100,6 +100,12 @@ func TestForgejoEvent(t *testing.T) {
 	}
 	if _, _, err := ciForgejo(envOf(with(run, "GITHUB_EVENT_NAME", "pull_request_target")), forgejo.Config{Token: "t"}); err == nil || skipped(err) != "" {
 		t.Errorf("a pull_request_target run doesn't fail: %v", err)
+	}
+	if e, err := forgejoEvent(envOf(run)); err != nil || e.Repository.FullName != "o/r" || e.Action != "synchronize" {
+		t.Errorf("a push: %+v %v", e, err)
+	}
+	if e, err := forgejoEvent(envOf(with(run, "GITHUB_RUN_ATTEMPT", "2"))); err != nil || e.Action != "manual" {
+		t.Errorf("a re-run: %+v %v", e, err)
 	}
 	if _, _, err := ciForgejo(envOf(run), forgejo.Config{}); err == nil || skipped(err) != "" {
 		t.Errorf("no token: %v", err)

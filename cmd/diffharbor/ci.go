@@ -163,21 +163,9 @@ func onForgejo(env func(string) string) platform {
 
 // ciForgejo is the forge on FORGEJO_TOKEN, a bot user's token in a secret: what it posts is that user's.
 func ciForgejo(env func(string) string, cfg forgejo.Config) (forge.Forge, *forge.Event, error) {
-	if n := env("GITHUB_EVENT_NAME"); n != "pull_request" {
-		return nil, nil, fmt.Errorf("a %s run: diffharbor ci reviews pull_request runs (pull_request_target would hand a fork's code your secrets)", n)
-	}
-	b, err := os.ReadFile(env("GITHUB_EVENT_PATH"))
+	e, err := forgejoEvent(env)
 	if err != nil {
 		return nil, nil, err
-	}
-	e, err := forgejo.Read("pull_request", b)
-	switch {
-	case err != nil:
-		return nil, nil, fmt.Errorf("GITHUB_EVENT_PATH: %w", err)
-	case e == nil || !server.Reviews(e):
-		return nil, nil, skip("Nothing to review on this run's event.")
-	case e.PullRequest.Head.Repo.ID != e.Repository.ID:
-		return nil, nil, skip("A fork's PR: its run gets no secrets and a read-only token, so it isn't reviewed.")
 	}
 	if cfg.Token == "" {
 		return nil, nil, errors.New("FORGEJO_TOKEN is empty: a bot user's access token (write:repository, write:issue, read:user) in a secret, in the step's env")
@@ -188,6 +176,33 @@ func ciForgejo(env func(string) string, cfg forgejo.Config) (forge.Forge, *forge
 		return nil, nil, err
 	}
 	return h, e, nil
+}
+
+// forgejoEvent is the PR of a Forgejo Actions run: its event payload is Forgejo's webhook. A skip says why the run
+// isn't one to review.
+func forgejoEvent(env func(string) string) (*forge.Event, error) {
+	if n := env("GITHUB_EVENT_NAME"); n != "pull_request" {
+		return nil, fmt.Errorf("a %s run: diffharbor ci reviews pull_request runs (pull_request_target would hand a fork's code your secrets)", n)
+	}
+	b, err := os.ReadFile(env("GITHUB_EVENT_PATH"))
+	if err != nil {
+		return nil, err
+	}
+	e, err := forgejo.Read("pull_request", b)
+	switch {
+	case err != nil:
+		return nil, fmt.Errorf("GITHUB_EVENT_PATH: %w", err)
+	case e == nil || !server.Reviews(e):
+		return nil, skip("Nothing to review on this run's event.")
+	case e.PullRequest.Head.Repo.ID != e.Repository.ID:
+		return nil, skip("A fork's PR: its run gets no secrets and a read-only token, so it isn't reviewed.")
+	}
+	// Forgejo counts a job's attempts, but runners before v12.1.0 hand the job 1 or nothing: a re-run there reviews as
+	// a first run would.
+	if n, _ := strconv.Atoi(env("GITHUB_RUN_ATTEMPT")); n > 1 {
+		e.Action = "manual" // a re-run asks for a review, as `@bot review` does on the server
+	}
+	return e, nil
 }
 
 // ciGitHub is the forge on the run's token, the action's token input or GITHUB_TOKEN: what it posts is
