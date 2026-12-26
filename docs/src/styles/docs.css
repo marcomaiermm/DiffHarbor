@@ -53,6 +53,11 @@
 	--sl-color-hairline-light: var(--rule);
 	--sl-color-hairline-shade: var(--rule);
 
+	/* The caution box. Starlight picks its colours by data-theme, which it sets only when the page loads. */
+	--sl-color-orange-low: light-dark(#fdf1d8, #2c2719);
+	--sl-color-orange: var(--program);
+	--sl-color-orange-high: var(--program);
+
 	--side: clamp(0.5rem, calc(50vw - 33rem), 4rem);
 }
 
@@ -129,10 +134,10 @@ a.pill {
 	letter-spacing: -0.005em;
 	line-height: 1.25rem;
 	text-decoration: none;
-	transition: opacity 0.1s;
+	transition: background 0.1s;
 }
 a.pill:hover {
-	opacity: 0.85;
+	background: color-mix(in srgb, var(--accent) 88%, var(--ink));
 }
 
 /* Search button: an icon on a phone, a field above the sidebar on a desktop */
@@ -194,6 +199,7 @@ a.pill:hover {
 .pages .sections {
 	margin: 0 0 0.375rem 0.25rem;
 	font-size: 0.8125rem;
+	line-height: 1.25; /* a link is 24px high, enough to hit */
 }
 .pages .sections li {
 	position: relative;
@@ -323,6 +329,9 @@ main h1 svg {
 	overflow-x: auto;
 	scrollbar-width: none;
 }
+.expressive-code pre > code:focus-visible {
+	outline-offset: -2px; /* the block cuts off what is outside */
+}
 .expressive-code pre > code .ec-line .code {
 	padding-inline-end: 0;
 }
@@ -403,6 +412,9 @@ site-search dialog::backdrop {
 	outline: none;
 	font-size: 1.125rem;
 }
+#starlight__search input.pagefind-ui__search-input:focus {
+	border-bottom-color: var(--accent);
+}
 #starlight__search .pagefind-ui__result .pagefind-ui__result-title,
 #starlight__search .pagefind-ui__result .pagefind-ui__result-nested {
 	border-radius: 0.625rem;
@@ -422,7 +434,9 @@ site-search dialog::backdrop {
 }
 #starlight__search .pagefind-ui__result-link {
 	font-weight: 400;
-	outline: none;
+}
+#starlight__search .pagefind-ui__result-link:focus-visible {
+	outline: 2px solid var(--accent);
 }
 /* The page is the label of its sections. */
 #starlight__search .pagefind-ui__result-inner:has(.pagefind-ui__result-nested) > .pagefind-ui__result-title {

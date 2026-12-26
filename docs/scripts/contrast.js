@@ -1,5 +1,6 @@
 // Run in the browser on a page, in both colour schemes: every text whose
 // contrast with what is behind it is below 4.5 to 1. An empty list is good.
+// Starlight sets data-theme only when a page loads, so the colours have to fit with either value.
 (() => {
 	const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
 	const rgba = (color) => {
@@ -21,7 +22,11 @@
 	};
 	const low = new Map();
 	let checked = 0;
-	for (const el of document.querySelectorAll('body *')) {
+	const { dataset } = document.documentElement;
+	const { theme } = dataset;
+	const texts = [...document.querySelectorAll('body *')];
+	for (const [set, el] of ['light', 'dark'].flatMap((set) => texts.map((el) => [set, el]))) {
+		if (dataset.theme !== set) dataset.theme = set;
 		if (![...el.childNodes].some((n) => n.nodeType === 3 && n.data.trim()) || !el.checkVisibility()) continue;
 		const back = behind(el);
 		const text = over(rgba(getComputedStyle(el).color), back);
@@ -30,5 +35,6 @@
 		checked++;
 		if (ratio < 4.5) low.set(`${el.tagName}.${el.className}`, `${ratio.toFixed(2)} ${el.textContent.trim().slice(0, 30)}`);
 	}
+	dataset.theme = theme;
 	return JSON.stringify({ dark: matchMedia('(prefers-color-scheme: dark)').matches, checked, low: [...low] });
 })();
