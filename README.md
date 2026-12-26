@@ -85,7 +85,7 @@ jobs:
   diffharbor:
     runs-on: ubuntu-latest
     steps:
-      - uses: marcomaiermm/DiffHarbor@v0.21.2
+      - uses: marcomaiermm/DiffHarbor@v0.22.0
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 ```
