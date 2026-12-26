@@ -34,7 +34,7 @@ run) if [ -e crash ]; then json false > c-diffharbor-local; else json true > c-d
 logs) echo "fatal: bad key sk-secret-1234" >&2 ;;
 exec) case "$*" in *cli-token) echo tok ;; *auth.json) [ -e loggedin ] ;; esac ;;
 volume) v="v-$(last "$@")"; [ "$2" = create ] && { echo 1 > "$v"; exit; }; [ -e "$v" ] || { echo "Error: no such volume $v" >&2; exit 1; }
-  if [ "$2" = inspect ]; then cat "$v"; else rm "$v"; fi ;;
+  if [ "$2" = inspect ]; then [ ! -e busy ] && cat "$v"; else rm "$v"; fi ;;
 esac
 `
 
@@ -228,6 +228,15 @@ func TestServerUninstall(t *testing.T) {
 	}
 	if _, err := os.Stat(vol); err != nil {
 		t.Fatal("a volume that isn't ours was deleted")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "busy"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := uninstall(ctx, true); err == nil {
+		t.Fatal("no error for a volume that can't be inspected")
+	}
+	if _, err := os.Stat(vol); err != nil {
+		t.Fatal("a volume was deleted without knowing whose it is")
 	}
 }
 

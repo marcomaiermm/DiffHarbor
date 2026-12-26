@@ -808,15 +808,20 @@ func (l localServer) remove(ctx context.Context, purge bool) (found bool, err er
 	}
 	for _, v := range []string{localData, localCache} {
 		label, err := l.run(ctx, "volume", "inspect", "--format", `{{index .Labels "`+localLabel+`"}}`, v)
-		if err == nil && label != "1" {
+		if err != nil && missing(err) {
+			continue
+		}
+		if err != nil { // whose it is stays unknown
+			return found, err
+		}
+		if label != "1" {
 			fmt.Printf("Left the %s volume %s: DiffHarbor didn't make it. To delete it: %s volume rm %s\n", l.Runtime, v, l.Runtime, v)
 			continue
 		}
-		if _, err := l.run(ctx, "volume", "rm", v); err != nil && !missing(err) { // no -f: Podman's removes containers with it
+		if _, err := l.run(ctx, "volume", "rm", v); err != nil { // no -f: Podman's removes containers with it
 			return found, err
-		} else if err == nil {
-			fmt.Printf("Deleted the %s volume %s.\n", l.Runtime, v)
 		}
+		fmt.Printf("Deleted the %s volume %s.\n", l.Runtime, v)
 	}
 	return found, nil
 }
