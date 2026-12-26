@@ -338,7 +338,7 @@ func FallbackFor(model, name string) string {
 			fm = r.Review
 		}
 	}
-	if (strings.HasPrefix(name, "verify") || strings.HasPrefix(name, "cards") || slices.Contains([]string{"brief", "gates", "check"}, name)) && fm != "" {
+	if (strings.HasPrefix(name, "verify") || strings.HasPrefix(name, "cards") || slices.Contains([]string{"brief", "gates", "check", "settle"}, name)) && fm != "" {
 		return cmp.Or(FallbackVerifyModel, VerifyFor(fm), fm)
 	}
 	return fm
@@ -388,6 +388,21 @@ func Object(text string, v any) bool {
 	}
 	text = text[i : j+1]
 	return json.Unmarshal([]byte(text), v) == nil || json.Unmarshal([]byte(slip.ReplaceAllString(text, "$1$2")), v) == nil
+}
+
+// Broken says why Object can't read the reply, with the text around the place where it stops being JSON.
+func Broken(reply string) string {
+	i, j := strings.Index(reply, "{"), strings.LastIndex(reply, "}")
+	if i < 0 || j < i {
+		return "no object in it"
+	}
+	reply = reply[i : j+1]
+	err := json.Unmarshal([]byte(reply), new(any))
+	if se := (*json.SyntaxError)(nil); errors.As(err, &se) {
+		at := int(se.Offset)
+		return fmt.Sprintf("%v at %q", err, reply[max(0, at-60):min(len(reply), at+20)])
+	}
+	return "not the fields asked for"
 }
 
 // Pass is what one pass used, summed over its Pi session's model turns. Model is the provider/id that answered, more

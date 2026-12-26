@@ -338,6 +338,7 @@ type Input struct {
 	Addressed   []Comment         // resolved ones a commit fixed (forge.Thread.Addressed): one may come back
 	Closed      []Comment         // the other resolved ones: declined, or settled in their thread
 	Noted       []Comment         // the follow-ups earlier reviews of the PR noted
+	Since       string            // the diff since the review that reported Prior: a pass of its own says which of them it fixed; "" = the reviewers do
 	Near        map[string]bool   // a push's review: the "path:line" it touched. Fresh's drop then runs before verify too, on the reviewer's line and severity
 	Settings    Settings
 	Risk        diff.Risk     // the host's class of the whole PR diff: a pass with when "risky" runs on a risky one only
@@ -348,6 +349,27 @@ type Input struct {
 	reproSlot   chan struct{} // one repro runs at a time: parts share the checkout
 	split       bool          // and with Guide for Result.Split: the PR reaches review.json's suggest_split
 	other       bool          // another finder than the first: findingsSchema
+}
+
+// hasLine reports whether the checkout has a line a model cites, read as root: a symlink stays in the checkout.
+func (in Input) hasLine(p string, line int) bool {
+	if !filepath.IsLocal(p) {
+		return false
+	}
+	root, err := in.Sandbox.Pinned()
+	if err != nil {
+		root, err = os.OpenRoot(in.Sandbox.Repo()) // not pinned: a test's checkout
+	}
+	if err != nil {
+		return false
+	}
+	defer root.Close()
+	b, err := diff.ReadIn(root, p, 16<<20) // the agent can leave a huge file in the checkout
+	n := bytes.Count(b, []byte("\n"))
+	if len(b) > 0 && b[len(b)-1] != '\n' {
+		n++ // a last line without its newline
+	}
+	return err == nil && line >= 1 && line <= n
 }
 
 // step tells who watches how far the review is.
@@ -383,6 +405,8 @@ func Analyze(ctx context.Context, in Input) (Result, string, error) {
 	if slices.ContainsFunc(files, in.Settings.LeftToCI) {
 		ci = in.Settings.CITests
 	}
+	vm := cmp.Or(verify, agent.PassModel(rm, cmp.Or(map[string]string{"high": "high"}[lvl], "medium")))
+	settled := in.settle(ctx, vm)
 	var hints strings.Builder
 	dead := checks.Unreachable(ctx, in.Registries)
 	found, tests := checks.Run(ctx, in.Sandbox, in.Checks, patch, files, in.Settings.RunsTests, in.Settings.InstallScripts, in.Registries, dead)
@@ -422,6 +446,7 @@ func Analyze(ctx context.Context, in Input) (Result, string, error) {
 			seam = seams(ctx, in.Sandbox, repo, mods, in.Parts)
 		}
 	}
+	earlier := in.splitPrior(settled())
 	if len(in.Prior) > 0 {
 		fmt.Fprintf(&hints, "## Earlier findings, still open (report the ones the code now fixes in \"fixed\")\n\n%s", findings(in.Prior, nil))
 	}
@@ -444,7 +469,6 @@ func Analyze(ctx context.Context, in Input) (Result, string, error) {
 		commits = "## Commits\n\n" + text.Truncate(in.Commits, 4000) + "\n\n"
 	}
 	head := fmt.Sprintf("# %s\n\n%s\n\n%s%s%s%s", in.Title, text.Truncate(in.Body, 2000), commits, in.Ticket, docsBlock(in.Docs), hints.String())
-	vm := cmp.Or(verify, agent.PassModel(rm, cmp.Or(map[string]string{"high": "high"}[lvl], "medium")))
 	log.Printf("review: %d part(s) with %s, verified by %s", len(in.Parts), m, vm)
 	sem := make(chan struct{}, partsAtOnce)
 	in.repros, in.reproSlot = new(atomic.Int32), make(chan struct{}, 1)
@@ -489,6 +513,7 @@ func Analyze(ctx context.Context, in Input) (Result, string, error) {
 	}
 	logMoves(ps)
 	r, tag, err := merge(ps, m, vm, ci)
+	earlier.join(&r)
 	if len(dead) > 0 {
 		tag += " · no installs: " + strings.Join(dead, ", ") + " unreachable"
 	}
@@ -719,26 +744,7 @@ func runPart(ctx context.Context, in Input, name string, prompt func(d string) s
 	var kept, dropped []Comment
 	var fixed []int
 	var ok bool
-	repo := in.Sandbox.Repo()
-	has := func(p string, line int) bool { // the verifier's citations, read as root: a symlink stays in the checkout
-		if !filepath.IsLocal(p) {
-			return false
-		}
-		root, err := in.Sandbox.Pinned()
-		if err != nil {
-			root, err = os.OpenRoot(repo) // not pinned: a test's checkout
-		}
-		if err != nil {
-			return false
-		}
-		defer root.Close()
-		b, err := diff.ReadIn(root, p, 16<<20) // the agent can leave a huge file in the checkout
-		n := bytes.Count(b, []byte("\n"))
-		if len(b) > 0 && b[len(b)-1] != '\n' {
-			n++ // a last line without its newline
-		}
-		return err == nil && line >= 1 && line <= n
-	}
+	has := in.hasLine
 	sys := verifySystem + in.Trusted
 	if slices.ContainsFunc(diff.Paths(block), in.Settings.RunsTests) {
 		sys = verifySystem + reproSystem + in.Trusted
@@ -872,6 +878,10 @@ func repeats(ctx context.Context, in Input, name, vm, sys string, sem chan struc
 		if ok = i != nil && *i >= 0 && *i < len(kept); ok {
 			rep = append(rep, *i)
 		}
+	}
+	slices.Sort(rep)
+	if rep = slices.Compact(rep); len(rep) > len(rejected) { // more than there are threads to repeat: it misread the task
+		ok = false
 	}
 	if !ok {
 		log.Printf("verify%s repeats failed, keeping all: %v %q", name, err, text.Tail(out))
@@ -1027,7 +1037,7 @@ func reviewPass(ctx context.Context, in Input, name, prompt, m string, again boo
 		r, ok = parse(out)
 	}
 	if !ok {
-		return r, fmt.Errorf("review returned no JSON, ends with %q", text.Tail(out))
+		return r, fmt.Errorf("review returned no JSON (%s), ends with %q", agent.Broken(out), text.Tail(out))
 	}
 	r.Comments = designed(r.Comments, in.Settings)
 	if again { // the second look is for missed defects: the design findings and follow-ups are the first look's, and take no slot here

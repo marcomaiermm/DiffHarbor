@@ -151,6 +151,32 @@ func (e Earlier) near(since, raw string, only map[string]bool) map[string]bool {
 	return near
 }
 
+// sinceNote tells the reviewers what Earlier.unread left out.
+const sinceNote = "\n\nReviewed before: of files read then, the diff shows only what changed since. `git diff refs/base -- <file>` shows a file's whole change where you need it."
+
+// unread is raw with only what changed since the last review of each file it read, and sinceNote if that is less. A
+// file no review read stays whole, and all do when the base moved.
+func (e Earlier) unread(ctx context.Context, sb *proc.Sandbox, dir, since, raw string) (toRead, note string) {
+	if !e.onBase(ctx, sb, dir) {
+		return raw, ""
+	}
+	anew := map[string]string{}
+	diff.EachFile(since, func(p, f string) {
+		if e.Patches[p] != "" && !slices.Contains(e.Unread, p) {
+			anew[p] = f
+		}
+	})
+	var out strings.Builder
+	diff.EachFile(raw, func(p, f string) {
+		if s := anew[p]; s != "" && len(s) < len(f) {
+			f, note = s, sinceNote
+		}
+		out.WriteString(f)
+	})
+	diff.EachDeleted(raw, func(_, f string) { out.WriteString(f) })
+	return out.String(), note
+}
+
 // since is the diff from the last review's snapshot, "" without a last review. An error when the snapshot is gone, as
 // after the cache was emptied: nothing says then where the earlier findings are now.
 func (e Earlier) since(ctx context.Context, sb *proc.Sandbox, dir string) (string, error) {
@@ -164,6 +190,16 @@ func (e Earlier) since(ctx context.Context, sb *proc.Sandbox, dir string) (strin
 		return "", err
 	}
 	return Since(ctx, sb, e.Head, "")
+}
+
+// onBase reports whether the last review's snapshot has the base of this one: what changed since is the branch's own
+// then. After a rebase or a merge it is the base's too.
+func (e Earlier) onBase(ctx context.Context, sb *proc.Sandbox, dir string) bool {
+	if e.Head == "" {
+		return false
+	}
+	_, err := gitIn(ctx, sb, dir, nil, "merge-base", "--is-ancestor", "refs/base", e.Head)
+	return err == nil
 }
 
 // The step that says how much a review reads. The CLI tells by it whether the review is incremental.
@@ -247,7 +283,11 @@ func local(ctx context.Context, in Input, dir, raw string, read func(string) ([]
 		}
 	}
 	skip, note := diff.Analyze(raw).Unread(dir, func(p string) bool { return (only == nil || only[p]) && !cfg.Ignored(p) })
-	parts, omitted := diff.Filter(raw, dir, only, func(p string) bool { return skip[p] || cfg.Ignored(p) }, cfg.Parts(large))
+	toRead, short := raw, ""
+	if only != nil {
+		toRead, short = e.unread(ctx, sb, dir, since, raw)
+	}
+	parts, omitted := diff.Filter(toRead, dir, only, func(p string) bool { return skip[p] || cfg.Ignored(p) }, cfg.Parts(large))
 	if len(parts) > 0 {
 		parts[len(parts)-1] += note
 	}
@@ -255,6 +295,8 @@ func local(ctx context.Context, in Input, dir, raw string, read func(string) ([]
 	if learnings != nil {
 		learned, declined = learnings(cfg.Learnings)
 	}
+	in.Since = since
+	in.Body += short
 	prior, addressed := e.earlier(&in, patches, diff.Moved(since), err == nil, &c)
 	c.Incremental = only != nil
 	if only != nil && since != "" {

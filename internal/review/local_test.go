@@ -273,6 +273,9 @@ func TestLocalAgain(t *testing.T) {
 	if strings.Contains(f.tasks["review"], "b.md\n@@") {
 		t.Fatal("the review read a file that didn't change")
 	}
+	if d := f.tasks["review"]; !strings.Contains(d, "+new") || strings.Contains(d, "+40\n") || !strings.Contains(d, "Reviewed before") {
+		t.Fatal("not only what changed since:", d)
+	}
 
 	// fixed in one place and there anew in another, in the same words
 	again := Earlier{Head: head, Patches: c.Patches, Findings: []Past{{Comment{Path: "a.md", Line: 4, Severity: "major", Title: "on it", Body: "b"}, "open"}}}
@@ -290,6 +293,40 @@ func TestLocalAgain(t *testing.T) {
 	r, c, head = run(again)
 	if len(r.Comments) != 1 || r.Comments[0].Line != 35 {
 		t.Fatalf("%+v %+v", r.Comments, c)
+	}
+
+	// a pass of its own settles them: the reviewer says nothing about them, and gets only the one still open as such
+	again = Earlier{Head: head, Patches: c.Patches, Findings: []Past{
+		{Comment{Path: "a.md", Line: 4, Severity: "major", Title: "one", Body: "b"}, "open"}, {Comment{Path: "a.md", Line: 35, Severity: "major", Title: "two", Body: "b"}, "open"},
+	}}
+	line(35, "y")
+	f.replies = map[string][]string{
+		"settle": {`{"findings":[{"i":0,"why":"w","at":"a.md:4","fixed":false},{"i":1,"why":"w","at":"a.md:35","fixed":true}]}`},
+		"review": {`{"summary":"t","comments":[]}`},
+	}
+	_, c, head = run(again)
+	if !slices.Equal(c.Fixed, []int{1}) || !strings.Contains(f.tasks["settle"], "+y") {
+		t.Fatalf("%+v %s", c, f.tasks["settle"])
+	}
+	if open, fixed, _ := strings.Cut(f.tasks["review"], "## Earlier findings, fixed"); !strings.Contains(open, "· one") || strings.Contains(open, "· two") || !strings.Contains(fixed, "· two") {
+		t.Fatal(f.tasks["review"])
+	}
+
+	// a file with a change no review has read is read whole
+	line(35, "z")
+	f.replies = map[string][]string{"review": {`{"summary":"t","comments":[]}`}}
+	_, c, head = run(Earlier{Head: head, Patches: c.Patches, Unread: []string{"a.md"}})
+	if d := f.tasks["review"]; !strings.Contains(d, "+z") || !strings.Contains(d, "+1\n") || strings.Contains(d, "Reviewed before") {
+		t.Fatal("an unread file cut:", d)
+	}
+
+	// after a rebase what changed since is the base's too: read whole
+	base = sh("git checkout -q -b up " + base + "; echo u > u.md; git add .; git commit -q -m up; git checkout -q diffharbor; git rebase -q up; git rev-parse up")
+	line(36, "r")
+	f.replies = map[string][]string{"review": {`{"summary":"t","comments":[]}`}}
+	_, c, head = run(Earlier{Head: head, Patches: c.Patches})
+	if d := f.tasks["review"]; !c.Incremental || !strings.Contains(d, "+r") || !strings.Contains(d, "+1\n") || strings.Contains(d, "Reviewed before") {
+		t.Fatal("cut after a rebase:", d)
 	}
 
 	all := c.Patches

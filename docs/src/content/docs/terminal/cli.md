@@ -83,11 +83,11 @@ Without options, you get everything since your branch left the default branch. U
 
 ## Reviewing Again
 
-The CLI remembers the last review of each branch. The next one reads only the files that changed since, and says which earlier findings are fixed. If nothing changed, you get the last review again at once, without a model.
+The CLI remembers the last review of each branch. The next one reads only what changed since, and says which earlier findings are fixed. After a rebase or a merge it reads the changed files whole. If nothing changed, you get the last review again at once, without a model.
 
 What you did with a finding counts too: one you skipped doesn't come back.
 
-Such a review misses a defect that your change causes in a file you left alone. Before a merge, read everything again:
+Such a review can miss a defect that your change causes in code you left alone. Before a merge, read everything again:
 
 ```sh
 diffharbor review --full

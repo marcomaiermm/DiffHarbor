@@ -244,6 +244,12 @@ func TestAnalyze(t *testing.T) {
 	if len(r.Comments) != 1 || !slices.Equal(r.Fixed, []int{0}) || strings.Join(calls, ",") != "review,review again,verify" {
 		t.Fatalf("confirmed fix: %+v %v %v", r.Comments, r.Fixed, calls)
 	}
+	two := `{"summary":"","comments":[{"path":"a.md","line":1,"severity":"minor","title":"t","body":"b"},{"path":"a.md","line":2,"severity":"minor","title":"u","body":"b"}],"fixed":[0]}`
+	f = &fakeAgent{replies: map[string][]string{"review": {two}, "verify": {`{"verdicts":[{"i":0,"keep":true},{"i":1,"keep":true}],"fixed":[]}`}, "verify repeats": {`{"repeats":[0,1]}`}}}
+	r, _, err := Analyze(context.Background(), Input{Agent: f, Sandbox: &proc.Sandbox{Dir: t.TempDir()}, Parts: []string{md}, Prior: []Comment{{Path: "a.md", Line: 1, Body: "race"}}})
+	if err != nil || len(r.Comments) != 2 || !slices.Contains(f.calls, "verify repeats") { // two can't both repeat one thread
+		t.Fatalf("more repeats than threads: %+v %v %v", r.Comments, f.calls, err)
+	}
 	for _, bad := range []string{"no json", `{"repeats":[null]}`, `{"repeats":[0,99]}`, `{"repeats":[-1]}`} {
 		r, calls = fixedRun(map[string][]string{"verify": {`{"verdicts":[{"i":0,"keep":true}],"fixed":[]}`}, "verify repeats": {bad}})
 		if len(r.Comments) != 1 || len(r.Dropped) != 0 || strings.Join(calls, ",") != "review,review again,verify,verify repeats" {

@@ -305,3 +305,16 @@ func TestObject(t *testing.T) {
 		t.Errorf("sound reply read as %+v", v)
 	}
 }
+
+func TestBroken(t *testing.T) {
+	for reply, want := range map[string]string{
+		"I could not do it.":          "no object in it",
+		`{"comments":{}}`:             "not the fields asked for",
+		`{"body":"a \d b","n":1}`:     `at "{\"body\":\"a \\d b\",\"n\":1}"`,
+		"see {x}\n{\"summary\":\"\"}": `at "{x}\n{\"summary\":\"\"}"`,
+	} {
+		if got := Broken(reply); !strings.HasSuffix(got, want) {
+			t.Errorf("%q: %s", reply, got)
+		}
+	}
+}
