@@ -246,7 +246,7 @@ func showPretty(w io.Writer, r review.Result, settled, width int) error {
 	}
 	b.WriteString("\n")
 	if len(r.Failed) > 0 {
-		b.WriteString(bad.Render("✗ Not reviewed, the review of their part failed: ") + strings.Join(r.Failed, ", ") + "\n")
+		b.WriteString(bad.Render("✗ Not reviewed, too large or their part failed: ") + strings.Join(r.Failed, ", ") + "\n")
 	}
 	if len(cs) == 0 {
 		b.WriteString(good.Render("✓") + " No findings.\n")

@@ -283,8 +283,8 @@ func runArgs(image string, port int, envFile, arch string) []string {
 }
 
 // install runs the image of the CLI's version, waits until it is healthy and saves the connection. An installed
-// server is replaced, its volumes and keys stay; it comes back when the new one doesn't get healthy.
-func (l localServer) install(ctx context.Context, step func(string)) (target, error) {
+// server is replaced, its volumes and keys stay; it comes back, with its keys, when the new one doesn't get healthy.
+func (l localServer) install(ctx context.Context, step func(string)) (_ target, err error) {
 	if err := l.usable(ctx); err != nil {
 		return target{}, err
 	}
@@ -299,7 +299,17 @@ func (l localServer) install(ctx context.Context, step func(string)) (target, er
 	if err := l.pull(ctx, image, step); err != nil {
 		return target{}, err
 	}
-	envFile, keys, err := storeKeys(l.Env)
+	envFile, err := keysFile()
+	if err != nil {
+		return target{}, err
+	}
+	old, none := os.ReadFile(envFile) //nolint:gosec // the user's config
+	defer func() {
+		if err != nil && none == nil { // else the next install takes a provider that never worked
+			err = errors.Join(err, proc.WriteAtomic(envFile, old))
+		}
+	}()
+	_, keys, err := storeKeys(l.Env)
 	if err != nil {
 		return target{}, err
 	}

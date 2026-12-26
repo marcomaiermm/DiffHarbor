@@ -525,12 +525,12 @@ func (m *model) swap(i int, old, now string, at int) (was, is string, line int, 
 	if err != nil {
 		return "", "", 0, err
 	}
-	out := strings.Join(slices.Concat(src[:p.from], p.lines, src[p.to:]), "\n")
-	return strings.Join(src[p.from:p.to], "\n"), strings.Join(p.lines, "\n"), p.from + 1, m.write(path, out)
+	from, to := strings.Join(src, "\n"), strings.Join(slices.Concat(src[:p.from], p.lines, src[p.to:]), "\n")
+	return strings.Join(src[p.from:p.to], "\n"), strings.Join(p.lines, "\n"), p.from + 1, m.write(path, from, to)
 }
 
-// write replaces a file of the checkout as a whole: a full disk leaves the old one.
-func (m *model) write(path, text string) error {
+// write makes a file of the checkout that reads from read to, as a whole: a full disk leaves the old one.
+func (m *model) write(path, from, to string) error {
 	root, err := os.OpenRoot(m.host.Dir)
 	if err != nil {
 		return err
@@ -540,7 +540,7 @@ func (m *model) write(path, text string) error {
 	if err != nil {
 		return err
 	}
-	if !fi.Mode().IsRegular() || fi.Mode().Perm()&0o200 == 0 {
+	if !fi.Mode().IsRegular() || fi.Mode().Perm()&0o222 == 0 {
 		return fmt.Errorf("%s is no file to write to", path)
 	}
 	tmp := fmt.Sprintf("%s.%d.tmp", path, time.Now().UnixNano())
@@ -548,8 +548,11 @@ func (m *model) write(path, text string) error {
 	if err != nil {
 		return err
 	}
-	_, err = f.WriteString(text)
+	_, err = f.WriteString(to)
 	err = errors.Join(err, f.Chmod(fi.Mode().Perm()), f.Close())
+	if b, e := root.ReadFile(path); err == nil && (e != nil || string(b) != from) { // saved in an editor meanwhile
+		err = errMoved
+	}
 	if err == nil {
 		err = root.Rename(tmp, path)
 	}

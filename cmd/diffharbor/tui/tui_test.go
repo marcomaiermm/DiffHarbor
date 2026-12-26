@@ -186,6 +186,22 @@ func TestUndoInPlace(t *testing.T) {
 	}
 }
 
+// A line added between a finding and its fix moves the fix alone: undo still finds it after the next review.
+func TestFollowApplied(t *testing.T) {
+	f := Finding{State: Applied, Off: 2}
+	f.Path, f.Line = "a.go", 10
+	last := &Review{Findings: []Finding{f}}
+	at := last.Earlier().Findings[0].Comment.Line
+	if at != 12 {
+		t.Fatal(at)
+	}
+	r := &Review{}
+	r.Follow(last, review.Carry{Moved: map[int]review.Place{0: {Path: "a.go", Line: at + 1}}})
+	if g := r.Findings[0]; g.Line+g.Off != 13 {
+		t.Fatalf("%+v", g)
+	}
+}
+
 // A fix above the first line shows in the card.
 func TestCardTop(t *testing.T) {
 	m, _ := start(t)

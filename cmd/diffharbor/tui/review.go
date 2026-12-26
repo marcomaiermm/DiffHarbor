@@ -54,11 +54,20 @@ type Finding struct {
 	Off      int   `json:"off,omitempty"`       // Applied: the lines from its line to where the fix was written
 }
 
+// off is Off, 0 once the fix is taken back.
+func (f Finding) off() int {
+	if f.State == Applied {
+		return f.Off
+	}
+	return 0
+}
+
 // Earlier is r as the server takes it for the next review.
 func (r *Review) Earlier() review.Earlier {
 	e := review.Earlier{Head: r.Head, Patches: r.Patches, Unread: r.Unread}
 	for _, f := range r.Findings {
 		p := review.Past{Comment: f.Comment, State: map[State]string{Open: "open", Skipped: "declined"}[f.State]}
+		p.Comment.Line += f.off() // where the fix is: undo needs that line to move along
 		switch {
 		case f.FollowUp:
 			p.State = "followup"
@@ -87,7 +96,7 @@ func (r *Review) Follow(last *Review, c review.Carry) {
 		f.Earlier = true
 		f.Old = f.State != Open
 		if p, ok := c.Moved[i]; ok {
-			f.Path, f.Line = p.Path, p.Line
+			f.Path, f.Line = p.Path, p.Line-f.off()
 		}
 		if fixed[i] && f.State == Open {
 			f.State = Settled

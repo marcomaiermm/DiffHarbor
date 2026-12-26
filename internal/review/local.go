@@ -121,9 +121,13 @@ func (e Earlier) earlier(in *Input, now map[string]string, moved func(string, in
 	return prior, addressed
 }
 
-// reviewed sets c's Patches and Unread after a review of files; now is the patch IDs of the change.
-func (c *Carry) reviewed(e Earlier, now map[string]string, files []string) {
+// reviewed sets c's Patches and Unread after a review of files that couldn't read failed; now is the patch IDs of the
+// change. A failed file is unread also when an earlier review read it: a full one was to read it again.
+func (c *Carry) reviewed(e Earlier, now map[string]string, files, failed []string) {
 	c.Patches, c.Unread = diff.Reviewed(e.Patches, now, files), nil
+	for _, f := range failed {
+		c.Patches[f] = ""
+	}
 	for _, f := range slices.Sorted(maps.Keys(now)) {
 		if c.Patches[f] != now[f] {
 			c.Unread = append(c.Unread, f)
@@ -134,9 +138,13 @@ func (c *Carry) reviewed(e Earlier, now map[string]string, files []string) {
 // near is the lines a review of the files only reports minor findings on: those since touched, and all of a file no
 // review has read yet: since shows only its last change.
 func (e Earlier) near(since, raw string, only map[string]bool) map[string]bool {
-	near := diff.RightLines(since, true)
+	near, moved, unread := diff.RightLines(since, true), diff.Moved(since), map[string]bool{}
+	for _, f := range e.Unread {
+		now, _ := moved(f, 1)
+		unread[now] = true
+	}
 	for at := range diff.RightLines(raw, true) {
-		if f := at[:strings.LastIndexByte(at, ':')]; only[f] && slices.Contains(e.Unread, f) {
+		if f := at[:strings.LastIndexByte(at, ':')]; only[f] && unread[f] {
 			near[at] = true
 		}
 	}
@@ -244,7 +252,7 @@ func local(ctx context.Context, in Input, dir, raw string, read func(string) ([]
 	}
 	files := diff.Paths(strings.Join(parts, ""))
 	c.Files = len(files)
-	c.reviewed(e, patches, nil)
+	c.reviewed(e, patches, nil, nil)
 	if only != nil && len(parts) == 0 { // a rebase, or only files a review leaves out
 		return Result{Comments: []Comment{}}, c, "", nil
 	}
@@ -284,9 +292,8 @@ func local(ctx context.Context, in Input, dir, raw string, read func(string) ([]
 			c.Back, r.Comments[i].Again = append(c.Back, addressed[*a]), nil
 		}
 	}
-	c.reviewed(e, patches, slices.DeleteFunc(files, func(f string) bool {
-		return slices.Contains(r.Failed, f) || slices.Contains(omitted, f)
-	}))
+	r.Failed = append(r.Failed, omitted...) // a file with a piece left out is one of files too
+	c.reviewed(e, patches, files, r.Failed)
 	return r, c, stats, nil
 }
 

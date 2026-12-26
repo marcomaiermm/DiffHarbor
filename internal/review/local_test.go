@@ -180,9 +180,13 @@ func TestNear(t *testing.T) {
 	if !near["a.go:1"] || !near["b.go:2"] || !near["b.go:31"] || near["d.go:1"] || near["e.go:1"] {
 		t.Fatal(near)
 	}
+	near = Earlier{Unread: []string{"old.go"}}.near("diff --git a/old.go b/new.go\nsimilarity index 100%\nrename from old.go\nrename to new.go\n", file("new.go"), map[string]bool{"new.go": true})
+	if !near["new.go:1"] {
+		t.Fatal("a file lost that it is unread with its name")
+	}
 	var c Carry
-	c.reviewed(Earlier{Patches: map[string]string{"a.go": "1", "b.go": "1"}}, map[string]string{"a.go": "1", "b.go": "2", "c.go": "3", "d.go": "4"}, []string{"c.go"})
-	if !slices.Equal(c.Unread, []string{"b.go", "d.go"}) {
+	c.reviewed(Earlier{Patches: map[string]string{"a.go": "1", "b.go": "1"}}, map[string]string{"a.go": "1", "b.go": "2", "c.go": "3", "d.go": "4"}, []string{"a.go", "c.go"}, []string{"a.go"})
+	if !slices.Equal(c.Unread, []string{"a.go", "b.go", "d.go"}) {
 		t.Fatal(c.Unread)
 	}
 }
@@ -294,5 +298,20 @@ func TestLocalAgain(t *testing.T) {
 	f.replies = map[string][]string{"review": {`{"summary":"t","comments":[]}`}}
 	if _, c, _ = run(Earlier{Head: strings.Repeat("0", 40), Patches: all}); c.Incremental || c.Files != 5 {
 		t.Fatalf("%+v", c)
+	}
+
+	// too large for one part: what is left out isn't reviewed, and says so
+	for _, p := range []string{"review.json", "x.go", "y.go"} {
+		text := `{"max_parts": 1}`
+		if p != "review.json" {
+			text = strings.Repeat("// a line of a large file\n", 2000)
+		}
+		if err := os.WriteFile(filepath.Join(src, p), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.replies = map[string][]string{"review": {`{"summary":"t","comments":[]}`}}
+	if r, c, _ = run(Earlier{}); !slices.Contains(r.Failed, "y.go") || !slices.Contains(c.Unread, "y.go") || slices.Contains(c.Unread, "x.go") {
+		t.Fatal(r.Failed, c.Unread)
 	}
 }

@@ -747,7 +747,7 @@ func (m *model) overview(w int) []string {
 		}
 	}
 	if len(m.r.Failed) > 0 {
-		fact(t.red, m.ic.major, "Not reviewed, their part failed: "+Clean(strings.Join(m.r.Failed, ", ")))
+		fact(t.red, m.ic.major, "Not reviewed, too large or their part failed: "+Clean(strings.Join(m.r.Failed, ", ")))
 	}
 	if n := m.r.Settled(); n > 0 {
 		fact(t.green, m.ic.ok, fmt.Sprintf("%d earlier finding(s) fixed since the last review", n))

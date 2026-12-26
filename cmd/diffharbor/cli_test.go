@@ -74,7 +74,7 @@ b.go
 Out of scope, for an issue of its own:
   d.go :7  Old race
     Two writers.
-Not reviewed, the review of their part failed: c.go
+Not reviewed, too large or their part failed: c.go
 `
 	if b.String() != want {
 		t.Fatalf("text:\n%s", b.String())

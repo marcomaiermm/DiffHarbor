@@ -146,6 +146,8 @@ func TestServerInstallRollsBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := saved()
+	f, _ := keysFile()
+	keys := read(t, f)
 	if err := os.WriteFile(filepath.Join(dir, "crash"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -158,6 +160,9 @@ func TestServerInstallRollsBack(t *testing.T) {
 	}
 	if c, err := l.find(ctx, localName); err != nil || c == nil || !c.State.Running || saved() != before {
 		t.Fatalf("after the rollback: %+v %v", c, err)
+	}
+	if got := read(t, f); got != keys {
+		t.Fatalf("the keys of the failed install stayed: %q", got)
 	}
 	if !strings.HasSuffix(read(t, filepath.Join(dir, "argv")), "start diffharbor-local\ncontainer inspect diffharbor-local\n") {
 		t.Fatal("the old container wasn't started")

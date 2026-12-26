@@ -41,7 +41,7 @@ type summary struct {
 	Nit         int      `json:"nit"`
 	Fixed       int      `json:"fixed,omitempty"`        // earlier findings this review found fixed
 	Unchanged   bool     `json:"unchanged,omitempty"`    // nothing changed since the last review: these are its findings
-	NotReviewed []string `json:"not_reviewed,omitempty"` // files of parts whose review failed
+	NotReviewed []string `json:"not_reviewed,omitempty"` // files too large for the review, or of a part that failed
 }
 
 // show prints r as text (by file, the file with the worst finding first, then by severity), json (the Result) or
@@ -109,7 +109,7 @@ func show(w io.Writer, r review.Result, settled int, same bool, format string) e
 		fmt.Fprintf(&b, "  %s :%d  %s\n%s", c.Path, c.Line, c.Title, indent(c.Body, "    "))
 	}
 	if len(r.Failed) > 0 {
-		fmt.Fprintf(&b, "Not reviewed, the review of their part failed: %s\n", strings.Join(r.Failed, ", "))
+		fmt.Fprintf(&b, "Not reviewed, too large or their part failed: %s\n", strings.Join(r.Failed, ", "))
 	}
 	_, err := io.WriteString(w, b.String())
 	return err
