@@ -34,12 +34,12 @@ const maxTools = 15
 // name one. A provider not listed authenticates with KeyEnv alone.
 var Matrix = []Provider{
 	{Name: "openai", Review: "openai/gpt-6.1-terra:high", Verify: "openai/gpt-6-luna:high", Second: "openai/gpt-6-luna:high", Login: true, Proxy: true}, // verify at high: low dropped 7% of valid findings, high 1%
-	{Name: "anthropic", Review: "anthropic/claude-sonnet-5-5:high", Verify: "anthropic/claude-haiku-5-5:low", Second: "anthropic/claude-haiku-5-5:high", Proxy: true},
+	{Name: "anthropic", Review: "anthropic/claude-sonnet-5-6:high", Verify: "anthropic/claude-haiku-5-5:low", Second: "anthropic/claude-haiku-5-5:high", Proxy: true},
 	{Name: "deepseek", Review: "deepseek/deepseek-flash:high", Verify: "deepseek/deepseek-flash:off", Second: "deepseek/deepseek-flash:high", Proxy: true}, // off: low's recall, cheaper
 	// Claude and GPT hosted by a cloud. global.: any region serves; eu./us. (REVIEW_MODEL) keep data in one.
 	// Bedrock signs with AWS credentials or a Bedrock API key.
 	{
-		Name: "amazon-bedrock", Review: "amazon-bedrock/global.anthropic.claude-sonnet-5-5:high", Verify: "amazon-bedrock/global.anthropic.claude-haiku-5-5:low",
+		Name: "amazon-bedrock", Review: "amazon-bedrock/global.anthropic.claude-sonnet-5-6:high", Verify: "amazon-bedrock/global.anthropic.claude-haiku-5-5:low",
 		Second: "amazon-bedrock/global.anthropic.claude-haiku-5-5:high",
 		Need:   [][]string{{"AWS_REGION", "AWS_BEARER_TOKEN_BEDROCK"}, {"AWS_REGION", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"}},
 	},

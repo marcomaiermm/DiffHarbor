@@ -17,7 +17,7 @@
     "model": {
       "type": "string",
       "pattern": "^\\w[\\w.-]*/[\\w.:/@-]+$",
-      "description": "provider/id[:level], e.g. anthropic/claude-sonnet-5-5:high"
+      "description": "provider/id[:level], e.g. anthropic/claude-sonnet-5-6:high"
     },
     "repoPath": {
       "type": "string",

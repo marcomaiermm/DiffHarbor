@@ -32,7 +32,7 @@ RUN tailwindcss -i internal/report/styles.css -o /tmp/styles.css --minify && { c
 
 FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
 # fallow's musl binary needs a CPU with AVX2. apk upgrade: the node image lags Alpine's security fixes (zlib, openssl).
-RUN apk upgrade --no-cache && apk add --no-cache curl git ripgrep fd bash ast-grep shellcheck luacheck zizmor && npm install -g --ignore-scripts --no-audit --no-fund @earendil-works/pi-coding-agent@1.10.0 \
+RUN apk upgrade --no-cache && apk add --no-cache curl git ripgrep fd bash ast-grep shellcheck luacheck zizmor && npm install -g --ignore-scripts --no-audit --no-fund @earendil-works/pi-coding-agent@1.12.0 \
     squawk-cli@2.75.0 oxlint@1.98.0 oxlint-tsgolint@7.1.2000 oxlint-plugin-react-doctor@0.9.23 fallow@3.59.0 corepack@0.37.0 && npm cache clean --force && corepack enable && mkdir -p /cache /data && chmod 755 /cache && chmod 700 /data
 # codegraph bundles a glibc Node; run its JS on Alpine's Node 26 instead (gcompat for the native kernel).
 # Its Node >=25 guard is for a turboshaft WASM bug; --liftoff-only never tiers up to turboshaft.
