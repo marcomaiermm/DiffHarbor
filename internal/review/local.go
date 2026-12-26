@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -40,7 +41,7 @@ func Tree(ctx context.Context, sb *proc.Sandbox, cwd, title string, closed []Com
 type Earlier struct {
 	Head     string            `json:"head,omitempty"`    // the snapshot it reviewed
 	Patches  map[string]string `json:"patches,omitempty"` // its Carry.Patches; none: review everything
-	Failed   []string          `json:"failed,omitempty"`  // files it could not review
+	Unread   []string          `json:"unread,omitempty"`  // its Carry.Unread
 	Findings []Past            `json:"findings,omitempty"`
 	Full     bool              `json:"full,omitempty"` // review everything all the same
 }
@@ -54,6 +55,7 @@ type Past struct {
 // Carry is what a review leaves for the next one, and what became of Earlier.Findings, by their index.
 type Carry struct {
 	Patches     map[string]string `json:"patches"`               // of the files reviewed so far
+	Unread      []string          `json:"unread,omitempty"`      // files whose change no review has read yet: too large, a failed part
 	Incremental bool              `json:"incremental,omitempty"` // only what changed was reviewed
 	Files       int               `json:"files"`                 // how many files this review read
 	Fixed       []int             `json:"fixed,omitempty"`       // open ones the code settles now, or whose file left the diff
@@ -119,12 +121,22 @@ func (e Earlier) earlier(in *Input, now map[string]string, moved func(string, in
 	return prior, addressed
 }
 
-// near is the lines a review of the files only reports minor findings on: those since touched, and all of a file the
-// last review left unread, whose change since doesn't show.
+// reviewed sets c's Patches and Unread after a review of files; now is the patch IDs of the change.
+func (c *Carry) reviewed(e Earlier, now map[string]string, files []string) {
+	c.Patches, c.Unread = diff.Reviewed(e.Patches, now, files), nil
+	for _, f := range slices.Sorted(maps.Keys(now)) {
+		if c.Patches[f] != now[f] {
+			c.Unread = append(c.Unread, f)
+		}
+	}
+}
+
+// near is the lines a review of the files only reports minor findings on: those since touched, and all of a file no
+// review has read yet: since shows only its last change.
 func (e Earlier) near(since, raw string, only map[string]bool) map[string]bool {
-	near, touched := diff.RightLines(since, true), diff.Paths(since)
+	near := diff.RightLines(since, true)
 	for at := range diff.RightLines(raw, true) {
-		if f := at[:strings.LastIndexByte(at, ':')]; only[f] && (!slices.Contains(touched, f) || slices.Contains(e.Failed, f)) {
+		if f := at[:strings.LastIndexByte(at, ':')]; only[f] && slices.Contains(e.Unread, f) {
 			near[at] = true
 		}
 	}
@@ -232,7 +244,7 @@ func local(ctx context.Context, in Input, dir, raw string, read func(string) ([]
 	}
 	files := diff.Paths(strings.Join(parts, ""))
 	c.Files = len(files)
-	c.Patches = diff.Reviewed(e.Patches, patches, nil)
+	c.reviewed(e, patches, nil)
 	if only != nil && len(parts) == 0 { // a rebase, or only files a review leaves out
 		return Result{Comments: []Comment{}}, c, "", nil
 	}
@@ -264,7 +276,7 @@ func local(ctx context.Context, in Input, dir, raw string, read func(string) ([]
 	r.Fixed = nil
 	r.Comments = slices.DeleteFunc(r.Comments, func(n Comment) bool { // an open one here in the same words: it stays as it is
 		return slices.ContainsFunc(open, func(o Comment) bool {
-			return n.Path == o.Path && strings.EqualFold(n.Title, o.Title) && max(n.Line-o.Line, o.Line-n.Line) <= 10
+			return n.Path == o.Path && strings.EqualFold(n.Title, o.Title) && max(n.Line-o.Line, o.Line-n.Line) <= 3
 		})
 	})
 	for i := range r.Comments {
@@ -272,7 +284,7 @@ func local(ctx context.Context, in Input, dir, raw string, read func(string) ([]
 			c.Back, r.Comments[i].Again = append(c.Back, addressed[*a]), nil
 		}
 	}
-	c.Patches = diff.Reviewed(e.Patches, patches, slices.DeleteFunc(files, func(f string) bool {
+	c.reviewed(e, patches, slices.DeleteFunc(files, func(f string) bool {
 		return slices.Contains(r.Failed, f) || slices.Contains(omitted, f)
 	}))
 	return r, c, stats, nil

@@ -8,6 +8,7 @@ import (
 	"cmp"
 	"context"
 	"diffharbor/cmd/diffharbor/tui"
+	"diffharbor/internal/proc"
 	"diffharbor/internal/review"
 	"encoding/json"
 	"errors"
@@ -247,10 +248,7 @@ func (s target) save() (string, error) {
 		return "", err
 	}
 	b, _ := json.Marshal(s)
-	if err := os.MkdirAll(filepath.Dir(f), 0o700); err != nil {
-		return "", err
-	}
-	return f, os.WriteFile(f, b, 0o600)
+	return f, proc.WriteAtomic(f, b)
 }
 
 // warnPlain warns when s is reached unencrypted over the network.
@@ -509,7 +507,7 @@ func reviewOn(ctx context.Context, s target, o reviewOpts, files func([]tui.File
 		now.Findings = append(now.Findings, tui.Finding{Comment: c, State: tui.Open, FollowUp: true})
 	}
 	if res.carry != nil {
-		now.Patches, now.Incremental, now.Read = res.carry.Patches, res.carry.Incremental, res.carry.Files
+		now.Patches, now.Unread, now.Incremental, now.Read = res.carry.Patches, res.carry.Unread, res.carry.Incremental, res.carry.Files
 		if e != nil {
 			if cur, err := readReview(f); err == nil && cur != nil && cur.Time.Equal(last.Time) { // what the person decided meanwhile
 				last = cur

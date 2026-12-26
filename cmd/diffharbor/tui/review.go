@@ -27,6 +27,7 @@ type Review struct {
 	Stats       string            `json:"stats,omitempty"`
 	Failed      []string          `json:"failed,omitempty"`
 	Patches     map[string]string `json:"patches,omitempty"` // review.Carry's
+	Unread      []string          `json:"unread,omitempty"`  // and its Unread
 	Result      review.Result     `json:"result"`            // the server's, without the findings: for --json
 	Findings    []Finding         `json:"findings"`
 }
@@ -55,7 +56,7 @@ type Finding struct {
 
 // Earlier is r as the server takes it for the next review.
 func (r *Review) Earlier() review.Earlier {
-	e := review.Earlier{Head: r.Head, Patches: r.Patches, Failed: r.Failed}
+	e := review.Earlier{Head: r.Head, Patches: r.Patches, Unread: r.Unread}
 	for _, f := range r.Findings {
 		p := review.Past{Comment: f.Comment, State: map[State]string{Open: "open", Skipped: "declined"}[f.State]}
 		switch {

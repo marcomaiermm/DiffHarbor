@@ -170,14 +170,20 @@ func TestEarlier(t *testing.T) {
 	}
 }
 
-// A file the last review couldn't read is new as a whole, also when only another one changed since.
+// A file no review has read is new as a whole, also when another one changed since or only a part of it.
 func TestNear(t *testing.T) {
 	file := func(p string) string {
 		return "diff --git a/" + p + " b/" + p + "\n--- a/" + p + "\n+++ b/" + p + "\n@@ -1 +1,2 @@\n+x\n y\n"
 	}
-	near := Earlier{Failed: []string{"c.go"}}.near(file("b.go"), file("a.go")+file("b.go")+file("d.go"), map[string]bool{"a.go": true, "b.go": true})
-	if !near["a.go:1"] || !near["b.go:2"] || near["d.go:1"] {
+	more := strings.Replace(file("b.go"), "@@ -1 +1,2 @@", "@@ -30 +31,2 @@", 1)
+	near := Earlier{Unread: []string{"a.go", "b.go", "d.go"}}.near(more, file("a.go")+file("b.go")+file("d.go")+file("e.go"), map[string]bool{"a.go": true, "b.go": true, "e.go": true})
+	if !near["a.go:1"] || !near["b.go:2"] || !near["b.go:31"] || near["d.go:1"] || near["e.go:1"] {
 		t.Fatal(near)
+	}
+	var c Carry
+	c.reviewed(Earlier{Patches: map[string]string{"a.go": "1", "b.go": "1"}}, map[string]string{"a.go": "1", "b.go": "2", "c.go": "3", "d.go": "4"}, []string{"c.go"})
+	if !slices.Equal(c.Unread, []string{"b.go", "d.go"}) {
+		t.Fatal(c.Unread)
 	}
 }
 
