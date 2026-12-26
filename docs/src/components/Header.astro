@@ -1,0 +1,42 @@
+---
+import Search from 'virtual:starlight/components/Search';
+import { repo } from '../../site.mjs';
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+---
+
+<div class="bar">
+	<a class="brand" href={`${base}/overview/`}><img src={`${base}/favicon.svg`} alt="" width="32" height="32" />DiffHarbor</a>
+	<Search />
+	<nav aria-label="DiffHarbor">
+		<a href={`${base}/overview/`}>Docs</a>
+		<a href={`${base}/reference/review-json/`}>review.json</a>
+		<a href={repo}>GitHub</a>
+		<a class="pill" href={`${base}/quick-start/`}>Quick Start</a>
+	</nav>
+</div>
+
+<script>
+	// Enter opens the best section, the arrows walk through the results.
+	document.querySelector('site-search dialog')?.addEventListener('keydown', (event) => {
+		const { key, target, currentTarget } = event as KeyboardEvent;
+		const dialog = currentTarget as HTMLElement;
+		const input = dialog.querySelector('input');
+		const links = [...dialog.querySelectorAll<HTMLElement>('.pagefind-ui__result-link')];
+		if (key === 'Enter' && target === input) {
+			event.preventDefault();
+			// Pagefind keeps a page's sections in reading order: take the one whose heading matches,
+			// else the one with the most matches.
+			const words = (target as HTMLInputElement).value.trim().toLowerCase();
+			const sections = [...(dialog.querySelector('.pagefind-ui__result')?.querySelectorAll('.pagefind-ui__result-nested') ?? [])];
+			const score = (section: Element) =>
+				section.querySelectorAll('mark').length +
+				(section.querySelector('a')?.textContent?.toLowerCase().includes(words) ? 100 : 0);
+			const best = sections.sort((a, b) => score(b) - score(a))[0];
+			(best?.querySelector('a') ?? links[0])?.click();
+		} else if (key === 'ArrowDown' || key === 'ArrowUp') {
+			event.preventDefault();
+			const next = links.indexOf(target as HTMLElement) + (key === 'ArrowDown' ? 1 : -1);
+			(links[next] ?? (next < 0 ? input : links.at(-1)))?.focus();
+		}
+	});
+</script>

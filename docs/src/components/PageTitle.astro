@@ -1,0 +1,21 @@
+---
+const { sidebar, entry } = Astro.locals.starlightRoute;
+const group = sidebar.find(
+	(item) => item.type === 'group' && item.entries.some((e) => e.type === 'link' && e.isCurrent)
+)?.label;
+---
+
+{/* Starlight's skip link leads to this id. */}
+<h1 id="_top">
+	{
+		group && (
+			<span class="group" data-pagefind-ignore>
+				{group}
+				<svg viewBox="0 0 10 16" aria-hidden="true">
+					<path d="m1.5 2 6 6-6 6" />
+				</svg>
+			</span>
+		)
+	}
+	<span data-pagefind-meta="title">{entry.data.title}</span>
+</h1>

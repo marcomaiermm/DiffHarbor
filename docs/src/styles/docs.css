@@ -1,0 +1,528 @@
+/* Unlayered, so it wins over all of Starlight's layers. Dark is the report's Harbor Night
+   (internal/report/templates/theme.html), light the lighthouse's colours on GitHub's light theme
+   (internal/assets/lighthouse.go): blue for the water, amber for the lamp. */
+:root {
+	color-scheme: light dark;
+
+	--paper: light-dark(#f7f8fc, #16161e);
+	--surface: light-dark(#fff, #1a1b26);
+	--ink: light-dark(#1f2335, #e0e6ff);
+	--soft: light-dark(#4a5170, #a9b1d6);
+	--muted: light-dark(#5d6484, #98a1cc);
+	--rule: light-dark(#dfe2ee, #292e42);
+	--wash: light-dark(#eceef7, #24283b);
+	--accent: light-dark(#1f5fc4, #7aa2f7);
+	--program: light-dark(#835f26, #e0af68);
+	--match: light-dark(#fbe3b8, #4b4029);
+
+	--sl-font: 'Geist Variable';
+	--sl-font-mono: 'Geist Mono Variable', ui-monospace, Menlo, monospace;
+	--sl-nav-height: 3.375rem;
+	--sl-sidebar-width: 12.5rem;
+	--sl-content-width: 36rem;
+	--sl-content-pad-x: 1.5rem;
+	--sl-content-gap-y: 1rem;
+	--sl-main-pad: 2.5rem 0 6rem;
+	--sl-line-height: 1.5;
+	--sl-line-height-headings: 1.3;
+	--sl-text-body: 0.9375rem;
+	--sl-text-h1: 1.75rem;
+	--sl-text-h2: 1.125rem;
+	--sl-text-h3: 1rem;
+	--sl-text-code-sm: 0.8125rem;
+
+	--sl-color-white: var(--ink);
+	--sl-color-gray-1: var(--ink);
+	--sl-color-gray-2: var(--soft);
+	--sl-color-gray-3: var(--muted);
+	--sl-color-gray-4: var(--rule);
+	--sl-color-gray-5: var(--rule);
+	--sl-color-gray-6: var(--surface);
+	--sl-color-black: var(--paper);
+	--sl-color-text: var(--soft);
+	--sl-color-text-accent: var(--ink);
+	--sl-color-text-invert: var(--paper);
+	--sl-color-accent: var(--accent);
+	--sl-color-accent-low: var(--wash);
+	--sl-color-accent-high: var(--accent);
+	--sl-color-bg: var(--paper);
+	--sl-color-bg-nav: var(--paper);
+	--sl-color-bg-sidebar: transparent;
+	--sl-color-bg-inline-code: var(--wash);
+	--sl-color-hairline: var(--rule);
+	--sl-color-hairline-light: var(--rule);
+	--sl-color-hairline-shade: var(--rule);
+
+	--side: clamp(0.5rem, calc(50vw - 33rem), 4rem);
+}
+
+/* The browser fades from page to page; one that can't changes at once. */
+@media (prefers-reduced-motion: no-preference) {
+	@view-transition {
+		navigation: auto;
+	}
+}
+::view-transition-group(root) {
+	animation-duration: 0.15s;
+}
+
+/* The search dialog hides the scrollbar; the page must not move. */
+html {
+	scrollbar-gutter: stable;
+}
+body {
+	-webkit-font-smoothing: antialiased;
+	font-size: var(--sl-text-body);
+}
+::selection {
+	background: var(--match);
+}
+:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+	border-radius: 4px;
+}
+
+/* Header */
+.page > .header {
+	padding: 0 1.5rem;
+	border-bottom: 1px solid var(--rule);
+	background: color-mix(in srgb, var(--paper) 76%, transparent);
+	backdrop-filter: blur(16px);
+}
+.bar {
+	display: flex;
+	align-items: center;
+	height: 100%;
+}
+.brand {
+	display: flex;
+	align-items: center;
+	gap: 0.6rem;
+	margin-inline-end: auto;
+	color: var(--ink);
+	font-size: 1.25rem;
+	letter-spacing: -0.02em;
+	text-decoration: none;
+}
+.bar nav {
+	display: none;
+	align-items: center;
+	gap: 1.75rem;
+	font-size: 0.875rem;
+	letter-spacing: -0.005em;
+}
+.bar nav a:not(.pill) {
+	color: var(--ink);
+	text-decoration: none;
+}
+.bar nav a:not(.pill):hover {
+	color: var(--soft);
+}
+a.pill {
+	flex: none;
+	padding: 0.35rem 1rem;
+	border-radius: 99px;
+	background: var(--accent);
+	color: var(--paper);
+	font-size: 0.875rem;
+	letter-spacing: -0.005em;
+	line-height: 1.25rem;
+	text-decoration: none;
+	transition: opacity 0.1s;
+}
+a.pill:hover {
+	opacity: 0.85;
+}
+
+/* Search button: an icon on a phone, a field above the sidebar on a desktop */
+.bar button[data-open-modal] {
+	padding: 0.5rem;
+	margin-inline-end: 2.5rem;
+	color: var(--soft);
+	font-size: 1.125rem;
+}
+.bar button[data-open-modal] > kbd {
+	background: none;
+	padding: 0;
+	color: var(--muted);
+}
+
+/* Menu button */
+.page button.sl-menu-button {
+	inset-inline-end: 1.25rem;
+	background: none;
+	box-shadow: none;
+	color: var(--ink);
+}
+
+/* Sidebar */
+.page .sidebar-content {
+	display: block;
+	height: auto;
+	padding: 1.5rem 1.5rem 3rem;
+}
+.pages {
+	font-size: 0.875rem;
+	line-height: 1.2;
+	letter-spacing: -0.01em;
+}
+.pages h2 {
+	margin: 1.75rem 0 0.75rem;
+	color: var(--muted);
+	font-size: inherit;
+	font-weight: 400;
+	line-height: inherit;
+}
+.pages ul {
+	padding: 0;
+	list-style: none;
+}
+.pages a {
+	display: block;
+	margin-inline-start: -0.375rem;
+	padding: 0.25rem 0.375rem;
+	border-radius: 6px;
+	color: var(--soft);
+	text-decoration: none;
+	transition: color 0.1s;
+}
+.pages a:hover,
+.pages a[aria-current] {
+	color: var(--ink);
+}
+.pages .sections {
+	margin: 0 0 0.375rem 0.25rem;
+	font-size: 0.8125rem;
+}
+.pages .sections li {
+	position: relative;
+	padding-inline-start: 1.125rem;
+}
+.pages .sections li::before,
+.pages .sections li::after {
+	content: '';
+	position: absolute;
+	inset-inline-start: 0;
+	background: var(--rule);
+}
+.pages .sections li::before {
+	top: 0;
+	bottom: 0;
+	width: 1px;
+}
+.pages .sections li:last-child::before {
+	bottom: auto;
+	height: 0.75rem;
+}
+.pages .sections li::after {
+	top: 0.75rem;
+	width: 0.5rem;
+	height: 1px;
+}
+
+/* Page */
+main .content-panel {
+	padding-block: 0;
+	border: 0;
+}
+main .content-panel + .content-panel {
+	margin-top: 1rem;
+	border: 0;
+}
+main h1 {
+	margin: 0;
+	padding-bottom: 0.5rem;
+	color: var(--ink);
+	font-size: var(--sl-text-h1);
+	font-weight: 400;
+	letter-spacing: -0.025em;
+	line-height: 1.15;
+}
+main h1 .group {
+	display: inline-block;
+	color: var(--muted);
+}
+main h1 svg {
+	display: inline-block;
+	width: 0.36em;
+	margin-inline: 0.2em 0.3em;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.6;
+}
+.sl-markdown-content :is(h2, h3, h4) {
+	font-weight: 400;
+	letter-spacing: -0.015em;
+}
+.sl-markdown-content * + .sl-heading-wrapper.level-h2 {
+	margin-top: 2.5rem;
+}
+.sl-markdown-content * + .sl-heading-wrapper.level-h3 {
+	margin-top: 1.75rem;
+}
+.sl-markdown-content :is(strong, th) {
+	color: var(--ink);
+	font-weight: 400;
+}
+.sl-markdown-content a:not(.not-content *, .sl-anchor-link) {
+	color: var(--ink);
+	text-decoration-color: var(--muted);
+	text-decoration-thickness: 1px;
+	text-underline-offset: 3px;
+}
+.sl-markdown-content a:not(.not-content *, .sl-anchor-link):hover {
+	text-decoration-color: currentColor;
+}
+.sl-markdown-content code:not(pre *) {
+	padding: 0.1em 0.35em;
+	border-radius: 5px;
+	color: var(--ink);
+}
+.sl-markdown-content .program {
+	color: var(--program);
+}
+.sl-markdown-content li::marker {
+	color: var(--muted);
+}
+.sl-markdown-content :is(ul, ol) {
+	padding-inline-start: 1.15rem;
+}
+.sl-markdown-content ol {
+	padding-inline-start: 1.35rem;
+}
+.sl-markdown-content li + li {
+	margin-top: 0.375rem;
+}
+.sl-markdown-content :is(th, td) {
+	padding: 0.5rem 1.25rem 0.5rem 0;
+	border-color: var(--rule);
+	line-height: 1.45;
+}
+
+.sl-markdown-content img {
+	border: 1px solid var(--rule);
+	border-radius: 0.75rem;
+}
+
+/* Code */
+.expressive-code .copy button {
+	width: 1.75rem;
+	height: 1.75rem;
+	background: none;
+	opacity: 1;
+}
+/* The code scrolls beside the copy button, not below it. */
+.expressive-code pre {
+	overflow: hidden;
+}
+.expressive-code pre > code {
+	flex: 1 1 0;
+	min-width: 0;
+	margin-inline-end: 2.75rem;
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+.expressive-code pre > code .ec-line .code {
+	padding-inline-end: 0;
+}
+.expressive-code .copy button div {
+	background: var(--muted);
+}
+.expressive-code .copy button:hover div {
+	background: var(--ink);
+}
+.expressive-code .copy button::before,
+.expressive-code .copy button::after {
+	border: 0;
+}
+
+/* Tabs */
+.sl-markdown-content starlight-tabs ul[role='tablist'] {
+	padding: 0;
+	gap: 0.25rem;
+	border: 0;
+	font-size: 0.875rem;
+}
+.sl-markdown-content starlight-tabs .tab {
+	margin: 0;
+}
+.sl-markdown-content starlight-tabs .tab > a[role='tab'] {
+	padding: 0.375rem 0.75rem;
+	border-radius: 99px;
+	box-shadow: none;
+	color: var(--soft);
+	font-weight: 400;
+	line-height: 1.2;
+	text-decoration: none;
+}
+.sl-markdown-content starlight-tabs .tab > a[role='tab']:hover {
+	color: var(--ink);
+}
+.sl-markdown-content starlight-tabs .tab > a[role='tab'][aria-selected='true'] {
+	background: var(--wash);
+	color: var(--ink);
+}
+.sl-markdown-content starlight-tabs [role='tabpanel'] {
+	margin-top: 0.75rem;
+}
+
+/* Search dialog */
+site-search dialog {
+	border: 1px solid var(--rule);
+	background: var(--surface);
+	color: var(--soft);
+}
+@media (min-width: 50rem) {
+	site-search dialog {
+		margin-top: 6.75rem;
+		max-width: 32rem;
+		border-radius: 1.25rem;
+	}
+	site-search .dialog-frame {
+		padding: 0.5rem 0.75rem 1rem;
+	}
+}
+site-search dialog::backdrop {
+	background: light-dark(rgb(0 0 0 / 0.2), rgb(0 0 0 / 0.55));
+	backdrop-filter: none;
+}
+#starlight__search {
+	--pagefind-ui-scale: 0.875;
+	--pagefind-ui-background: transparent;
+	--pagefind-ui-border: transparent;
+	--sl-search-result-pad-inline-start: 0.75rem;
+	--sl-search-result-pad-inline-end: 0.75rem;
+	--sl-search-result-spacing: 0.75rem;
+}
+#starlight__search input.pagefind-ui__search-input,
+#starlight__search input.pagefind-ui__search-input:focus {
+	--pagefind-ui-border: transparent;
+	border-radius: 0;
+	border-bottom: 1px solid var(--rule);
+	outline: none;
+	font-size: 1.125rem;
+}
+#starlight__search .pagefind-ui__result .pagefind-ui__result-title,
+#starlight__search .pagefind-ui__result .pagefind-ui__result-nested {
+	border-radius: 0.625rem;
+	background: none;
+}
+#starlight__search .pagefind-ui__result-title::before,
+#starlight__search .pagefind-ui__result-nested::before {
+	display: none;
+}
+#starlight__search .pagefind-ui__result .pagefind-ui__result-title:is(:hover, :focus-within),
+#starlight__search .pagefind-ui__result .pagefind-ui__result-nested:is(:hover, :focus-within) {
+	outline: none;
+	background: var(--wash);
+}
+#starlight__search .pagefind-ui__result-nested .pagefind-ui__result-title {
+	background: none;
+}
+#starlight__search .pagefind-ui__result-link {
+	font-weight: 400;
+	outline: none;
+}
+/* The page is the label of its sections. */
+#starlight__search .pagefind-ui__result-inner:has(.pagefind-ui__result-nested) > .pagefind-ui__result-title {
+	padding-block: 0.375rem;
+}
+#starlight__search
+	.pagefind-ui__result-inner:has(.pagefind-ui__result-nested)
+	> .pagefind-ui__result-title
+	.pagefind-ui__result-link {
+	--pagefind-ui-text: var(--muted);
+	font-size: 0.8125rem;
+}
+#starlight__search .pagefind-ui__result-excerpt {
+	color: var(--soft);
+	font-size: 0.8125rem;
+}
+#starlight__search .pagefind-ui__search-clear::before {
+	background: var(--muted);
+	mask-size: 35%;
+}
+#starlight__search .pagefind-ui__message {
+	color: var(--muted);
+	font-weight: 400;
+}
+#starlight__search mark {
+	border-radius: 3px;
+	background: var(--match);
+	color: var(--ink);
+	font-weight: 400;
+}
+
+/* Starlight shows the sidebar from 50rem on. */
+@media (min-width: 50rem) {
+	[data-has-sidebar] .page > .header {
+		padding-inline: calc(var(--side) + 0.4375rem);
+	}
+	.bar nav {
+		display: flex;
+	}
+	.bar button[data-open-modal] {
+		position: absolute;
+		top: 5.875rem;
+		left: calc(var(--side) + 0.25rem);
+		width: 11.75rem;
+		height: 1.9375rem;
+		margin: 0;
+		padding: 0 0.625rem;
+		border: 1px solid var(--rule);
+		border-radius: 99px;
+		background: light-dark(var(--surface), transparent);
+		color: var(--muted);
+		font-size: 0.875rem;
+	}
+	.page .sidebar-pane {
+		top: 8.75rem;
+		left: var(--side);
+		border: 0;
+		scrollbar-gutter: auto;
+		scrollbar-width: none;
+		mask-image: linear-gradient(transparent, #000 0.75rem, #000 calc(100% - 4rem), transparent);
+	}
+	.page .sidebar-content {
+		padding: 0.75rem 0.5rem 4rem 1rem;
+	}
+	.page .main-frame {
+		padding-inline-start: calc(var(--side) + 12.5rem);
+	}
+}
+/* From here the text can stand in the middle of the window. */
+@media (min-width: 72rem) {
+	.page .main-frame {
+		padding-inline-start: 0;
+	}
+}
+
+/* An option's name stays in one piece where that leaves room for its description. */
+@media (min-width: 50rem) {
+	.sl-markdown-content td:first-child code {
+		white-space: nowrap;
+	}
+}
+
+/* A table that is wider than the column scrolls; on a phone its long names wrap instead. */
+.sl-markdown-content table {
+	scrollbar-width: thin;
+}
+@media (max-width: 50rem) {
+	.sl-markdown-content table code {
+		overflow-wrap: anywhere;
+	}
+	.sl-markdown-content td:first-child {
+		min-width: 6.5rem;
+	}
+}
+
+/* A comment as it stands in the PR. */
+.sl-markdown-content blockquote {
+	margin-inline: 0;
+	padding: 1rem 1.25rem;
+	border: 1px solid var(--rule);
+	border-radius: 1rem;
+	background: var(--surface);
+}

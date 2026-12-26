@@ -18,18 +18,18 @@ services:
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, KILL, SETGID, SETUID]
     ports: ["3000:3000"]
     environment:
-      # GitHub App (https://marcomaiermm.github.io/DiffHarbor/configuration/#github). Empty: /install/github creates one, see the log.
+      # GitHub App (https://marcomaiermm.github.io/DiffHarbor/host/github/). Empty: /install/github creates one, see the log.
       GITHUB_APP_ID: ${GITHUB_APP_ID:-}
       GITHUB_APP_PRIVATE_KEY_B64: ${GITHUB_APP_PRIVATE_KEY_B64:-}
       GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:-}
-      # GitLab (https://marcomaiermm.github.io/DiffHarbor/configuration/#gitlab). Leave GITLAB_TOKEN empty for GitHub only.
+      # GitLab (https://marcomaiermm.github.io/DiffHarbor/host/gitlab/). Leave GITLAB_TOKEN empty for GitHub only.
       GITLAB_URL: ${GITLAB_URL:-}
       GITLAB_TOKEN: ${GITLAB_TOKEN:-}
       GITLAB_READ_TOKEN: ${GITLAB_READ_TOKEN:-}
       GITLAB_WEBHOOK_SECRET: ${GITLAB_WEBHOOK_SECRET:-}
       GITLAB_FINDINGS: ${GITLAB_FINDINGS:-} # review (one email) or discussions (one each)
       GITLAB_BOT_ALIASES: ${GITLAB_BOT_ALIASES:-} # the bot's former usernames, by commas, after a token change
-      # Forgejo (https://marcomaiermm.github.io/DiffHarbor/configuration/#forgejo). Leave FORGEJO_TOKEN empty without it.
+      # Forgejo (https://marcomaiermm.github.io/DiffHarbor/host/forgejo/). Leave FORGEJO_TOKEN empty without it.
       FORGEJO_URL: ${FORGEJO_URL:-}
       FORGEJO_TOKEN: ${FORGEJO_TOKEN:-}
       FORGEJO_READ_TOKEN: ${FORGEJO_READ_TOKEN:-}
@@ -47,7 +47,7 @@ services:
       ANTHROPIC_BASE_URL: ${ANTHROPIC_BASE_URL:-}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
       DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-}
-      # Claude on AWS Bedrock: region plus a Bedrock API key (stays in the server) or IAM keys (Pi gets them, see https://marcomaiermm.github.io/DiffHarbor/security/).
+      # Claude on AWS Bedrock: region plus a Bedrock API key (stays in the server) or IAM keys (Pi gets them, see https://marcomaiermm.github.io/DiffHarbor/host/security/).
       AWS_REGION: ${AWS_REGION:-}
       AWS_BEARER_TOKEN_BEDROCK: ${AWS_BEARER_TOKEN_BEDROCK:-}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
@@ -61,20 +61,26 @@ services:
       ITSAPLAN_API_KEY: ${ITSAPLAN_API_KEY:-}
       LINEAR_API_KEY: ${LINEAR_API_KEY:-}
       TICKET_PROVIDER: ${TICKET_PROVIDER:-}
+      # Optional: docs outside the repo that the review may read, per owner (https://marcomaiermm.github.io/DiffHarbor/host/knowledge/).
+      KNOWLEDGE_ADAPTERS: ${KNOWLEDGE_ADAPTERS:-}
+      # Optional: npm registries the checks install from, per owner (https://marcomaiermm.github.io/DiffHarbor/host/npm-registries/).
+      NPM_REGISTRIES: ${NPM_REGISTRIES:-}
       # Optional: the logins whose PRs get reviewed without asking, on every repo, by commas; forge:login (github:alice,forgejo:al) when the server takes more than one forge. Anyone else's runs nothing until a maintainer comments @<bot> review.
       REVIEW_AUTHORS: ${REVIEW_AUTHORS:-}
       # Optional: PR reports under /r/, at links only the PR's comment has. They hold the PR's code: an SSO in front is still best. Empty = no reports.
       REPORT_URL: ${REPORT_URL:-}
-      # Optional: the reports in an S3 bucket instead of /data, https://host[:port]/bucket[/prefix] (https://marcomaiermm.github.io/DiffHarbor/configuration/#report).
+      # Optional: the reports in an S3 bucket instead of /data, https://host[:port]/bucket[/prefix] (https://marcomaiermm.github.io/DiffHarbor/host/reports/).
       # With the seaweedfs service below: http://seaweedfs:8333/reports, and any key and secret you pick.
       REPORT_S3_URL: ${REPORT_S3_URL:-}
       REPORT_S3_ACCESS_KEY: ${REPORT_S3_ACCESS_KEY:-}
       REPORT_S3_SECRET_KEY: ${REPORT_S3_SECRET_KEY:-}
       REPORT_S3_REGION: ${REPORT_S3_REGION:-}
-      # Optional: your logo, colors and templates for the report (https://marcomaiermm.github.io/DiffHarbor/configuration/#branding-the-report), with the volume below.
+      # Optional: your logo, colors and templates for the report (https://marcomaiermm.github.io/DiffHarbor/host/branding/), with the volume below.
       # TEMPLATE_DIR: /branding
-      # Jobs at once, of different repos (https://marcomaiermm.github.io/DiffHarbor/security/#jobs-at-once). Raise mem_limit, cpus and pids_limit with it.
+      # Jobs at once, of different repos (https://marcomaiermm.github.io/DiffHarbor/host/security/#jobs-at-once). Raise mem_limit, cpus and pids_limit with it.
       MAX_JOBS: ${MAX_JOBS:-1}
+      # Optional: your own token for the CLI. Empty = the server makes one, in /data/cli-token.
+      CLI_TOKEN: ${CLI_TOKEN:-}
       DOCKER_HOST: tcp://dind:2375 # testcontainers in the checks; drop with the dind service if you don't need them
     # Root serves and holds the forge keys; git, checks and Pi run as a uid per repo and can't read root's environ.
     volumes:

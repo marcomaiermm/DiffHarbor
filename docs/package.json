@@ -4,12 +4,16 @@
   "private": true,
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build",
-    "preview": "astro preview"
+    "build": "astro build && bun scripts/check.ts",
+    "preview": "astro preview",
+    "check": "bun test && bun run build"
   },
   "dependencies": {
-    "@astrojs/starlight": "^0.43.0",
-    "astro": "^7.4.5",
-    "sharp": "^0.35.0"
+    "@astrojs/markdown-satteri": "0.4.10",
+    "@astrojs/starlight": "0.43.4",
+    "@fontsource-variable/geist": "6.0.0",
+    "@fontsource-variable/geist-mono": "6.0.0",
+    "astro": "7.5.3",
+    "astro-expressive-code": "0.44.4"
   }
 }

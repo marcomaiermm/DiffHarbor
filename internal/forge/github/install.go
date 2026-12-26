@@ -82,7 +82,7 @@ func convert(code string) (slug string, err error) {
 	return a.Slug, nil
 }
 
-// manifest is the App the button creates: the permissions and events of docs/configuration.md#github.
+// manifest is the App the button creates: the permissions and events of docs/src/content/docs/host/github.md.
 func manifest(base, host string) string {
 	b, _ := json.Marshal(map[string]any{
 		"name":            truncName("DiffHarbor " + host),

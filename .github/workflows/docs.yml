@@ -3,15 +3,21 @@ name: Docs
 on:
   push:
     branches: [main]
-    paths: ['docs/**', '.github/workflows/docs.yml']
+    paths: &paths # the check reads the commands, variables and keys from their sources
+      - 'docs/**'
+      - 'cmd/diffharbor/*.go'
+      - compose.example.yml
+      - .github/workflows/docs.yml
+  pull_request:
+    paths: *paths
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: pages
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && format('docs-{0}', github.ref) || 'pages' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -24,8 +30,10 @@ jobs:
         with:
           path: docs
           package-manager: bun@latest
+          build-cmd: bun run check
 
   deploy:
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     # Only the deploy job may publish: the build runs the docs' npm packages.

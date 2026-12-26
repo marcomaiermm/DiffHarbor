@@ -79,7 +79,7 @@ func ci(gl gitlab.Config, fj forgejo.Config) int {
 		return 1
 	}
 	if err := agent.Ready(model); err != nil {
-		log.Printf("ci: no model can review: %v. Set a model key %s, see https://marcomaiermm.github.io/DiffHarbor/configuration/#models", err, p.keyHint)
+		log.Printf("ci: no model can review: %v. Set a model key %s, see https://marcomaiermm.github.io/DiffHarbor/host/models/", err, p.keyHint)
 		return 1
 	}
 	// The report: in REPORT_S3_URL's bucket for REPORT_URL's server to serve (configure), else a file for the CI.

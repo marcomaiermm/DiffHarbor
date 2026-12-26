@@ -1,0 +1,29 @@
+---
+import { moved } from '../../moved.mjs';
+import { base, site } from '../../site.mjs';
+
+export const getStaticPaths = () =>
+	Object.entries(moved).map(([page, sections]) => ({ params: { moved: page }, props: { sections } }));
+
+const sections = Object.entries(Astro.props.sections as Record<string, string>).map(([id, to]) => [id, base + to]);
+const [[, page]] = sections;
+---
+
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<title>This page has moved</title>
+		<meta name="robots" content="noindex" />
+		<link rel="canonical" href={site + page} />
+		{/* The server never sees the section, so the page looks it up. */}
+		<script is:inline define:vars={{ to: Object.fromEntries(sections) }}>
+			location.replace(to[location.hash.slice(1)] ?? to['']);
+		</script>
+		<noscript><meta http-equiv="refresh" content={`0;url=${page}`} /></noscript>
+	</head>
+	<body>
+		<p>This page has moved:</p>
+		<ul>{sections.map(([id, to]) => <li><a id={id || undefined} href={to}>{to}</a></li>)}</ul>
+	</body>
+</html>

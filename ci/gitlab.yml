@@ -1,4 +1,4 @@
-# DiffHarbor's review of a merge request, as a job of its pipelines: https://marcomaiermm.github.io/DiffHarbor/ci/
+# DiffHarbor's review of a merge request, as a job of its pipelines: https://marcomaiermm.github.io/DiffHarbor/ci/gitlab/
 # In .gitlab-ci.yml:
 #
 #   include:
