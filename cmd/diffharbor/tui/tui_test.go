@@ -186,6 +186,32 @@ func TestUndoInPlace(t *testing.T) {
 	}
 }
 
+// The fix goes where the card showed it or nowhere, also when the same code stands close by.
+func TestApplyAsDrawn(t *testing.T) {
+	m, _ := start(t)
+	f := filepath.Join(m.host.Dir, "a.go")
+	write := func(s string) {
+		t.Helper()
+		if err := os.WriteFile(f, []byte(s), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("package a\n\nfunc a() {\n\tone()\n\ttwo()\n\n\ttwo()\n}\n")
+	m.keys("1", "G")
+	m.card(m.sel(), 80)
+	edited := "package a\n\nfunc a() {\n\tone()\n\tdrei()\n\n\ttwo()\n}\n"
+	write(edited)
+	m.keys("a")
+	if b, _ := os.ReadFile(f); string(b) != edited || m.finding(1).State != Open {
+		t.Fatalf("%q %s", b, m.note)
+	}
+	m.card(m.sel(), 80)
+	m.keys("a")
+	if m.finding(1).State != Applied {
+		t.Fatal("not applied after it was drawn again: ", m.note)
+	}
+}
+
 // A line added between a finding and its fix moves the fix alone: undo still finds it after the next review.
 func TestFollowApplied(t *testing.T) {
 	f := Finding{State: Applied, Off: 2}

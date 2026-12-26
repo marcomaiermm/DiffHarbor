@@ -128,7 +128,8 @@ type model struct {
 	stepAt  time.Time
 	err     error // the review's, for the exit code
 
-	r       *Review // nil: none yet
+	r       *Review                 // nil: none yet
+	seen    struct{ idx, line int } // the finding whose fix the card shows and the line it goes to, 0: none
 	rows    []row
 	rowAt   []int // the row each screen line of the list shows, for the mouse
 	cur     int
@@ -482,7 +483,10 @@ type placed struct {
 	lines    []string // what they become
 }
 
-var errMoved = errors.New("the code here is not what was reviewed any more: nothing written")
+var (
+	errMoved = errors.New("the code here is not what was reviewed any more: nothing written")
+	errDrawn = errors.New("the file changed since this was drawn: nothing written, look again")
+)
 
 // place finds where the lines old stand in src, near finding i, to become now there: in the file's indentation and
 // line endings. With at it is that line or nowhere: what we wrote there ourselves.
@@ -524,6 +528,9 @@ func (m *model) swap(i int, old, now string, at int) (was, is string, line int, 
 	p, err := m.place(i, src, old, now, at)
 	if err != nil {
 		return "", "", 0, err
+	}
+	if at == 0 && m.seen.idx == i && m.seen.line > 0 && m.seen.line != p.from+1 { // not the place the person said yes to
+		return "", "", 0, errDrawn
 	}
 	from, to := strings.Join(src, "\n"), strings.Join(slices.Concat(src[:p.from], p.lines, src[p.to:]), "\n")
 	return strings.Join(src[p.from:p.to], "\n"), strings.Join(p.lines, "\n"), p.from + 1, m.write(path, from, to)

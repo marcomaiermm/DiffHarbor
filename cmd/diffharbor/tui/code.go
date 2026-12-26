@@ -84,6 +84,7 @@ func scopeOf(path string) *regexp.Regexp {
 // card is the place in the file, as a diff while a fix waits. fits: the fix, if there is one, is in it.
 func (m *model) card(i, w int) (out []string, fits bool) {
 	t, f := m.t, m.finding(i)
+	m.seen.line = 0
 	raw, err := m.source(f.Path)
 	if err != nil {
 		return []string{ink(t.mute).Render("The file is gone.")}, false
@@ -98,6 +99,9 @@ func (m *model) card(i, w int) (out []string, fits bool) {
 		}
 		if p, err := m.place(i, raw, old, now, at); err == nil {
 			fits = true
+			if at == 0 {
+				m.seen.idx, m.seen.line = i, p.from+1
+			}
 			pre, post := 0, 0 // only the lines that differ
 			for n = p.to - p.from; pre < n && pre < len(p.lines) && raw[p.from+pre] == p.lines[pre]; {
 				pre++
