@@ -1,0 +1,50 @@
+---
+const { sidebar, headings } = Astro.locals.starlightRoute;
+const sections = headings.filter((h) => h.depth === 2 && h.slug !== '_top');
+const top = sidebar.filter((entry) => entry.type === 'link');
+const groups = sidebar.filter((entry) => entry.type === 'group');
+const lists = [{ label: undefined, links: top }].concat(
+	groups.map((g) => ({ label: g.label, links: g.entries.filter((entry) => entry.type === 'link') }))
+);
+---
+
+<div class="pages">
+	{
+		lists.map(({ label, links }) => (
+			<>
+				{label && <h2>{label}</h2>}
+				<ul>
+					{links.map((link) => (
+						<li>
+							<a href={link.href} aria-current={link.isCurrent ? 'page' : undefined}>
+								{link.label}
+							</a>
+							{link.isCurrent && sections.length > 0 && (
+								<ul class="sections">
+									{sections.map((h) => (
+										<li>
+											<a href={`#${h.slug}`}>{h.text}</a>
+										</li>
+									))}
+								</ul>
+							)}
+						</li>
+					))}
+				</ul>
+			</>
+		))
+	}
+</div>
+
+<script>
+	const pane = document.getElementById('starlight__sidebar');
+	const current = pane?.querySelector('[aria-current]');
+	if (pane && current) {
+		const row = current.getBoundingClientRect();
+		if (row.bottom > innerHeight - 120) pane.scrollTop = row.top - innerHeight / 2;
+	}
+	// On a phone the menu covers the page a section link leads to.
+	pane?.addEventListener('click', (event) => {
+		if ((event.target as Element).closest('.sections a') && pane.matches(':popover-open')) pane.hidePopover();
+	});
+</script>

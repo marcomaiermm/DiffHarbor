@@ -1,0 +1,143 @@
+---
+title: Quick Start
+description: Run DiffHarbor with Docker Compose, connect it to GitHub, GitLab or Forgejo and get your first review.
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+You need an x86-64 machine with Docker, a domain that points to it, and an API key of a model provider. To review PRs without a server, use the [CI job](/ci/overview/).
+
+:::caution
+The checks and the agent run the PR's code, also for PRs from forks. Read [Security](/host/security/) before you install the bot on a public repo.
+:::
+
+## Starting the Server
+
+Get the Compose file:
+
+```sh
+curl -fsSL -o compose.yml https://raw.githubusercontent.com/marcomaiermm/DiffHarbor/main/compose.example.yml
+```
+
+Its `dind` service gives your tests a Docker of their own and needs [Sysbox](https://github.com/nestybox/sysbox) on the host. If your tests don't need Docker, delete that service and the `DOCKER_HOST` line.
+
+Create `.env` next to it with one model key:
+
+```ini
+OPENAI_API_KEY=...
+```
+
+`ANTHROPIC_API_KEY` or `DEEPSEEK_API_KEY` works too. See [Models](/host/models/) for the others.
+
+## Making It Reachable
+
+Your forge has to reach the server over HTTPS, so put a reverse proxy in front. Change the `ports` line in `compose.yml`, so that only the proxy reaches DiffHarbor:
+
+```yaml
+    ports: ["127.0.0.1:3000:3000"]
+```
+
+With [Caddy](https://caddyserver.com) on the same machine, one command is enough. It also gets the certificate:
+
+```sh
+sudo caddy reverse-proxy --from diffharbor.example.com --to 127.0.0.1:3000
+```
+
+This runs until you stop it. For good, put the same two addresses into Caddy's config, so that it starts with the machine.
+
+If you want to open only some paths, see [Reaching the Server](/host/server/#reaching-the-server).
+
+## Connecting Your Forge
+
+<Tabs>
+<TabItem label="GitHub">
+
+Start the server and look for the setup link in its log:
+
+```sh
+docker compose up -d
+docker compose logs diffharbor | grep install/github
+```
+
+Open the link on your domain, `https://<host>/install/github?token=...`, and press the button. GitHub creates an App for you and asks which repos it may review.
+
+The server stores the App and restarts with it. See [GitHub](/host/github/) to create the App by hand.
+
+</TabItem>
+<TabItem label="GitLab">
+
+Create a project or group access token with the scope `api` and at least the Developer role. Add it to `.env`, with a secret you make up:
+
+```ini
+GITLAB_TOKEN=...
+GITLAB_WEBHOOK_SECRET=...
+```
+
+Start the server:
+
+```sh
+docker compose up -d
+```
+
+Then add a webhook to the project or group, with the URL `https://<host>/webhook/gitlab` and the same secret. Choose the triggers Merge request events and Comments. See [GitLab](/host/gitlab/).
+
+</TabItem>
+<TabItem label="Forgejo">
+
+Create an access token for a bot user that is an admin of the repo. Add it to `.env`, with your Forgejo's address and a secret you make up:
+
+```ini
+FORGEJO_URL=https://git.example.com
+FORGEJO_TOKEN=...
+FORGEJO_WEBHOOK_SECRET=...
+```
+
+Start the server:
+
+```sh
+docker compose up -d
+```
+
+Then add a webhook of the type Forgejo with the URL `https://<host>/webhook/forgejo` and the same secret. See [Forgejo](/host/forgejo/) for the token's scopes and the events.
+
+</TabItem>
+</Tabs>
+
+## Getting a Review
+
+Open a PR. The bot posts a walkthrough at once and fills it when the review is done, usually after a few minutes.
+
+For a PR that is already open, ask in a comment:
+
+```text
+@<bot> review
+```
+
+The bot's name is the App's on GitHub, and the token's user on GitLab and Forgejo.
+
+Reply in a finding's thread to discuss it. See [Talking to the Bot](/review/chat/). If no walkthrough appears, see [Troubleshooting](/host/troubleshooting/).
+
+## On a Fresh Server
+
+[`deploy/cloud-init.yml`](https://github.com/marcomaiermm/DiffHarbor/blob/main/deploy/cloud-init.yml) sets up a new Ubuntu 24.04 server. It installs Docker, Sysbox, Caddy with HTTPS and DiffHarbor.
+
+1. Fill in `DOMAIN` and one model key in the file.
+2. Create the server and paste the file as **Cloud config**, which other clouds call user data.
+3. Point your domain's A record at the server. Caddy then gets the certificate.
+4. After a few minutes, read the setup link:
+
+   ```sh
+   ssh root@<server> 'cd /opt/diffharbor && docker compose logs diffharbor | grep install/github'
+   ```
+
+Where root can't log in, use the image's user and `sudo docker compose`. Open the link with your domain as `<host>`.
+
+For GitLab or Forgejo, add the variables from [Connecting Your Forge](#connecting-your-forge) to `/opt/diffharbor/.env` instead. Then run `docker compose up -d` in that folder and add the webhook.
+
+On Hetzner Cloud, take an x86 server with 8 GB of RAM and the image Ubuntu 24.04 or Docker CE. Open only the ports 22, 80 and 443 in its firewall.
+
+The cloud's metadata service hands this file to anyone on the server who asks, keys included. The file blocks container traffic to that service, so the PR's code can't read it.
+
+## Next Steps
+
+To tell the review what matters in your repo, see [Rules & Skills](/repo/rules/). To get a page per PR, see [Serving Reports](/host/reports/).

@@ -14,7 +14,7 @@ Post them in [Discussions → Ideas](https://github.com/marcomaiermm/DiffHarbor/
 
 ## Security
 
-Don't open a public issue. [Report it privately](https://github.com/marcomaiermm/DiffHarbor/security/advisories/new). How DiffHarbor runs a PR's code is in [Security](https://marcomaiermm.github.io/DiffHarbor/security/).
+Don't open a public issue. [Report it privately](https://github.com/marcomaiermm/DiffHarbor/security/advisories/new). How DiffHarbor runs a PR's code is in [Security](https://marcomaiermm.github.io/DiffHarbor/host/security/).
 
 ## Pull requests
 
@@ -28,4 +28,4 @@ A fix described in an issue is welcome too: a failing case or the wrong line is 
 
 ## Development
 
-Tests, lint and `diffharbor dry`: [Development](https://marcomaiermm.github.io/DiffHarbor/development/).
+Tests, lint and `diffharbor dry`: [Development](https://marcomaiermm.github.io/DiffHarbor/reference/development/).

@@ -9,7 +9,7 @@ write_files:
     permissions: "0600"
     content: |
       DOMAIN=review.example.com
-      # or ANTHROPIC_API_KEY, DEEPSEEK_API_KEY, ... (https://marcomaiermm.github.io/DiffHarbor/configuration/#models)
+      # or ANTHROPIC_API_KEY, DEEPSEEK_API_KEY, ... (https://marcomaiermm.github.io/DiffHarbor/host/models/)
       OPENAI_API_KEY=
 
   # Caddy in front: HTTPS for DOMAIN, the server's port 3000 no longer public.

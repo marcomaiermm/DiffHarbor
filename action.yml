@@ -1,4 +1,4 @@
-# DiffHarbor's review of a pull request, in a workflow run of its own: https://marcomaiermm.github.io/DiffHarbor/ci/
+# DiffHarbor's review of a pull request, in a workflow run of its own: https://marcomaiermm.github.io/DiffHarbor/ci/github/
 name: DiffHarbor
 description: AI review of a pull request with findings, a walkthrough and a report, in the PR's workflow run.
 branding:

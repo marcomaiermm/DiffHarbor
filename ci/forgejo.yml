@@ -1,4 +1,4 @@
-# DiffHarbor's review of a pull request, as a Forgejo Actions job: https://marcomaiermm.github.io/DiffHarbor/ci/
+# DiffHarbor's review of a pull request, as a Forgejo Actions job: https://marcomaiermm.github.io/DiffHarbor/ci/forgejo/
 # Copy to .forgejo/workflows/diffharbor.yml. Secrets: FORGEJO_TOKEN, the access token of a bot user with write access to
 # the repo (scopes write:repository, write:issue, read:user), and a model key such as ANTHROPIC_API_KEY.
 on: pull_request
