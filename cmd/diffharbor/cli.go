@@ -7,10 +7,9 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	"crypto/sha256"
+	"diffharbor/cmd/diffharbor/tui"
+	"diffharbor/internal/proc"
 	"diffharbor/internal/review"
-	_ "embed"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -25,36 +24,62 @@ import (
 	"os/signal"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
 )
 
-//go:embed skill.md
-var skill string
-
-const usage = `diffharbor connect <url> [--token <token>]
+const usage = `diffharbor init              set up a server, a model and the coding agents' skill, step by step
+diffharbor                   the start page, in a terminal: reviews, findings, server
+diffharbor review [--uncommitted | --base <ref>] [--full] [--plain | --json | --agent]
+      review the branch since its merge-base with the default branch, uncommitted and untracked files too;
+      again, it reads only what changed since, --full everything; opens in a terminal, --plain prints it
+diffharbor show [--plain | --json | --agent]
+      the last review of this branch again
+diffharbor connect <url> [--token <token>]
       use the DiffHarbor server at url; the token is in its DATA_DIR/cli-token
-diffharbor review [--uncommitted | --base <ref>] [--json | --agent]
-      review the branch since its merge-base with the default branch, uncommitted and untracked files too
-diffharbor skill [install]   print the coding agents' skill, or install it
+diffharbor server install | status | logs | uninstall
+      a server on this machine, in a container: diffharbor server -h
+diffharbor skill             print the coding agents' guide
+diffharbor skill install [--force] | status | remove
+      send the coding agents found here to that guide; --force replaces another skill named diffharbor
 diffharbor update            install the latest release
 diffharbor version
-diffharbor                   serve the webhooks (the image's command)
+diffharbor serve             serve the webhooks (the image's command)
 
 DIFFHARBOR_URL and DIFFHARBOR_TOKEN stand in for connect's.
+Exit codes: 0 done, 1 failed, 2 wrong usage, 4 server not reachable, 130 interrupted.
 `
 
-// cli runs the CLI's commands and reports whether cmd is one. The server's (serve, stats, login, dry, ci) are main's.
+// startPage reports whether a bare diffharbor is a person at a terminal. A start command without serve, from before
+// there was one, still starts the server: without a terminal, or with DATA_DIR, which the image sets.
+func startPage() bool {
+	return os.Getenv("DATA_DIR") == "" && isTerminal(os.Stdin) && isTerminal(os.Stdout)
+}
+
+// cli runs the CLI's commands and reports whether cmd is one. The server's are main's.
 func cli(cmd string, args []string) bool {
 	var err error
 	switch cmd {
+	case "serve", "stats", "login", "dry", "ci":
+		return false
+	case "":
+		if !startPage() {
+			return false
+		}
+		err = openTUI(tui.Start{})
+	case "init":
+		err = initCmd(args)
 	case "connect":
 		err = connectCmd(args)
 	case "review":
 		err = reviewCmd(args)
+	case "show":
+		err = showCmd(args)
+	case "server":
+		err = serverCmd(args)
 	case "skill":
 		err = skillCmd(args)
 	case "update":
@@ -68,14 +93,44 @@ func cli(cmd string, args []string) bool {
 		fmt.Println(version)
 	case "help", "--help", "-h":
 		fmt.Print(usage)
-	default:
-		return false
+	default: // a typo must not start a server
+		err = fmt.Errorf("%w: no command %q, see diffharbor help", errUsage, cmd)
+	}
+	if errors.Is(err, flag.ErrHelp) { // flag printed it
+		return true
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "diffharbor:", err)
-		os.Exit(1)
+		os.Exit(exitCode(err))
 	}
 	return true
+}
+
+// The errors a script or an agent can act on have an exit code of their own; the docs list them.
+var (
+	errUsage       = errors.New("usage")
+	errUnreachable = errors.New("can't reach the server")
+	errInterrupted = errors.New("interrupted")
+)
+
+// usageErr is a flag set's parse error, -h's as it is.
+func usageErr(err error) error {
+	if errors.Is(err, flag.ErrHelp) {
+		return err
+	}
+	return fmt.Errorf("%w: %w", errUsage, err)
+}
+
+func exitCode(err error) int {
+	switch {
+	case errors.Is(err, errUsage):
+		return 2
+	case errors.Is(err, errUnreachable):
+		return 4
+	case errors.Is(err, errInterrupted):
+		return 130
+	}
+	return 1
 }
 
 // target is the DiffHarbor server the CLI reviews on.
@@ -115,7 +170,7 @@ func (s target) do(ctx context.Context, method, path string, body io.Reader) (*h
 	req.Header.Set("Authorization", "Bearer "+s.Token)
 	resp, err := http.DefaultTransport.RoundTrip(req) // no redirect: it would drop the token, or send it elsewhere
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", errUnreachable, err)
 	}
 	if resp.StatusCode/100 != 2 {
 		defer resp.Body.Close()
@@ -127,18 +182,24 @@ func (s target) do(ctx context.Context, method, path string, body io.Reader) (*h
 
 // check asks s for its API and so its token.
 func (s target) check(ctx context.Context) error {
+	_, err := s.info(ctx)
+	return err
+}
+
+// info is check, and whether s takes the last review along with the next one.
+func (s target) info(ctx context.Context) (earlier bool, err error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	resp, err := s.do(ctx, http.MethodGet, "/cli", nil)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer resp.Body.Close()
-	var info struct{ API int }
+	var info struct{ API, Earlier int }
 	if err := json.NewDecoder(resp.Body).Decode(&info); err != nil || info.API != 1 {
-		return fmt.Errorf("%s: no DiffHarbor server of this CLI's API (1): diffharbor update, or update the server", s.URL)
+		return false, fmt.Errorf("%s: no DiffHarbor server of this CLI's API (1): diffharbor update, or update the server", s.URL)
 	}
-	return nil
+	return info.Earlier > 0, nil
 }
 
 // connectCmd checks the server and saves it for review.
@@ -150,19 +211,17 @@ func connectCmd(args []string) error {
 		rest, args = args[:1], args[1:]
 	}
 	if err := fs.Parse(args); err != nil {
-		return err
+		return usageErr(err)
 	}
 	if rest = append(rest, fs.Args()...); len(rest) != 1 {
-		return errors.New("usage: diffharbor connect <url> [--token <token>]")
+		return fmt.Errorf("%w: diffharbor connect <url> [--token <token>]", errUsage)
 	}
-	u, err := url.Parse(rest[0])
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return fmt.Errorf("%q: want http(s)://host[:port]", rest[0])
+	u, err := serverURL(rest[0])
+	if err != nil {
+		return usageErr(err)
 	}
-	if u.Scheme == "http" && !loopback(u.Hostname()) {
-		fmt.Fprintln(os.Stderr, "warning: http to another machine sends your code and the token unencrypted, use https")
-	}
-	s := target{URL: strings.TrimSuffix(u.String(), "/"), Token: strings.TrimSpace(*token)}
+	s := target{URL: u, Token: strings.TrimSpace(*token)}
+	s.warnPlain()
 	if s.Token == "" {
 		fmt.Fprint(os.Stderr, "Token (the server's DATA_DIR/cli-token): ")
 		l, err := bufio.NewReader(os.Stdin).ReadString('\n')
@@ -174,19 +233,29 @@ func connectCmd(args []string) error {
 	if err := s.check(context.Background()); err != nil {
 		return err
 	}
-	f, err := serverFile()
+	f, err := s.save()
 	if err != nil {
-		return err
-	}
-	b, _ := json.Marshal(s)
-	if err := os.MkdirAll(filepath.Dir(f), 0o700); err != nil {
-		return err
-	}
-	if err := os.WriteFile(f, b, 0o600); err != nil {
 		return err
 	}
 	fmt.Println("connected to", s.URL, "("+f+")")
 	return nil
+}
+
+// save makes s the server review uses and returns the file that holds it.
+func (s target) save() (string, error) {
+	f, err := serverFile()
+	if err != nil {
+		return "", err
+	}
+	b, _ := json.Marshal(s)
+	return f, proc.WriteAtomic(f, b)
+}
+
+// warnPlain warns when s is reached unencrypted over the network.
+func (s target) warnPlain() {
+	if u, err := url.Parse(s.URL); err == nil && u.Scheme == "http" && !loopback(u.Hostname()) {
+		fmt.Fprintln(os.Stderr, "warning: http to another machine sends your code and the token unencrypted, use https")
+	}
 }
 
 func loopback(host string) bool {
@@ -198,6 +267,19 @@ func loopback(host string) bool {
 type reviewOpts struct {
 	uncommitted  bool
 	base, format string // format: text, json or agent
+	full         bool   // read everything again
+	plain        bool   // print it, also in a terminal
+}
+
+// scope names what o reviews, for the review kept of it.
+func (o reviewOpts) scope() string {
+	switch {
+	case o.uncommitted:
+		return "uncommitted"
+	case o.base != "":
+		return "base:" + o.base
+	}
+	return "branch"
 }
 
 func parseReview(args []string) (reviewOpts, error) {
@@ -205,28 +287,49 @@ func parseReview(args []string) (reviewOpts, error) {
 	fs := flag.NewFlagSet("review", flag.ContinueOnError)
 	fs.BoolVar(&o.uncommitted, "uncommitted", false, "review only what isn't committed")
 	fs.StringVar(&o.base, "base", "", "review the branch since its merge-base with `ref` (default: origin's default branch)")
+	fs.BoolVar(&o.full, "full", false, "read the whole change again, not only what changed since the last review")
+	fs.BoolVar(&o.plain, "plain", false, "print the review in a terminal too, instead of opening it")
 	asJSON := fs.Bool("json", false, "print the review as JSON")
 	asAgent := fs.Bool("agent", false, "print a JSON object per finding and a summary line, for coding agents")
 	if err := fs.Parse(args); err != nil {
-		return o, err
+		return o, usageErr(err)
 	}
 	switch {
 	case fs.NArg() > 0:
-		return o, fmt.Errorf("review takes no arguments: %q", fs.Args())
+		return o, fmt.Errorf("%w: review takes no arguments: %q", errUsage, fs.Args())
 	case o.uncommitted && o.base != "":
-		return o, errors.New("--uncommitted or --base, not both")
-	case *asJSON && *asAgent:
-		return o, errors.New("--json or --agent, not both")
+		return o, fmt.Errorf("%w: --uncommitted or --base, not both", errUsage)
 	}
-	o.format = map[bool]string{true: "json"}[*asJSON] + map[bool]string{true: "agent"}[*asAgent]
-	o.format = cmp.Or(o.format, "text")
-	return o, nil
+	return o, o.setFormat(*asJSON, *asAgent)
+}
+
+// setFormat takes the flags for how a review is printed.
+func (o *reviewOpts) setFormat(asJSON, asAgent bool) error {
+	switch {
+	case asJSON && asAgent || o.plain && (asJSON || asAgent):
+		return fmt.Errorf("%w: only one of --plain, --json and --agent", errUsage)
+	case asJSON:
+		o.format = "json"
+	case asAgent:
+		o.format = "agent"
+	default:
+		o.format = "text"
+	}
+	return nil
+}
+
+// screen reports whether the review opens in the terminal rather than being printed.
+func (o reviewOpts) screen() bool {
+	return o.format == "text" && !o.plain && isTerminal(os.Stdin) && isTerminal(os.Stdout)
 }
 
 func reviewCmd(args []string) error {
 	o, err := parseReview(args)
 	if err != nil {
 		return err
+	}
+	if o.screen() {
+		return openTUI(tui.Start{Review: o.scope(), Full: o.full})
 	}
 	s, err := connected()
 	if err != nil {
@@ -238,9 +341,46 @@ func reviewCmd(args []string) error {
 	if o.format == "agent" {
 		log.SetOutput(io.Discard) // an agent reads stdout and stderr: its tokens
 	}
-	if err := s.check(ctx); err != nil {
+	var done reviewed
+	err = live(ctx, title("review on "+s.URL), func() (err error) {
+		done, err = reviewOn(ctx, s, o, nil)
+		return err
+	})
+	if ctx.Err() != nil {
+		return errInterrupted
+	}
+	if err != nil {
 		return err
 	}
+	if o.format != "agent" && done.last != nil && done.last.Stats != "" && !done.same {
+		log.Print(done.last.Stats)
+	}
+	if ts, err := skillTargets(); err == nil && slices.ContainsFunc(ts, func(t skillTarget) bool { return t.state() == "outdated" }) {
+		log.Print("your coding agents have an older skill: diffharbor skill install")
+	}
+	return done.print(o.format)
+}
+
+// showCmd opens the last review of the branch again, or prints its open findings.
+func showCmd(args []string) error {
+	var o reviewOpts
+	fs := flag.NewFlagSet("show", flag.ContinueOnError)
+	fs.BoolVar(&o.plain, "plain", false, "print the review in a terminal too, instead of opening it")
+	asJSON := fs.Bool("json", false, "print the review as JSON")
+	asAgent := fs.Bool("agent", false, "print a JSON object per finding and a summary line, for coding agents")
+	if err := fs.Parse(args); err != nil {
+		return usageErr(err)
+	}
+	if fs.NArg() > 0 {
+		return fmt.Errorf("%w: show takes no arguments: %q", errUsage, fs.Args())
+	}
+	if err := o.setFormat(*asJSON, *asAgent); err != nil {
+		return err
+	}
+	if o.screen() {
+		return openTUI(tui.Start{Show: true})
+	}
+	ctx := context.Background()
 	cwd, err := os.Getwd()
 	if err != nil {
 		return err
@@ -250,31 +390,154 @@ func reviewCmd(args []string) error {
 		return err
 	}
 	defer os.RemoveAll(g.tmp)
+	last, err := lastReview(g.common, g.branch(ctx))
+	if err != nil {
+		return err
+	}
+	if last == nil {
+		return fmt.Errorf("no review of %s yet: diffharbor review", g.branch(ctx))
+	}
+	return reviewed{last: last}.print(o.format) // whether the work tree changed since, only review looks
+}
+
+// reviewed is what a review came to.
+type reviewed struct {
+	last *tui.Review // as kept, with the earlier findings; nil: nothing changed against the base
+	same bool        // nothing changed since the last review: this is that one
+}
+
+// print shows the open findings, of the last review and earlier ones.
+func (d reviewed) print(format string) error {
+	r, settled := review.Result{Comments: []review.Comment{}}, 0
+	if d.last != nil {
+		r = d.last.Result
+		r.Summary, r.Failed = d.last.Summary, d.last.Failed
+		r.Comments, r.FollowUps = d.last.Open()
+		settled = d.last.Settled()
+	}
+	if format == "text" && colored(os.Stdout) {
+		return showPretty(os.Stdout, r, settled, width(os.Stdout))
+	}
+	return show(os.Stdout, r, settled, d.same, format)
+}
+
+// reviewOn has s review cwd's changes, only what changed since the last review where there is one, and logs the
+// steps. files, if not nil, gets the changed files first.
+func reviewOn(ctx context.Context, s target, o reviewOpts, files func([]tui.File)) (reviewed, error) {
+	began := time.Now()
+	takesEarlier, err := s.info(ctx)
+	if err != nil {
+		return reviewed{}, err
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		return reviewed{}, err
+	}
+	g, err := openRepo(ctx, cwd)
+	if err != nil {
+		return reviewed{}, err
+	}
+	defer os.RemoveAll(g.tmp)
 	base, name, err := g.base(ctx, o.base, o.uncommitted)
 	if err != nil {
-		return err
+		return reviewed{}, err
 	}
-	snap, files, err := g.snapshot(ctx, base)
+	snap, changed, err := g.snapshot(ctx, base)
 	if err != nil {
-		return err
+		return reviewed{}, err
 	}
-	if files == 0 {
+	if files != nil && len(changed) > 0 {
+		files(changed)
+	}
+	tree, err := g.git(ctx, g.env(), "rev-parse", snap+"^{tree}")
+	if err != nil {
+		return reviewed{}, err
+	}
+	now := &tui.Review{Repo: g.common, Branch: g.branch(ctx), Scope: o.scope(), Against: name, Server: s.URL, Base: base, Head: snap, Tree: tree, Files: len(changed)}
+	f, err := reviewFile(now.Repo, now.Branch, now.Scope)
+	if err != nil {
+		return reviewed{}, err
+	}
+	last, err := readReview(f)
+	if err != nil { // a review without it costs more, one that refuses to run helps nobody
+		log.Printf("the last review can't be read, reviewing everything: %v", err)
+	}
+	if len(changed) == 0 {
 		log.Printf("no changes against %s", name)
-		return show(os.Stdout, review.Result{Comments: []review.Comment{}}, o.format, false)
+		if last != nil { // reverted or merged: nothing is open here, what the person decided stays for the next change
+			last.Findings = slices.DeleteFunc(last.Findings, func(f tui.Finding) bool { return f.State == tui.Open })
+			now.Time, now.Server = time.Now(), last.Server // no server was asked
+			now.Follow(last, review.Carry{})
+			if err := saveReview(now, false); err != nil {
+				log.Printf("the last review stays as it was: %v", err)
+			}
+		}
+		return reviewed{}, nil
 	}
-	log.Printf("%d file(s) against %s (%.12s) on %s: checks, then review and verify passes, 3–4 min", files, name, base, s.URL)
-	r, stats, err := g.send(ctx, s, base, snap, false)
+	// Committed since, not fixed: this is another change. And another server gets neither the old one's findings nor its word.
+	if last != nil && (o.uncommitted && last.Base != base || last.Server != s.URL) {
+		last = nil
+	}
+	if last != nil && last.Base == base && last.Tree == tree && len(last.Failed) == 0 && !o.full {
+		log.Printf("nothing changed since the last review, %s ago: --full reviews it again", ago(last.Time))
+		return reviewed{last: last, same: true}, nil
+	}
+	var e *review.Earlier
+	if last != nil && takesEarlier {
+		e = new(last.Earlier())
+		e.Full = o.full
+	}
+	log.Printf("%d file(s) against %s (%.12s)", len(changed), name, base)
+	res, err := g.send(ctx, s, base, snap, e, false)
 	if errors.Is(err, errNeedHistory) { // the server's first review of the repo, or it lost its copy
 		log.Print("the server doesn't have the base yet: sending the history")
-		r, stats, err = g.send(ctx, s, base, snap, true)
+		res, err = g.send(ctx, s, base, snap, e, true)
 	}
 	if err != nil {
-		return err
+		return reviewed{}, err
 	}
-	if o.format != "agent" && stats != "" {
-		log.Print(stats)
+	now.Time, now.Took = time.Now(), time.Since(began)
+	now.Summary, now.Stats, now.Failed = res.result.Summary, res.stats, res.result.Failed
+	now.Result = res.result
+	now.Result.Comments, now.Result.FollowUps = nil, nil
+	for _, c := range byFile(res.result.Comments) {
+		now.Findings = append(now.Findings, tui.Finding{Comment: c, State: tui.Open})
 	}
-	return show(os.Stdout, r, o.format, terminal(os.Stdout))
+	for _, c := range res.result.FollowUps {
+		now.Findings = append(now.Findings, tui.Finding{Comment: c, State: tui.Open, FollowUp: true})
+	}
+	if res.carry != nil {
+		now.Patches, now.Unread, now.Incremental, now.Read = res.carry.Patches, res.carry.Unread, res.carry.Incremental, res.carry.Files
+		if e != nil {
+			if cur, err := readReview(f); err == nil && cur != nil && cur.Time.Equal(last.Time) { // what the person decided meanwhile
+				for i, c := range cur.Findings { // applied since it was sent: where to is known, the server only knows about the finding
+					if c.State == tui.Applied && last.Findings[i].State != tui.Applied {
+						delete(res.carry.Moved, i)
+					}
+				}
+				last = cur
+			}
+			now.Follow(last, *res.carry)
+		}
+	}
+	if err := saveReview(now, false); err != nil {
+		log.Printf("the review can't be kept, the next one reads everything again: %v", err)
+	}
+	return reviewed{last: now}, nil
+}
+
+// ago is the time since t in the unit that fits.
+func ago(t time.Time) string {
+	d := time.Since(t)
+	switch {
+	case d < time.Minute:
+		return "less than a minute"
+	case d < time.Hour:
+		return fmt.Sprintf("%d min", int(d.Minutes()))
+	case d < 48*time.Hour:
+		return fmt.Sprintf("%d h", int(d.Hours()))
+	}
+	return fmt.Sprintf("%d days", int(d.Hours()/24))
 }
 
 // repo is the checkout the CLI reviews, read only: the snapshot goes into a git dir of its own (tmp) that borrows
@@ -299,7 +562,10 @@ func (r repo) git(ctx context.Context, env []string, args ...string) (string, er
 
 func openRepo(ctx context.Context, dir string) (repo, error) {
 	r := repo{top: dir}
-	top, err := r.git(ctx, nil, "rev-parse", "--show-toplevel")
+	top, err := r.git(ctx, []string{"LC_ALL=C"}, "rev-parse", "--show-toplevel") // git's own words, not a translation
+	if err != nil && strings.Contains(err.Error(), "not a git repository") {
+		return r, fmt.Errorf("%w: %s is not in a git repository, run it in the one to review", errUsage, dir)
+	}
 	if err != nil {
 		return r, err
 	}
@@ -350,15 +616,15 @@ func (r repo) env() []string {
 }
 
 // snapshot commits the work tree as it is, untracked files that aren't ignored too, on HEAD in r's git dir, and
-// returns that commit and how many files differ from base.
-func (r repo) snapshot(ctx context.Context, base string) (string, int, error) {
+// returns that commit and the files that differ from base.
+func (r repo) snapshot(ctx context.Context, base string) (string, []tui.File, error) {
 	head, err := r.git(ctx, nil, "rev-parse", "--verify", "HEAD^{commit}")
 	if err != nil {
-		return "", 0, err
+		return "", nil, err
 	}
 	gd := filepath.Join(r.tmp, "git")
 	if _, err := r.git(ctx, nil, "init", "-q", "--bare", gd); err != nil {
-		return "", 0, err
+		return "", nil, err
 	}
 	exclude := copyFile(filepath.Join(r.common, "info", "exclude"), filepath.Join(gd, "info", "exclude"))
 	if errors.Is(exclude, os.ErrNotExist) {
@@ -367,44 +633,58 @@ func (r repo) snapshot(ctx context.Context, base string) (string, int, error) {
 	err = errors.Join(exclude,
 		os.WriteFile(filepath.Join(gd, "objects", "info", "alternates"), []byte(filepath.Join(r.common, "objects")+"\n"), 0o600))
 	if err != nil {
-		return "", 0, err
+		return "", nil, err
 	}
 	// The checkout's own core.excludesFile, which r's git dir doesn't read (the global one it does). -z keeps a
 	// path that ends in a newline. Only exit 1, unset, may pass: any other config error stops the snapshot.
 	ex, err := r.git(ctx, nil, "config", "-z", "--path", "core.excludesFile")
 	var unset *exec.ExitError
 	if err != nil && (!errors.As(err, &unset) || unset.ExitCode() != 1) {
-		return "", 0, err
+		return "", nil, err
 	}
 	if ex = strings.TrimSuffix(ex, "\x00"); ex != "" {
 		if _, err := r.git(ctx, r.env(), "config", "core.excludesFile", ex); err != nil {
-			return "", 0, err
+			return "", nil, err
 		}
 	}
 	// The checkout's index for its stat data: add hashes only what changed. Else, or when git can't use it, HEAD's.
 	idx, _ := r.git(ctx, nil, "rev-parse", "--path-format=absolute", "--git-path", "index")
 	tree, err := "", copyFile(idx, filepath.Join(r.tmp, "index"))
+	if err == nil { // by the index's time git knows which files may have changed right after it: a newer copy hides them
+		var fi os.FileInfo
+		if fi, err = os.Stat(idx); err == nil {
+			err = os.Chtimes(filepath.Join(r.tmp, "index"), fi.ModTime(), fi.ModTime())
+		}
+	}
 	if err == nil {
 		tree, err = r.writeTree(ctx, false, head)
 	}
 	if err != nil {
 		if tree, err = r.writeTree(ctx, true, head); err != nil {
-			return "", 0, err
+			return "", nil, err
 		}
 	}
 	who := []string{"GIT_AUTHOR_NAME=diffharbor", "GIT_AUTHOR_EMAIL=cli@diffharbor", "GIT_COMMITTER_NAME=diffharbor", "GIT_COMMITTER_EMAIL=cli@diffharbor"}
 	snap, err := r.git(ctx, append(r.env(), who...), "commit-tree", tree, "-p", head, "-m", "Uncommitted changes")
 	if err != nil {
-		return "", 0, err
+		return "", nil, err
 	}
 	if _, err := r.git(ctx, r.env(), "update-ref", snapRef, snap); err != nil {
-		return "", 0, err
+		return "", nil, err
 	}
-	names, err := r.git(ctx, r.env(), "diff", "--name-only", "--no-renames", base, snap)
+	stat, err := r.git(ctx, r.env(), "diff", "--numstat", "-z", "--no-renames", base, snap)
 	if err != nil {
-		return "", 0, err
+		return "", nil, err
 	}
-	return snap, len(strings.Fields(names)), nil
+	var files []tui.File
+	for l := range strings.SplitSeq(stat, "\x00") {
+		if p := strings.SplitN(l, "\t", 3); len(p) == 3 { // "-" for a binary file's lines: 0
+			add, _ := strconv.Atoi(p[0])
+			del, _ := strconv.Atoi(p[1])
+			files = append(files, tui.File{Path: p[2], Add: add, Del: del})
+		}
+	}
+	return snap, files, nil
 }
 
 // writeTree adds the work tree to r's index, fresh from head when reset, and writes it as a tree.
@@ -453,267 +733,77 @@ func (r repo) name() string {
 
 var errNeedHistory = errors.New("the server needs the history")
 
-// send uploads snap with the history since base, all of it with full, to s's review and waits for its result,
-// logging its steps.
-func (r repo) send(ctx context.Context, s target, base, snap string, full bool) (review.Result, string, error) {
+// answer is a review as the server sends it.
+type answer struct {
+	result review.Result
+	stats  string
+	carry  *review.Carry // nil from a server that doesn't know it
+}
+
+// send uploads snap with the history since base, all of it with full, to s's review and waits for its answer,
+// logging its steps. e, if not nil, is what the last review left.
+func (r repo) send(ctx context.Context, s target, base, snap string, e *review.Earlier, full bool) (answer, error) {
 	f := filepath.Join(r.tmp, "review.bundle")
 	args := []string{"bundle", "create", "-q", f, snapRef}
 	if !full {
 		args = append(args, "^"+base)
 	}
 	if _, err := r.git(ctx, r.env(), args...); err != nil {
-		return review.Result{}, "", err
+		return answer{}, err
 	}
 	b, err := os.Open(f) //nolint:gosec // ours
 	if err != nil {
-		return review.Result{}, "", err
+		return answer{}, err
 	}
 	defer b.Close()
 	q := url.Values{"repo": {r.name()}, "base": {base}, "head": {snap}}
-	resp, err := s.do(ctx, http.MethodPost, "/cli/review?"+q.Encode(), b)
+	var body io.Reader = b
+	if e != nil {
+		j, err := json.Marshal(e)
+		if err != nil {
+			return answer{}, err
+		}
+		q.Set("earlier", strconv.Itoa(len(j)))
+		body = io.MultiReader(bytes.NewReader(j), b)
+	}
+	resp, err := s.do(ctx, http.MethodPost, "/cli/review?"+q.Encode(), body)
 	if err != nil {
-		return review.Result{}, "", err
+		return answer{}, err
 	}
 	defer resp.Body.Close()
 	return readEvents(resp.Body)
 }
 
 // readEvents reads POST /cli/review's answer: a JSON object per line, the last the result or an error.
-func readEvents(body io.Reader) (review.Result, string, error) {
+func readEvents(body io.Reader) (answer, error) {
 	dec := json.NewDecoder(body)
 	for {
 		var ev struct {
 			Type, Status, Stats, Error, Need string
 			Result                           *review.Result
 			Failed                           []string
+			Carry                            *review.Carry
 		}
 		if err := dec.Decode(&ev); err != nil {
 			if errors.Is(err, io.EOF) {
 				err = errors.New("the server ended the review without a result: see its log")
 			}
-			return review.Result{}, "", err
+			return answer{}, err
 		}
 		switch ev.Type {
 		case "status":
 			log.Print(ev.Status)
 		case "result":
 			if ev.Result == nil {
-				return review.Result{}, "", errors.New("the server's result is empty")
+				return answer{}, errors.New("the server's result is empty")
 			}
 			ev.Result.Failed = ev.Failed // review.Result doesn't carry it in JSON
-			return *ev.Result, ev.Stats, nil
+			return answer{*ev.Result, ev.Stats, ev.Carry}, nil
 		case "error":
 			if ev.Need == "history" {
-				return review.Result{}, "", errNeedHistory
+				return answer{}, errNeedHistory
 			}
-			return review.Result{}, "", errors.New("the server: " + ev.Error)
+			return answer{}, errors.New("the server: " + ev.Error)
 		}
 	}
-}
-
-// terminal reports whether f is a terminal, for colors: none with NO_COLOR.
-func terminal(f *os.File) bool {
-	fi, err := f.Stat()
-	return err == nil && fi.Mode()&os.ModeCharDevice != 0 && os.Getenv("NO_COLOR") == ""
-}
-
-// finding is a line of --agent's output; the last line is a summary.
-type finding struct {
-	Type       string `json:"type"`
-	Path       string `json:"path"`
-	Line       int    `json:"line"`
-	Severity   string `json:"severity"`
-	Title      string `json:"title"`
-	Body       string `json:"body"`
-	Suggestion string `json:"suggestion,omitempty"`
-}
-
-type summary struct {
-	Type        string   `json:"type"`
-	Findings    int      `json:"findings"`
-	Critical    int      `json:"critical"`
-	Major       int      `json:"major"`
-	Minor       int      `json:"minor"`
-	Nit         int      `json:"nit"`
-	NotReviewed []string `json:"not_reviewed,omitempty"` // files of parts whose review failed
-}
-
-var colors = map[string]string{"critical": "\x1b[1;31m", "major": "\x1b[1;33m", "minor": "\x1b[36m", "nit": "\x1b[2m", "path": "\x1b[1m"}
-
-// show prints r as text (by file, the file with the worst finding first, then by severity), json (the Result) or
-// agent (a finding per line, the most severe first, then a summary line).
-func show(w io.Writer, r review.Result, format string, color bool) error {
-	paint := func(k, s string) string {
-		if !color {
-			return s
-		}
-		return colors[k] + s + "\x1b[0m"
-	}
-	cs := slices.Clone(r.Comments)
-	switch format {
-	case "json":
-		enc := json.NewEncoder(w)
-		enc.SetEscapeHTML(false)
-		enc.SetIndent("", "  ")
-		return enc.Encode(r)
-	case "agent":
-		slices.SortStableFunc(cs, func(a, b review.Comment) int {
-			return cmp.Or(review.Rank(b.Severity)-review.Rank(a.Severity), cmp.Compare(a.Path, b.Path), a.Line-b.Line)
-		})
-		enc := json.NewEncoder(w)
-		enc.SetEscapeHTML(false) // code in bodies: < > & as they are
-		n := map[string]int{}
-		for _, c := range cs {
-			n[c.Severity]++
-			if err := enc.Encode(finding{"finding", c.Path, c.Line, c.Severity, c.Title, c.Body, c.Fix}); err != nil {
-				return err
-			}
-		}
-		return enc.Encode(summary{"summary", len(cs), n["critical"], n["major"], n["minor"], n["nit"], r.Failed})
-	}
-	worst := map[string]int{}
-	for _, c := range cs {
-		worst[c.Path] = max(worst[c.Path], review.Rank(c.Severity))
-	}
-	slices.SortStableFunc(cs, func(a, b review.Comment) int {
-		return cmp.Or(worst[b.Path]-worst[a.Path], cmp.Compare(a.Path, b.Path), review.Rank(b.Severity)-review.Rank(a.Severity), a.Line-b.Line)
-	})
-	var b strings.Builder
-	if r.Summary != "" {
-		b.WriteString(r.Summary + "\n")
-	}
-	n := map[string]int{}
-	for i, c := range cs {
-		n[c.Severity]++
-		if i == 0 || c.Path != cs[i-1].Path {
-			b.WriteString("\n" + paint("path", c.Path) + "\n")
-		}
-		fmt.Fprintf(&b, "  %s :%d  %s\n", paint(c.Severity, fmt.Sprintf("%-8s", c.Severity)), c.Line, c.Title)
-		b.WriteString(indent(c.Body, "    "))
-		if c.Fix != "" {
-			b.WriteString("    fix:\n" + indent(c.Fix, "      "))
-		}
-	}
-	var counts []string
-	for _, s := range slices.Backward(review.Severities) {
-		if n[s] > 0 {
-			counts = append(counts, fmt.Sprintf("%d %s", n[s], s))
-		}
-	}
-	if len(cs) == 0 {
-		b.WriteString("\nNo findings.\n")
-	} else {
-		fmt.Fprintf(&b, "\n%d finding(s): %s\n", len(cs), strings.Join(counts, ", "))
-	}
-	if len(r.FollowUps) > 0 {
-		b.WriteString("\nOut of scope, for an issue of its own:\n")
-	}
-	for _, c := range r.FollowUps {
-		fmt.Fprintf(&b, "  %s :%d  %s\n%s", paint("path", c.Path), c.Line, c.Title, indent(c.Body, "    "))
-	}
-	if len(r.Failed) > 0 {
-		fmt.Fprintf(&b, "Not reviewed, the review of their part failed: %s\n", strings.Join(r.Failed, ", "))
-	}
-	_, err := io.WriteString(w, b.String())
-	return err
-}
-
-// indent puts p before each line of s, which ends with a newline.
-func indent(s, p string) string {
-	s = strings.TrimRight(s, "\n")
-	if s == "" {
-		return ""
-	}
-	return p + strings.ReplaceAll(s, "\n", "\n"+p) + "\n"
-}
-
-// skillCmd prints the coding agents' skill, or installs it for Claude Code and, where it exists, in the dir other
-// agents share.
-func skillCmd(args []string) error {
-	switch {
-	case len(args) == 0:
-		fmt.Print(skill)
-		return nil
-	case len(args) > 1 || args[0] != "install":
-		return errors.New("usage: diffharbor skill [install]")
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return err
-	}
-	dirs := []string{filepath.Join(home, ".claude", "skills")}
-	if fi, err := os.Stat(filepath.Join(home, ".agents", "skills")); err == nil && fi.IsDir() {
-		dirs = append(dirs, filepath.Join(home, ".agents", "skills"))
-	}
-	for _, d := range dirs {
-		f := filepath.Join(d, "diffharbor", "SKILL.md")
-		if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
-			return err
-		}
-		if err := os.WriteFile(f, []byte(skill), 0o644); err != nil {
-			return err
-		}
-		fmt.Println("installed", f)
-	}
-	return nil
-}
-
-// releases is where install.sh and update download the binaries; DIFFHARBOR_DOWNLOAD replaces it (a mirror, a test).
-func releases() string {
-	return cmp.Or(os.Getenv("DIFFHARBOR_DOWNLOAD"), "https://github.com/marcomaiermm/DiffHarbor/releases/latest/download")
-}
-
-// update replaces the binary exe with the latest release's, as install.sh does: checked against checksums.txt.
-func update(exe string) error {
-	asset := "diffharbor-" + runtime.GOOS + "-" + runtime.GOARCH
-	sums, err := download(releases() + "/checksums.txt")
-	if err != nil {
-		return err
-	}
-	want := ""
-	for l := range strings.SplitSeq(string(sums), "\n") {
-		if f := strings.Fields(l); len(f) == 2 && strings.TrimPrefix(f[1], "*") == asset {
-			want = f[0]
-		}
-	}
-	if want == "" {
-		return fmt.Errorf("checksums.txt has no %s", asset)
-	}
-	if b, err := os.ReadFile(exe); err == nil && sum(b) == want { //nolint:gosec // our own binary
-		fmt.Println("diffharbor", version, "is the latest")
-		return nil
-	}
-	bin, err := download(releases() + "/" + asset)
-	if err != nil {
-		return err
-	}
-	if sum(bin) != want {
-		return fmt.Errorf("%s: checksum mismatch, not installed", asset)
-	}
-	tmp := exe + ".new" // beside it: the rename stays on one file system
-	if err := os.WriteFile(tmp, bin, 0o755); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, exe); err != nil {
-		os.Remove(tmp)
-		return err
-	}
-	fmt.Println("updated", exe)
-	return nil
-}
-
-func sum(b []byte) string { h := sha256.Sum256(b); return hex.EncodeToString(h[:]) }
-
-// download is url's body: a release asset, after GitHub's redirect.
-func download(url string) ([]byte, error) {
-	c := http.Client{Timeout: 5 * time.Minute}
-	resp, err := c.Get(url)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("%s: %s", url, resp.Status)
-	}
-	return io.ReadAll(resp.Body)
 }

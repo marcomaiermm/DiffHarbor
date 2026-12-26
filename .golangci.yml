@@ -21,7 +21,7 @@ linters:
     depguard:
       rules:
         main:
-          allow: [$gostd, diffharbor, golang.org/x/tools] # stdlib, and the Go team's x/tools for the report's call graph (vta.go)
+          allow: [$gostd, diffharbor, golang.org/x/tools, charm.land, github.com/charmbracelet/x, github.com/alecthomas/chroma] # stdlib, the Go team's x/tools for the report's call graph (vta.go), Charm for the CLI's terminal UI, chroma for its code's colors
         # The package boundaries: the core knows no forge and no job, the forges no job, and job no server.
         core:
           files: ["**/internal/review/**", "**/internal/checks/**", "**/internal/agent/**", "**/internal/report/**",
@@ -48,6 +48,15 @@ linters:
               desc: server calls job
             - pkg: diffharbor/internal/forge/
               desc: jobs see a forge through the port (forge.Forge, forge.PR) only
+        ui:
+          files: ["**/internal/**"]
+          deny:
+            - pkg: charm.land
+              desc: the terminal UI is the CLI's (cmd/diffharbor), the server has none
+            - pkg: github.com/charmbracelet/x
+              desc: the terminal UI is the CLI's (cmd/diffharbor), the server has none
+            - pkg: github.com/alecthomas/chroma
+              desc: the terminal UI is the CLI's (cmd/diffharbor), the server has none
         leaf:
           files: ["**/internal/diff/**", "**/internal/text/**", "**/internal/assets/**", "**/internal/store/**"]
           deny:

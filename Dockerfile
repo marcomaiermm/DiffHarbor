@@ -15,6 +15,8 @@ RUN apk add --no-cache git && adduser -D -u 1000 node
 RUN apk add --no-cache libstdc++ libgcc && wget -qO /usr/local/bin/tailwindcss https://github.com/tailwindlabs/tailwindcss/releases/download/v4.3.4/tailwindcss-linux-x64-musl \
     && echo "2a5456987c41ce3311e423b603842af425ea5ac44505162dd348d43ed3b909fd  /usr/local/bin/tailwindcss" | sha256sum -c - && chmod 755 /usr/local/bin/tailwindcss
 USER node
+# Its own: the one the tools above filled is root's, a module they don't use could not be added.
+ENV GOMODCACHE=/home/node/go/pkg/mod
 WORKDIR /home/node/src
 COPY --chown=node go.mod go.sum ./
 COPY --chown=node cmd cmd
@@ -60,4 +62,4 @@ RUN echo '{"type":"module"}' > /opt/package.json && node --test /opt/review-guar
 ENV PATH=/usr/local/go/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin DATA_DIR=/data CACHE_DIR=/cache
 EXPOSE 3000
 HEALTHCHECK --interval=1m --timeout=5s CMD wget -q -O /dev/null http://127.0.0.1:3000/healthz || exit 1
-CMD ["diffharbor"]
+CMD ["diffharbor", "serve"]

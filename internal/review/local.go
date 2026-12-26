@@ -6,11 +6,13 @@ import (
 	"diffharbor/internal/checks"
 	"diffharbor/internal/diff"
 	"diffharbor/internal/proc"
+	"diffharbor/internal/text"
 	"diffharbor/internal/vault"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -30,32 +32,171 @@ func Tree(ctx context.Context, sb *proc.Sandbox, cwd, title string, closed []Com
 		return Result{}, "", err
 	}
 	read := func(n string) ([]byte, error) { return os.ReadFile(filepath.Join(cwd, n)) } //nolint:gosec // the local run reads your own tree
-	return local(ctx, Input{Sandbox: sb, Title: title, Closed: closed}, cwd, diff.Unquote(string(out)), read, large, nil)
+	r, _, stats, err := local(ctx, Input{Sandbox: sb, Title: title, Closed: closed}, cwd, diff.Unquote(string(out)), read, large, nil, Earlier{}, nil)
+	return r, stats, err
 }
 
+// Earlier is what the last review of a CLI's branch left, sent along by the CLI: this server keeps none of it. With
+// Patches only the files that changed since are reviewed, as after a push to a PR.
+type Earlier struct {
+	Head     string            `json:"head,omitempty"`    // the snapshot it reviewed
+	Patches  map[string]string `json:"patches,omitempty"` // its Carry.Patches; none: review everything
+	Unread   []string          `json:"unread,omitempty"`  // its Carry.Unread
+	Findings []Past            `json:"findings,omitempty"`
+	Full     bool              `json:"full,omitempty"` // review everything all the same
+}
+
+// Past is a finding of an earlier review and what became of it.
+type Past struct {
+	Comment Comment `json:"comment"`
+	State   string  `json:"state"` // open, fixed, declined; followup: it was out of scope
+}
+
+// Carry is what a review leaves for the next one, and what became of Earlier.Findings, by their index.
+type Carry struct {
+	Patches     map[string]string `json:"patches"`               // of the files reviewed so far
+	Unread      []string          `json:"unread,omitempty"`      // files whose change no review has read yet: too large, a failed part; deleted ones too
+	Incremental bool              `json:"incremental,omitempty"` // only what changed was reviewed
+	Files       int               `json:"files"`                 // how many files this review read
+	Fixed       []int             `json:"fixed,omitempty"`       // open ones the code settles now, or whose file left the diff
+	Back        []int             `json:"back,omitempty"`        // fixed ones the change brings back: among the findings anew
+	Moved       map[int]Place     `json:"moved,omitempty"`       // those on another line now
+}
+
+// Place is a line of a file.
+type Place struct {
+	Path string `json:"path"`
+	Line int    `json:"line"`
+}
+
+// maxEarlier is how many earlier findings go into the prompts: as many as a PR's threads.
+const maxEarlier = 100
+
+// leftOut is the findings past maxEarlier, by index: the oldest settled ones, open ones only when those are not enough.
+func (e Earlier) leftOut() map[int]bool {
+	out, n := map[int]bool{}, len(e.Findings)-maxEarlier
+	for _, open := range []bool{false, true} {
+		for i, p := range e.Findings {
+			if len(out) < n && (p.State == "open") == open {
+				out[i] = true
+			}
+		}
+	}
+	return out
+}
+
+// earlier puts e's findings into in, their places as of now by moved, and returns for Prior and Addressed the index
+// of each in e.Findings. Open ones whose file is no longer part of the change go into c.Fixed, unless moved knows
+// nothing (no snapshot to compare with): the file may only have a new name.
+func (e Earlier) earlier(in *Input, now map[string]string, moved func(string, int) (string, int), known bool, c *Carry) (prior, addressed []int) {
+	out := e.leftOut()
+	for i, p := range e.Findings {
+		path, line := moved(p.Comment.Path, p.Comment.Line)
+		f := Comment{Path: path, Line: line, Severity: p.Comment.Severity, Title: p.Comment.Title, Body: text.Truncate(p.Comment.Body, 600)}
+		_, was := e.Patches[p.Comment.Path]
+		if _, is := now[path]; p.State == "open" && known && was && !is {
+			c.Fixed = append(c.Fixed, i)
+			continue
+		}
+		if path != p.Comment.Path || line != p.Comment.Line {
+			if c.Moved == nil {
+				c.Moved = map[int]Place{}
+			}
+			c.Moved[i] = Place{path, line}
+		}
+		if out[i] {
+			continue
+		}
+		switch p.State {
+		case "open":
+			in.Prior, prior = append(in.Prior, f), append(prior, i)
+		case "fixed":
+			in.Addressed, addressed = append(in.Addressed, f), append(addressed, i)
+		case "declined":
+			in.Closed = append(in.Closed, f)
+		case "followup":
+			in.Noted = append(in.Noted, f)
+		}
+	}
+	return prior, addressed
+}
+
+// reviewed sets c's Patches and Unread after a review of files that couldn't read failed; now is the patch IDs of the
+// change. A failed file is unread also when an earlier review read it: a full one was to read it again.
+func (c *Carry) reviewed(e Earlier, now map[string]string, files, failed []string) {
+	c.Patches, c.Unread = diff.Reviewed(e.Patches, now, files), nil
+	for _, f := range failed {
+		c.Patches[f] = ""
+	}
+	for _, f := range slices.Sorted(maps.Keys(now)) {
+		if c.Patches[f] != now[f] {
+			c.Unread = append(c.Unread, f)
+		}
+	}
+}
+
+// near is the lines a review of the files only reports minor findings on: those since touched, and all of a file no
+// review has read yet: since shows only its last change.
+func (e Earlier) near(since, raw string, only map[string]bool) map[string]bool {
+	near, moved, unread := diff.RightLines(since, true), diff.Moved(since), map[string]bool{}
+	for _, f := range e.Unread {
+		now, _ := moved(f, 1)
+		unread[now] = true
+	}
+	for at := range diff.RightLines(raw, true) {
+		if f := at[:strings.LastIndexByte(at, ':')]; only[f] && unread[f] {
+			near[at] = true
+		}
+	}
+	return near
+}
+
+// since is the diff from the last review's snapshot, "" without a last review. An error when the snapshot is gone, as
+// after the cache was emptied: nothing says then where the earlier findings are now.
+func (e Earlier) since(ctx context.Context, sb *proc.Sandbox, dir string) (string, error) {
+	if e.Head == "" {
+		return "", nil
+	}
+	if !commitID.MatchString(e.Head) {
+		return "", fmt.Errorf("not a commit id: %q", e.Head)
+	}
+	if _, err := gitIn(ctx, sb, dir, nil, "cat-file", "-e", e.Head+"^{commit}"); err != nil {
+		return "", err
+	}
+	return Since(ctx, sb, e.Head, "")
+}
+
+// The step that says how much a review reads. The CLI tells by it whether the review is incremental.
+const (
+	StepChanged = "running the checks, then reading %d changed file(s) of %d"
+	StepAll     = "running the checks, then reading every file"
+)
+
 // Local reviews d, the diff Unbundle made in sb, like a PR of its commits. learnings gives the learnings and decline
-// lines of the repo for review.json's settings: the server's, as for its PRs.
-func Local(ctx context.Context, sb *proc.Sandbox, d string, learnings func(Learnings) (string, string)) (Result, string, error) {
+// lines of the repo for review.json's settings: the server's, as for its PRs. e is what the last review left; step, if
+// not nil, gets each step as it starts.
+func Local(ctx context.Context, sb *proc.Sandbox, d string, learnings func(Learnings) (string, string), e Earlier, step func(string)) (Result, Carry, string, error) {
 	if err := sb.Pin(); err != nil {
-		return Result{}, "", err
+		return Result{}, Carry{}, "", err
 	}
 	root, err := sb.Pinned() // as root, in the clone: its symlinks don't reach out of it
 	if err != nil {
-		return Result{}, "", err
+		return Result{}, Carry{}, "", err
 	}
 	defer root.Close()
-	return local(ctx, Input{Sandbox: sb, Commits: Messages(ctx, sb)}, sb.Repo(), d, root.ReadFile, false, learnings)
+	return local(ctx, Input{Sandbox: sb, Commits: Messages(ctx, sb)}, sb.Repo(), d, root.ReadFile, false, learnings, e, step)
 }
 
 // local reviews raw, the diff of the checkout dir, with in's Sandbox, Title, Commits and Closed and the review.json,
 // rules, skills and check scripts of dir; read reads its files. learnings, if not nil, gives the learnings and decline
-// lines to follow.
-func local(ctx context.Context, in Input, dir, raw string, read func(string) ([]byte, error), large bool, learnings func(Learnings) (string, string)) (Result, string, error) {
+// lines to follow. e and step are Local's, the zero ones for a review on its own.
+func local(ctx context.Context, in Input, dir, raw string, read func(string) ([]byte, error), large bool, learnings func(Learnings) (string, string), e Earlier, step func(string)) (Result, Carry, string, error) {
+	var c Carry
 	sb := in.Sandbox
 	b, _ := read("review.json")
 	cfg, err := LoadSettings(string(b))
 	if err != nil {
-		return Result{}, "", fmt.Errorf("review.json: %w", err)
+		return Result{}, c, "", fmt.Errorf("review.json: %w", err)
 	}
 	rules := cfg.ReadRules(func(names ...string) string {
 		for _, n := range names {
@@ -69,10 +210,10 @@ func local(ctx context.Context, in Input, dir, raw string, read func(string) ([]
 		if rd := filepath.Join(dir, d); proc.Exists(rd) { // -L: symlinked dev skills become real copies, as from the API
 			skills := filepath.Join(sb.Dir, "skills") // the job's user's, as is the copy
 			if _, err := proc.Run(sb.Command(ctx, dir, nil, "mkdir", "-p", skills)); err != nil {
-				return Result{}, "", err
+				return Result{}, c, "", err
 			}
 			if _, err := proc.Run(sb.Command(ctx, dir, nil, "cp", "-rL", rd, filepath.Join(skills, "repo"))); err != nil {
-				return Result{}, "", err
+				return Result{}, c, "", err
 			}
 			break
 		}
@@ -84,8 +225,29 @@ func local(ctx context.Context, in Input, dir, raw string, read func(string) ([]
 	}
 	in.Risk = diff.Classify(raw) // the whole diff, before review.json's ignore
 	log.Printf("review: risk %s", in.Risk)
-	skip, note := diff.Analyze(raw).Unread(dir, func(p string) bool { return !cfg.Ignored(p) })
-	parts, _ := diff.Filter(raw, dir, nil, func(p string) bool { return skip[p] || cfg.Ignored(p) }, cfg.Parts(large))
+	patches := diff.PatchIDs(raw)
+	var only map[string]bool
+	// The deleted files to look for uses of. They have no patch ID: an incremental review takes those deleted since,
+	// and those whose part failed.
+	gone := slices.DeleteFunc(diff.Deleted(raw), func(f string) bool { return cfg.Ignored(f) || diff.Skip(f) })
+	since, err := e.since(ctx, sb, dir)
+	if ctx.Err() != nil {
+		return Result{}, c, "", ctx.Err()
+	}
+	if err != nil {
+		log.Println("review: the last one's snapshot is unavailable, reading everything:", err)
+	} else if e.Patches != nil && !e.Full {
+		only = diff.Pushed(e.Patches, patches)
+	}
+	if only != nil {
+		anew := slices.Concat(diff.Deleted(since), e.Unread)
+		gone = slices.DeleteFunc(gone, func(f string) bool { return !slices.Contains(anew, f) })
+		for _, f := range gone {
+			only[f] = true
+		}
+	}
+	skip, note := diff.Analyze(raw).Unread(dir, func(p string) bool { return (only == nil || only[p]) && !cfg.Ignored(p) })
+	parts, omitted := diff.Filter(raw, dir, only, func(p string) bool { return skip[p] || cfg.Ignored(p) }, cfg.Parts(large))
 	if len(parts) > 0 {
 		parts[len(parts)-1] += note
 	}
@@ -93,8 +255,60 @@ func local(ctx context.Context, in Input, dir, raw string, read func(string) ([]
 	if learnings != nil {
 		learned, declined = learnings(cfg.Learnings)
 	}
-	in.Agent, in.Parts, in.Deleted, in.Trusted, in.Settings = agent.Pi{}, parts, diff.Deleted(raw), TrustedContext(rules, learned, declined), cfg
-	return Analyze(ctx, in)
+	prior, addressed := e.earlier(&in, patches, diff.Moved(since), err == nil, &c)
+	c.Incremental = only != nil
+	if only != nil && since != "" {
+		in.Near = e.near(since, raw, only)
+	}
+	files := diff.Paths(strings.Join(parts, ""))
+	c.Files = len(files) + len(gone)
+	c.reviewed(e, patches, nil, nil)
+	if only != nil && len(parts) == 0 { // a rebase, or only files a review leaves out
+		return Result{Comments: []Comment{}}, c, "", nil
+	}
+	in.Step = step
+	if c.Incremental {
+		in.step(StepChanged, c.Files, strings.Count("\n"+raw, "\ndiff --git ")) // deletions count too
+	} else {
+		in.step(StepAll)
+	}
+	if in.Agent == nil { // else a test's
+		in.Agent = agent.Pi{}
+	}
+	in.Parts, in.Deleted, in.Trusted, in.Settings = parts, diff.Deleted(raw), TrustedContext(rules, learned, declined), cfg
+	r, stats, err := Analyze(ctx, in)
+	if err != nil {
+		return r, c, stats, err
+	}
+	if in.Near != nil { // again after verify: it lowers severities and moves findings
+		r.Comments = Fresh(r.Comments, in.Near)
+	}
+	var open []Comment
+	for i, o := range in.Prior {
+		if slices.Contains(r.Fixed, i) {
+			c.Fixed = append(c.Fixed, prior[i])
+		} else {
+			open = append(open, o)
+		}
+	}
+	r.Fixed = nil
+	r.Comments = slices.DeleteFunc(r.Comments, func(n Comment) bool { // an open one here in the same words: it stays as it is
+		return slices.ContainsFunc(open, func(o Comment) bool {
+			return n.Path == o.Path && strings.EqualFold(n.Title, o.Title) && max(n.Line-o.Line, o.Line-n.Line) <= 3
+		})
+	})
+	for i := range r.Comments {
+		if a := r.Comments[i].Again; a != nil {
+			c.Back, r.Comments[i].Again = append(c.Back, addressed[*a]), nil
+		}
+	}
+	failed := len(r.Failed) > 0
+	r.Failed = append(r.Failed, omitted...) // a file with a piece left out is one of files too
+	c.reviewed(e, patches, files, r.Failed)
+	if failed { // perhaps the part that was to look for them
+		c.Unread = append(c.Unread, gone...)
+	}
+	return r, c, stats, nil
 }
 
 // gitEnv lets git read a repo of another owner and keeps it from starting what the repo's config names (fsmonitor)

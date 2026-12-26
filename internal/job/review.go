@@ -29,29 +29,6 @@ import (
 	"unicode/utf8"
 )
 
-// pushed is the files a push changed since the last review, by their patch ids; nil when the PR lost a quarter of
-// its files or more (its base took them, or the push dropped them): summary, diagram and effort describe a PR that
-// is gone, so the review is a full one.
-// A quarter by file count; by changed lines if a few large files leaving goes unseen.
-func pushed(last, now map[string]string) map[string]bool {
-	gone := 0
-	for f := range last {
-		if _, ok := now[f]; !ok {
-			gone++
-		}
-	}
-	if gone > 0 && gone*4 >= len(last) {
-		return nil
-	}
-	only := map[string]bool{}
-	for f, id := range now {
-		if last[f] != id {
-			only[f] = true
-		}
-	}
-	return only
-}
-
 // posts reports whether a review posts one: a full review always, so the bot shows up under Reviewers, an
 // incremental one only with a finding that isn't folded and that Split on the diff's lines keeps. Folded ones have no
 // thread to hold them: alone they would come back on every push.
@@ -201,7 +178,7 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	last := s.State // as the last review left it: the report's since marks
 	var only map[string]bool
 	if e.Action == "synchronize" && s.State.Patches != nil {
-		if only = pushed(s.State.Patches, patches); only != nil {
+		if only = diff.Pushed(s.State.Patches, patches); only != nil {
 			sp.Kind = "incremental"
 		}
 	}
@@ -240,7 +217,7 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 		log.Println(key, "nothing to review")
 		desc = "Nothing to review"
 		s.State = s.State.Update(review.Result{}, sha, prFiles, only == nil)
-		s.State.Patches = reviewedPatches(s.State.Patches, patches, nil)
+		s.State.Patches = diff.Reviewed(s.State.Patches, patches, nil)
 		s.Write("", footer(fmt.Sprintf("Reviewed up to `%s` · nothing to review%s", sha[:7], cfgNote)))
 		return nil
 	}
@@ -473,7 +450,7 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 		s.State.Threads = p.Links().Thread
 	}
 	// a file with a piece left out isn't reviewed: the next push reviews it again
-	s.State.Patches = reviewedPatches(s.State.Patches, patches, slices.DeleteFunc(diff.Paths(d), func(f string) bool {
+	s.State.Patches = diff.Reviewed(s.State.Patches, patches, slices.DeleteFunc(diff.Paths(d), func(f string) bool {
 		return slices.Contains(r.Failed, f) || slices.Contains(omitted, f)
 	}))
 	banner := ""
@@ -988,19 +965,4 @@ func reopen(p forge.PR, gone []forge.Thread, sha string, cs []review.Comment) (p
 		delete(free, gone[i].ID)
 	}
 	return post, len(done), free
-}
-
-// reviewedPatches is the patch IDs to remember: now's for the files reviewed, the last reviewed one for a file left out
-// (too large, a failed part, nothing reviewable), so the next push reviews it unless it is still unchanged.
-func reviewedPatches(last, now map[string]string, reviewed []string) map[string]string {
-	ids := map[string]string{}
-	for f, id := range last {
-		if _, ok := now[f]; ok {
-			ids[f] = id
-		}
-	}
-	for _, f := range reviewed {
-		ids[f] = now[f]
-	}
-	return ids
 }

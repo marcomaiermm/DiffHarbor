@@ -50,9 +50,11 @@ mkdir -p "$dir"
 cp "$tmp/$asset" "$dir/.diffharbor.new"
 mv -f "$dir/.diffharbor.new" "$dir/diffharbor" # a rename: a running diffharbor keeps its file
 echo "installed diffharbor $version in $dir"
+next=diffharbor
 case :$PATH: in
 *:"$dir":*) ;;
 *)
+	next=$dir/diffharbor
 	shell=${SHELL:-}
 	if [ "${shell##*/}" = fish ]; then
 		echo "add it to your PATH: fish_add_path $dir"
@@ -61,3 +63,6 @@ case :$PATH: in
 	fi
 	;;
 esac
+if [ -t 1 ]; then # init asks questions: not for a script or an agent
+	echo "next: $next init"
+fi

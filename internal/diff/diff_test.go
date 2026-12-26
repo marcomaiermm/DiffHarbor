@@ -1,6 +1,7 @@
 package diff
 
 import (
+	"fmt"
 	"maps"
 	"os"
 	"os/exec"
@@ -382,5 +383,59 @@ func TestVendored(t *testing.T) {
 	own := "src/a.ts"
 	if got, left := Filter(file(rs, strings.Repeat("+x", Max/3))+file(own, strings.Repeat("+x", Max/3)), "", nil, nil, 1); len(got) != 1 || !slices.Equal(left, []string{rs}) {
 		t.Errorf("the repo's own code first: left %v", left)
+	}
+}
+
+// A file left out keeps its last reviewed patch ID, one never reviewed gets none: the next push reviews both if changed.
+func TestReviewed(t *testing.T) {
+	got := Reviewed(map[string]string{"a": "1", "b": "1", "gone": "1"}, map[string]string{"a": "2", "b": "2", "c": "2", "d": "2"}, []string{"a", "c"})
+	if fmt.Sprint(got) != "map[a:2 b:1 c:2]" {
+		t.Fatal(got)
+	}
+}
+
+func TestPushed(t *testing.T) {
+	last := map[string]string{"a": "1", "b": "1", "c": "1", "d": "1", "e": "1"}
+	if got := Pushed(last, map[string]string{"a": "1", "b": "2", "c": "1", "d": "1", "f": "1"}); len(got) != 2 || !got["b"] || !got["f"] {
+		t.Errorf("one of five gone: %v, want b and f", got)
+	}
+	if got := Pushed(last, map[string]string{"a": "1", "b": "1", "c": "1"}); got != nil {
+		t.Errorf("two of five gone: %v, want a full review", got)
+	}
+	if got := Pushed(last, last); got == nil || len(got) != 0 { // a rebase: nothing to review, not a full one
+		t.Errorf("unchanged: %v", got)
+	}
+}
+
+// A finding's line follows the code: past an insertion, a removal, into a renamed file; a removed line goes to what
+// took its place, and a file the diff leaves alone stays.
+func TestMoved(t *testing.T) {
+	at := Moved("diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -3,3 +3,5 @@\n three\n+new\n+new\n-four\n+FOUR\n five\n@@ -20,2 +21,0 @@\n-x\n-y\n" +
+		"diff --git a/old.go b/new.go\nsimilarity index 90%\nrename from old.go\nrename to new.go\n--- a/old.go\n+++ b/new.go\n@@ -0,0 +1 @@\n+top\n" +
+		"diff --git a/c.go b/c.go\n--- a/c.go\n+++ b/c.go\n@@ -1,4 +1,3 @@\n-a\n-b\n-c\n+A\n+B\n d\n" +
+		"diff --git a/was.go b/is.go\nsimilarity index 100%\nrename from was.go\nrename to is.go\n")
+	for _, x := range []struct {
+		path string
+		line int
+		want string
+	}{
+		{"a.go", 1, "a.go:1"},
+		{"a.go", 3, "a.go:3"},
+		{"a.go", 4, "a.go:6"},
+		{"a.go", 5, "a.go:7"},
+		{"a.go", 10, "a.go:12"},
+		{"a.go", 21, "a.go:22"},
+		{"a.go", 30, "a.go:30"},
+		{"old.go", 7, "new.go:8"},
+		{"b.go", 9, "b.go:9"},
+		{"was.go", 9, "is.go:9"},
+		{"c.go", 1, "c.go:1"},
+		{"c.go", 2, "c.go:2"},
+		{"c.go", 3, "c.go:2"},
+		{"c.go", 4, "c.go:3"},
+	} {
+		if p, l := at(x.path, x.line); fmt.Sprintf("%s:%d", p, l) != x.want {
+			t.Errorf("%s:%d is at %s:%d, want %s", x.path, x.line, p, l, x.want)
+		}
 	}
 }

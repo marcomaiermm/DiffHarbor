@@ -50,7 +50,7 @@ var result = review.Result{
 // line, each a JSON object with < as it is; json: the Result.
 func TestShow(t *testing.T) {
 	var b bytes.Buffer
-	if err := show(&b, result, "text", false); err != nil {
+	if err := show(&b, result, 0, false, "text"); err != nil {
 		t.Fatal(err)
 	}
 	want := `Adds a cache.
@@ -74,14 +74,14 @@ b.go
 Out of scope, for an issue of its own:
   d.go :7  Old race
     Two writers.
-Not reviewed, the review of their part failed: c.go
+Not reviewed, too large or their part failed: c.go
 `
 	if b.String() != want {
 		t.Fatalf("text:\n%s", b.String())
 	}
 
 	b.Reset()
-	if err := show(&b, result, "agent", false); err != nil {
+	if err := show(&b, result, 0, false, "agent"); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(b.String(), "nil map <panics>") {
@@ -105,37 +105,13 @@ Not reviewed, the review of their part failed: c.go
 
 	b.Reset()
 	var r review.Result
-	if err := show(&b, result, "json", false); err != nil || json.Unmarshal(b.Bytes(), &r) != nil || len(r.Comments) != 4 || r.Summary != result.Summary {
+	if err := show(&b, result, 0, false, "json"); err != nil || json.Unmarshal(b.Bytes(), &r) != nil || len(r.Comments) != 4 || r.Summary != result.Summary {
 		t.Fatalf("json: %v\n%s", err, b.String())
 	}
 
 	b.Reset()
-	if err := show(&b, review.Result{}, "agent", false); err != nil || b.String() != `{"type":"summary","findings":0,"critical":0,"major":0,"minor":0,"nit":0}`+"\n" {
+	if err := show(&b, review.Result{}, 0, false, "agent"); err != nil || b.String() != `{"type":"summary","findings":0,"critical":0,"major":0,"minor":0,"nit":0}`+"\n" {
 		t.Fatalf("agent, no findings: %q", b.String())
-	}
-}
-
-// Claude Code's dir always, the dir agents share only where it exists.
-func TestSkillInstall(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	if err := skillCmd([]string{"install"}); err != nil {
-		t.Fatal(err)
-	}
-	if b, err := os.ReadFile(filepath.Join(home, ".claude/skills/diffharbor/SKILL.md")); err != nil || !strings.HasPrefix(string(b), "---\nname: diffharbor\n") {
-		t.Fatalf("%v %q", err, b)
-	}
-	if _, err := os.Stat(filepath.Join(home, ".agents")); err == nil {
-		t.Fatal("made ~/.agents")
-	}
-	if err := os.MkdirAll(filepath.Join(home, ".agents/skills"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := skillCmd([]string{"install"}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(home, ".agents/skills/diffharbor/SKILL.md")); err != nil {
-		t.Fatal(err)
 	}
 }
 
@@ -222,9 +198,9 @@ chmod -R a-w ../up ../src ../wt`)
 		if err != nil || name != tc.name {
 			t.Fatalf("%+v: base %s %v", tc, name, err)
 		}
-		snap, n, err := g.snapshot(ctx, base)
-		if err != nil || n != len(strings.Split(tc.paths, ",")) {
-			t.Fatalf("%+v: %d files, %v", tc, n, err)
+		snap, files, err := g.snapshot(ctx, base)
+		if err != nil || len(files) != len(strings.Split(tc.paths, ",")) {
+			t.Fatalf("%+v: files %v, %v", tc, files, err)
 		}
 		d, err := unbundle(ctx, t, g, cache, base, snap, false)
 		if tc.history != errors.Is(err, review.ErrNeedHistory) {
@@ -273,5 +249,12 @@ func TestRepoName(t *testing.T) {
 		if got := (repo{origin: origin, top: "/x/my dir"}).name(); got != want {
 			t.Errorf("%q: %q, want %q", origin, got, want)
 		}
+	}
+}
+
+func TestOpenRepoOutside(t *testing.T) {
+	t.Setenv("LC_ALL", "C")
+	if _, err := openRepo(t.Context(), t.TempDir()); !errors.Is(err, errUsage) || !strings.Contains(err.Error(), "not in a git repository") {
+		t.Fatal(err)
 	}
 }

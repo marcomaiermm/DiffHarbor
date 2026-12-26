@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -73,7 +74,7 @@ func serveCLIInfo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]int{"api": cliAPI})
+	_ = json.NewEncoder(w).Encode(map[string]int{"api": cliAPI, "earlier": 1}) // earlier: it takes review.Earlier
 }
 
 // cliRepo is a repo as the CLI names it, host/path of its origin, or local/<dir> without one.
@@ -108,9 +109,14 @@ type cliEvent struct {
 	Error  string   `json:"error,omitempty"`
 	Need   string   `json:"need,omitempty"`   // "history": send the bundle again with all of it
 	Failed []string `json:"failed,omitempty"` // the result's files whose review failed
+	Carry  any      `json:"carry,omitempty"`  // the result's job.Carry
 }
 
-// serveCLIReview is POST /cli/review?repo=&base=&head= with the bundle as the body. The review stops when the CLI
+// maxEarlier bounds the last review a CLI sends along.
+const maxEarlier = 8 << 20
+
+// serveCLIReview is POST /cli/review?repo=&base=&head=&earlier= with the bundle as the body, after earlier bytes of
+// JSON: what the last review of the branch left (job.CLI's Earlier), none without the parameter. The review stops when the CLI
 // hangs up.
 func serveCLIReview(add func(*forge.Event) bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -124,19 +130,36 @@ func serveCLIReview(add func(*forge.Event) bool) http.HandlerFunc {
 			return
 		}
 		_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(30 * time.Minute)) // a big first bundle
+		body := http.MaxBytesReader(w, r.Body, 2<<30)
+		learn, owner := learnings(repo)
+		c := job.CLI{ID: "cli:" + repo, Repo: learn, Owner: owner, Base: base, Head: snap}
+		if v := q.Get("earlier"); v != "" {
+			n, err := strconv.ParseInt(v, 10, 64)
+			if err != nil || n < 1 || n > maxEarlier {
+				http.Error(w, "earlier= is the length of the last review's JSON, 8 MB at most", http.StatusBadRequest)
+				return
+			}
+			b := make([]byte, n)
+			if _, err = io.ReadFull(body, b); err == nil {
+				err = json.Unmarshal(b, &c.Earlier)
+			}
+			if err != nil {
+				http.Error(w, "the last review: "+err.Error(), http.StatusBadRequest)
+				return
+			}
+		}
 		f, err := os.CreateTemp("", "cli-*.bundle")
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
 		defer os.Remove(f.Name())
-		_, err = io.Copy(f, http.MaxBytesReader(w, r.Body, 2<<30))
+		_, err = io.Copy(f, body)
 		if err = cmp.Or(err, f.Close()); err != nil {
 			http.Error(w, "bundle: "+err.Error(), http.StatusRequestEntityTooLarge)
 			return
 		}
-		learn, owner := learnings(repo)
-		c := job.CLI{ID: "cli:" + repo, Repo: learn, Owner: owner, Bundle: f.Name(), Base: base, Head: snap}
+		c.Bundle = f.Name()
 		events := make(chan cliEvent, 8) // the job closes it when it ends
 		send := func(ev cliEvent) {
 			select {
@@ -155,7 +178,7 @@ func serveCLIReview(add func(*forge.Event) bool) http.HandlerFunc {
 			if r.Context().Err() != nil { // the CLI hung up while it waited
 				return nil
 			}
-			res, stats, err := reviewCLI(ctx, c, func(s string) { send(cliEvent{Type: "status", Status: s}) })
+			res, carry, stats, err := reviewCLI(ctx, c, func(s string) { send(cliEvent{Type: "status", Status: s}) })
 			switch {
 			case errors.Is(err, job.ErrNeedHistory):
 				send(cliEvent{Type: "error", Error: err.Error(), Need: "history"})
@@ -163,7 +186,7 @@ func serveCLIReview(add func(*forge.Event) bool) http.HandlerFunc {
 				send(cliEvent{Type: "error", Error: err.Error()})
 				return fmt.Errorf("cli review of %s: %w", repo, err)
 			default:
-				send(cliEvent{Type: "result", Result: res, Stats: stats, Failed: res.Failed})
+				send(cliEvent{Type: "result", Result: res, Stats: stats, Failed: res.Failed, Carry: carry})
 			}
 			return nil
 		})

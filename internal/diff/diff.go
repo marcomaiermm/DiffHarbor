@@ -187,8 +187,8 @@ func split(f string) []string {
 // file) and what ignore matches; only (nil = all) limits to these paths. It packs files into at most n parts of up to
 // Max each, a file past Max in pieces (split), code before tests, data, bulk code, docs and vendored code, a file next
 // to others of its directory; in a part they keep the diff's order. The last part names the omitted files, also
-// returned (a file with a piece left out too), and with only nil the deleted files: their diffs are no use, what still
-// relies on them is.
+// returned (a file with a piece left out too), and the deleted files, those in only: their diffs are no use, what
+// still relies on them is.
 func Filter(diff, root string, only map[string]bool, ignore func(string) bool, n int) ([]string, []string) {
 	type file struct {
 		i          int
@@ -245,7 +245,7 @@ func Filter(diff, root string, only map[string]bool, ignore func(string) bool, n
 	}
 	var gone []string
 	for _, m := range deleted.FindAllStringSubmatch(diff, -1) {
-		if only == nil && !skipped(m[1]) && (ignore == nil || !ignore(m[1])) {
+		if (only == nil || only[m[1]]) && !skipped(m[1]) && (ignore == nil || !ignore(m[1])) {
 			gone = append(gone, m[1])
 		}
 	}
@@ -386,6 +386,137 @@ func PatchIDs(diff string) map[string]string {
 	})
 	return ids
 }
+
+// Pushed is the files a push changed since the last review, by their patch ids; nil when the PR lost a quarter of
+// its files or more (its base took them, or the push dropped them): summary, diagram and effort describe a PR that
+// is gone, so the review is a full one.
+// A quarter by file count; by changed lines if a few large files leaving goes unseen.
+func Pushed(last, now map[string]string) map[string]bool {
+	gone := 0
+	for f := range last {
+		if _, ok := now[f]; !ok {
+			gone++
+		}
+	}
+	if gone > 0 && gone*4 >= len(last) {
+		return nil
+	}
+	only := map[string]bool{}
+	for f, id := range now {
+		if last[f] != id {
+			only[f] = true
+		}
+	}
+	return only
+}
+
+// Reviewed is the patch IDs to remember: now's for the files reviewed, the last reviewed one for a file left out
+// (too large, a failed part, nothing reviewable), so the next push reviews it unless it is still unchanged.
+func Reviewed(last, now map[string]string, reviewed []string) map[string]string {
+	ids := map[string]string{}
+	for f, id := range last {
+		if _, ok := now[f]; ok {
+			ids[f] = id
+		}
+	}
+	for _, f := range reviewed {
+		ids[f] = now[f]
+	}
+	return ids
+}
+
+// Moved tells where a line of the old side of d sits on its new side: the file, renamed or not, and the line. A line d
+// removes goes to the one that took its place: the second removed to the second added, those past the last one to it.
+func Moved(d string) func(path string, line int) (string, int) {
+	type hunk struct{ from, to, line int } // old lines [from, to) and the new line after them
+	type file struct {
+		name  string
+		lines map[int]int // the old lines in a hunk, to their new ones
+		ends  []hunk
+	}
+	files := map[string]*file{}
+	for _, m := range renamedTo.FindAllStringSubmatch(d, -1) { // one without a hunk is no file to EachFile
+		files[m[1]] = &file{name: m[2]}
+	}
+	EachFile(d, func(p, f string) {
+		old := p
+		if m := renamedFrom.FindStringSubmatch(f); m != nil {
+			old = m[1]
+		}
+		at := &file{name: p, lines: map[int]int{}}
+		files[old] = at
+		o, n, in := 0, 0, false
+		var cut []int // the lines removed last, and where the ones added for them start
+		put := 0
+		settle := func() {
+			for k, l := range cut {
+				at.lines[l] = put + min(k, max(n-put-1, 0))
+			}
+			cut = nil
+		}
+		end := func(from int) {
+			settle()
+			if in {
+				at.ends = append(at.ends, hunk{from, o, n})
+			}
+		}
+		start := 0
+		for _, l := range strings.Split(f, "\n") {
+			if m := hunkBoth.FindStringSubmatch(l); m != nil {
+				end(start)
+				o, _ = strconv.Atoi(m[1])
+				n, _ = strconv.Atoi(m[3])
+				if m[2] == "0" { // an insertion comes after the line it names
+					o++
+				}
+				if m[4] == "0" {
+					n++
+				}
+				start, in = o, true
+				continue
+			}
+			if !in || l == "" {
+				continue
+			}
+			switch l[0] {
+			case ' ':
+				settle()
+				at.lines[o] = n
+				o, n = o+1, n+1
+			case '-':
+				if cut == nil {
+					put = n
+				}
+				cut = append(cut, o)
+				o++
+			case '+':
+				n++
+			}
+		}
+		end(start)
+	})
+	return func(p string, line int) (string, int) {
+		at := files[p]
+		if at == nil {
+			return p, line
+		}
+		if n, ok := at.lines[line]; ok {
+			return at.name, n
+		}
+		for _, h := range slices.Backward(at.ends) { // after the last hunk above it
+			if h.to <= line {
+				return at.name, line - h.to + h.line
+			}
+		}
+		return at.name, line
+	}
+}
+
+var (
+	hunkBoth    = regexp.MustCompile(`^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@`)
+	renamedFrom = regexp.MustCompile(`(?m)^rename from (.+)$`)
+	renamedTo   = regexp.MustCompile(`(?m)^rename from (.+)\nrename to (.+)$`)
+)
 
 // Paths lists the new paths of the changed files, each once (a file in pieces too); deletions have none.
 func Paths(diff string) []string {

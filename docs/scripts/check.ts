@@ -100,8 +100,8 @@ export function program(source: string): Map<string, Set<string>> {
 	const body = source.match(/^func cli\([\s\S]*?^}/m)?.[0] ?? '';
 	for (const [, names] of body.matchAll(/case ("[^:]*"):/g))
 		for (const [, name] of names.matchAll(/"(\w+)"/g)) commands.set(name, new Set());
-	for (const [, name, flags] of source.matchAll(/NewFlagSet\("(\w+)"([\s\S]*?)^}/gm))
-		for (const [, flag] of flags.matchAll(/fs\.\w+\((?:&[\w.]+, )?"([\w-]+)"/g)) commands.get(name)?.add(`--${flag}`);
+	for (const [, name, flags] of source.matchAll(/NewFlagSet\("(\w+)[" ]([\s\S]*?)^}/gm))
+		for (const [, flag] of flags.matchAll(/fs\.\w+\((?:&[\w.]+, )?"([\w-]+)"/g)) commands.get(name)?.add(flag.length > 1 ? `--${flag}` : `-${flag}`);
 	return commands;
 }
 
@@ -159,7 +159,7 @@ if (import.meta.main) {
 			.map((f) => [f.replace(/index\.html$/, ''), read(`dist${f.slice(base.length)}`)])
 	);
 	const sources = [...new Glob('**/*.{md,mdx}').scanSync(`${root}src/content/docs`)];
-	const known = program(read('../cmd/diffharbor/main.go') + read('../cmd/diffharbor/cli.go'));
+	const known = program(read('../cmd/diffharbor/main.go') + read('../cmd/diffharbor/cli.go') + read('../cmd/diffharbor/localserver.go'));
 	// What compose.example.yml hands the server, and what only some servers, the CLI or the installer read.
 	const variables = new Set([
 		...[...read('../compose.example.yml').matchAll(/^ {6}(?:# )?([A-Z][A-Z0-9_]+):/gm)].map((m) => m[1]),
