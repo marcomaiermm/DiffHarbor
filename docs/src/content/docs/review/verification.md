@@ -5,7 +5,7 @@ description: How each finding is checked before it is posted, what the notes in 
 
 A second, cheaper model checks every finding in the code before it is posted. This is the **verifier**, and it drops what it can't back up.
 
-The comment shows what it found under "How this was checked".
+The comment shows what it found under "How this was checked". If the verifier itself fails, because of an outage for example, the findings are posted unchecked and the review's footer says "unverified".
 
 ## What the Comment Tells You
 
@@ -31,13 +31,13 @@ For up to 3 major or critical findings per review, the verifier writes a small t
 
 ## Tests That Prove Nothing
 
-DiffHarbor also runs the test that should prove the PR's change against the old code. If it passes there too, it doesn't prove the change, and you get a minor finding on the test.
+When the review can name one test in the PR that should prove the change, DiffHarbor also runs it against the old code. If it passes there too, it doesn't prove the change, and you get a minor finding on the test.
 
 ## Which Tests Can Run
 
 Both kinds work in Go, and in JavaScript and TypeScript with Vitest, Jest, `bun test` or `node --test`. The image has no Bun, so `bun test` works only where you add it.
 
-A repro gets 60 seconds, and a proof 2 minutes. Both follow the `tests` setting. See [Checks](/repo/checks/#tests).
+A repro test gets 30 seconds, and a proof 2 minutes. Both follow the `tests` setting. See [Checks](/repo/checks/#tests).
 
 ## Design Findings
 

@@ -49,4 +49,4 @@ On the first start with S3, existing reports move into the bucket.
 
 ## What a Report Costs
 
-A report adds up to 11 small calls of the [verify model](/host/models/) to the first review of a PR. Later reviews add fewer, because they explain only what changed. [Outcomes & Cost](/host/stats/#cost) shows what that comes to in your repos.
+A report adds up to 11 small calls of a cheap model to the first review of a PR. Later reviews add fewer, because they explain only what changed. [Outcomes & Cost](/host/stats/#cost) shows what that comes to in your repos.

@@ -15,7 +15,7 @@ When DiffHarbor skips a PR because of its branch or author, the status is green 
 { "ignore": ["drizzle/meta", "**/*.fixture.ts", "src/ui", "!src/ui/toast.tsx"] }
 ```
 
-Neither the model nor a check sees these files.
+These files are left out of the diff that is reviewed. The agent can still open them to understand the rest, and a type check still reads the ones that changed code imports.
 
 Lockfiles, generated files and build output are always left out. Code in `vendor/` and `third_party/` is too, unless the PR patches it by hand. If you don't want such a patched package reviewed either, add its folder to `ignore`.
 

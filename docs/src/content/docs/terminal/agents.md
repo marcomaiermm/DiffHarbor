@@ -40,7 +40,7 @@ With `--agent`, each line is one JSON object. The most severe finding comes firs
 
 If a part of a large change couldn't be reviewed, the summary lists its files in `not_reviewed`.
 
-Findings don't change the exit code. It is 1 only when the review itself failed, and the reason then goes to stderr. Defects that are [out of scope](/review/out-of-scope/) aren't in this output, but `--json` has them.
+Findings don't change the exit code. It is 1 when the command itself failed, such as without a connected server, and the reason then goes to stderr. Defects that are [out of scope](/review/out-of-scope/) aren't in this output, but `--json` has them.
 
 ## From a PR
 

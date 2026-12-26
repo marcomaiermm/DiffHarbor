@@ -31,7 +31,7 @@ Your repo's `review.json` and rules work as on the server. The [variables](/refe
 
 By default the job passes even when the review failed, and the walkthrough says what happened. With `"allow_failure": false` in `review.json`, it fails in the same cases as the commit status. See [The Commit Status](/review/findings/#the-commit-status).
 
-A job without a model key always fails, and so does one whose token can't comment on the PR. Both stop before the review costs anything.
+A job without a model key fails before the review costs anything. A job whose token can't comment on the PR stops at the first comment that is refused, which is usually before the review too.
 
 A [skipped PR](/repo/scope/) passes. To review it anyway, run the job again. That gives any PR a full review, as `@<bot> review` does on the server. On Forgejo, it needs [forgejo-runner 12.1.0](/ci/forgejo/#running-it-again) or later.
 

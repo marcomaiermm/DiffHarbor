@@ -7,7 +7,7 @@ export const GET: APIRoute = async () => {
 		'# DiffHarbor',
 		'',
 		`> ${description}`,
-		'> Every page is Markdown at its address with .md added.',
+		'> Every page is Markdown at its address with .md in place of the last slash.',
 		'',
 		`All pages in one file: ${root}/llms-full.txt`,
 		'',

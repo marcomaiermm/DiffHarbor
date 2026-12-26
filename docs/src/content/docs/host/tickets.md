@@ -7,7 +7,7 @@ DiffHarbor reads the ticket a PR names and reviews the change against it. That c
 
 ## Issues of the Repo
 
-Issues need no setup. The PR's title, description or a commit has to say that it closes one:
+Issues need no setup. The PR's title or description has to say that it closes one:
 
 ```text
 Fixes #12
@@ -15,6 +15,8 @@ Closes #4, #6
 ```
 
 `Resolves owner/repo#12` and the issue's address work too, but `See #12` alone doesn't, and neither do issues of other repos. DiffHarbor never reads confidential issues on GitLab.
+
+An issue or ticket that only a commit names appears in the [report](/review/report/), but the change isn't reviewed against it.
 
 ## Linear
 

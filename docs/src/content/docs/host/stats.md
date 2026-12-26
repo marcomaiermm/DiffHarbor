@@ -46,7 +46,7 @@ What you declined, the bot doesn't report again. See [Declined Findings](/review
 
 ## Cost
 
-Each review and answer adds a line to `usage/<yyyy-mm>.jsonl` in the data directory. With `jq` on your machine, this adds up a month by kind of job:
+Each review and answer that called a model adds a line to `usage/<yyyy-mm>.jsonl` in the data directory. With `jq` on your machine, this adds up a month by kind of job:
 
 ```sh
 docker compose exec -T diffharbor cat /data/usage/2026-12.jsonl |

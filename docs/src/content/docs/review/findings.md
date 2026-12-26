@@ -30,7 +30,7 @@ An **inline** finding is a comment on its line, with a thread you can reply in. 
 
 A folded finding is still in the prompt for coding agents, and a later review of the file may report it again.
 
-A run posts at most 5 inline findings. All critical and major ones stay inline, and the most severe others fill what is left.
+All critical and major findings are posted inline, however many there are. Minor ones and nits fill up what is left of 5.
 
 These fold under every profile:
 
@@ -98,7 +98,7 @@ The walkthrough shows a score from 0 to 5, which DiffHarbor computes from what i
 | 4 | two major findings, or failing tests | red |
 | 5 | a critical finding | red |
 
-Folded findings and open findings from earlier reviews count too.
+Open findings from earlier reviews count too. A folded finding counts as a nit, whatever its severity.
 
 ## The Commit Status
 

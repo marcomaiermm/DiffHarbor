@@ -34,10 +34,10 @@ docker compose exec -T diffharbor cat /data/cli-token
 Then connect:
 
 ```sh
-diffharbor connect https://diffharbor.example.com --token <token>
+diffharbor connect https://diffharbor.example.com
 ```
 
-The command checks the address and the token, and saves both in your config directory, such as `~/.config/diffharbor/server.json` on Linux. Without `--token`, it asks for the token.
+The command asks for the token, checks it and the address, and saves both in your config directory, such as `~/.config/diffharbor/server.json` on Linux. A script can pass the token with `--token`.
 
 In CI or for an agent, set `DIFFHARBOR_URL` and `DIFFHARBOR_TOKEN` instead.
 

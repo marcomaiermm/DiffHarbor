@@ -13,7 +13,7 @@ An entry is `<owner> [@scope] <url> <token>`, and commas separate them.
 
 | Part | Value |
 | --- | --- |
-| Owner | The repo's owner, or `*` for all. On GitLab, it is `gitlab/<group>`. |
+| Owner | The repo's owner, or `*` for all. On GitLab, it is `gitlab/<group>`, and on Forgejo `forgejo/<owner>`. |
 | Scope | Optional. The entry then serves only packages of that scope. Without one, it replaces the default registry. |
 | Token | A token with a colon is read as `user:password`. |
 

@@ -9,7 +9,7 @@ Repos can let the review read [their docs and wiki](/repo/reference-docs/) witho
 KNOWLEDGE_ADAPTERS=acme linear, acme acmewiki https://knowledge.corp/lookup <token>
 ```
 
-Commas separate the entries. Each starts with the repo's owner, or `*` for all. On GitLab, that is `gitlab/<group>`.
+Commas separate the entries. Each starts with the repo's owner, or `*` for all. On GitLab, that is `gitlab/<group>`, and on Forgejo `forgejo/<owner>`.
 
 ## Linear
 
