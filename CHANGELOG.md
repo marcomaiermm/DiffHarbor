@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.2](https://github.com/marcomaiermm/DiffHarbor/compare/v0.21.1...v0.21.2) (2026-12-26)
+
+
+### Bug Fixes
+
+* **ci:** a re-run of the Forgejo Actions job reviews again ([#222](https://github.com/marcomaiermm/DiffHarbor/issues/222)) ([d9995ef](https://github.com/marcomaiermm/DiffHarbor/commit/d9995efdada0c3e215c1ccbcd380a7ecda29b036))
+
 ## [0.21.1](https://github.com/marcomaiermm/DiffHarbor/compare/v0.21.0...v0.21.1) (2026-12-25)
 
 
