@@ -20,13 +20,11 @@
   <a href="https://marcomaiermm.github.io/DiffHarbor/"><b>Docs</b></a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#usage">Usage</a> ·
-  <a href="#per-repo-settings">Per repo</a> ·
+  <a href="#repo-settings">Repo settings</a> ·
   <a href="#security">Security</a>
 </p>
 
 ---
-
-A small Go server takes the webhook and runs your checks on the changed lines. An agent reviews the diff in a checkout of the PR, and a second model checks every finding against the code before anything is posted.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="assets/diffharbor-still.webp">
@@ -35,146 +33,75 @@ A small Go server takes the webhook and runs your checks on the changed lines. A
 
 ## Highlights
 
-- A second model verifies every finding and drops what it can't back up.
-- Runs your repo's type check, linter and tests, and adds tools of its own: golangci-lint, gitleaks, osv-scanner [and more](https://marcomaiermm.github.io/DiffHarbor/repo/checks/).
-- A push reviews only what changed. A rebase reviews nothing.
-- Fixes come as suggestion blocks you can commit from the PR. Fixed threads get resolved.
-- Remembers corrections: tell it once, and the next reviews follow the rule.
-- Works with OpenAI, Anthropic, DeepSeek, Bedrock, Azure OpenAI or your own gateway, with fallback to a second provider.
-- One container, Go standard library only. Your code stays on your server and with your model provider.
+- A second model checks every finding and drops what doesn't hold up
+- Runs your type check, linter and tests, plus golangci-lint, gitleaks, osv-scanner [and more](https://marcomaiermm.github.io/DiffHarbor/repo/checks/)
+- After a push, reviews only what changed and resolves fixed threads
+- Suggests fixes you can commit from the PR
+- Learns from your corrections
+- Works with OpenAI, Anthropic, DeepSeek, Bedrock, Azure OpenAI or your own gateway
 
 ## Quick start
 
-```sh
-cp compose.example.yml compose.yml
-```
-
-Create `.env` next to it with one model key:
-
-```ini
-# or ANTHROPIC_API_KEY, DEEPSEEK_API_KEY, ...
-OPENAI_API_KEY=...
-```
+### Server
 
 ```sh
-docker compose up -d        # listens on :3000
+curl -fsSL -o compose.yml https://raw.githubusercontent.com/marcomaiermm/DiffHarbor/main/compose.example.yml
+echo "OPENAI_API_KEY=..." > .env   # or ANTHROPIC_API_KEY, DEEPSEEK_API_KEY
+docker compose up -d
 docker compose logs diffharbor | grep install/github
 ```
 
-Open that link on your server's public address, `https://<host>/install/github?token=...`, and press the button. GitHub creates the App with its permissions, events and webhook, and asks which repos it may review. The server stores the App in `DATA_DIR` and restarts with it. Only `/webhook/github` needs to be reachable from GitHub.
+Open the link on your server's public address to create the GitHub App.
 
-- [Your own GitHub App](https://marcomaiermm.github.io/DiffHarbor/host/github/): set it by hand, or add more repos later
-- [GitLab instead](https://marcomaiermm.github.io/DiffHarbor/host/gitlab/): `GITLAB_TOKEN`, `/webhook/gitlab`
-- [Forgejo instead](https://marcomaiermm.github.io/DiffHarbor/host/forgejo/): `FORGEJO_TOKEN`, `/webhook/forgejo`
-- [Other model providers](https://marcomaiermm.github.io/DiffHarbor/host/models/)
+[Full setup](https://marcomaiermm.github.io/DiffHarbor/quick-start/), with HTTPS and Sysbox · [GitLab](https://marcomaiermm.github.io/DiffHarbor/host/gitlab/) · [Forgejo](https://marcomaiermm.github.io/DiffHarbor/host/forgejo/) · [Models](https://marcomaiermm.github.io/DiffHarbor/host/models/)
 
-### As a CI job
+### CI job
 
-No server: a job in the PR's own pipeline reviews it. On GitHub, with the model key as a secret:
+No server, but no answers to comments either: [GitHub Actions](https://marcomaiermm.github.io/DiffHarbor/ci/github/) · [GitLab CI](https://marcomaiermm.github.io/DiffHarbor/ci/gitlab/) · [Forgejo Actions](https://marcomaiermm.github.io/DiffHarbor/ci/forgejo/)
 
-<!-- x-release-please-start-version -->
+### Terminal
 
-```yaml
-# .github/workflows/diffharbor.yml
-on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-permissions:
-  contents: write
-  pull-requests: write
-  issues: read
-concurrency:
-  group: diffharbor-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
-jobs:
-  diffharbor:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: marcomaiermm/DiffHarbor@v0.22.0
-        env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-```
-
-<!-- x-release-please-end -->
-
-[CI job](https://marcomaiermm.github.io/DiffHarbor/ci/overview/): GitLab CI, the report as an artifact, statuses, security. Answers to comments and learnings need the server.
-
-### From your terminal
-
-`diffharbor review` reviews your local changes before you push, on your server or on one on your own machine. It also works for coding agents (`--agent`, `diffharbor skill install`).
+Reviews local changes before you push. [CLI docs](https://marcomaiermm.github.io/DiffHarbor/terminal/cli/)
 
 ```sh
 curl -fsSL https://marcomaiermm.github.io/DiffHarbor/install.sh | sh
-diffharbor init     # a server here or one you have, a model, your coding agents
+diffharbor init
 diffharbor review
 ```
 
-[CLI](https://marcomaiermm.github.io/DiffHarbor/terminal/cli/): a server on localhost, scopes, output, what the server gets.
-
 ## Usage
 
-Reviews run when a PR opens and on every push. Drafts, bot PRs and PRs into other base branches are [skipped](https://marcomaiermm.github.io/DiffHarbor/repo/scope/). Or ask in a comment:
+Reviews run when a PR opens and on every push. In a comment:
 
 ```text
 @<bot> review               # full review
-@<bot> review all           # large PR, in parts
-@<bot> review quiet         # only critical and major inline (quiet | chill | assertive)
 @<bot> why is this a race?  # any question about the PR
-@<bot> learnings            # rules the bot has saved
-@<bot> forget <text>        # drop a rule
+@<bot> learnings            # what the bot has learned
+@<bot> forget <text>        # drop a learning
 ```
 
-Reply in one of the bot's threads to discuss a finding. It answers, checks your fix or concedes.
+[All commands](https://marcomaiermm.github.io/DiffHarbor/review/chat/#commands)
 
-## Per-repo settings
+## Repo settings
 
-| File | |
+| File | Content |
 |---|---|
-| `.review/rules.md` | What to report and what to leave alone, in prose. |
-| `.review/skills/` | Review skills in the [Agent Skills format](https://agentskills.io/specification). |
-| `.review/checks.sh` | Your own checks. Their output goes into the review. |
-| `review.json` | Settings. All keys are optional. |
-
-```json
-{
-  "profile": "chill",
-  "ignore": ["drizzle/meta", "**/*.fixture.ts"],
-  "base_branches": ["develop", "release/*"],
-  "packages": {
-    "apps/web": { "min_severity": "major" }
-  }
-}
-```
-
-[All keys](https://marcomaiermm.github.io/DiffHarbor/reference/review-json/)
+| [`review.json`](https://marcomaiermm.github.io/DiffHarbor/reference/review-json/) | Settings, all optional |
+| [`.review/rules.md`](https://marcomaiermm.github.io/DiffHarbor/repo/rules/) | What to report and what to leave alone |
+| [`.review/skills/`](https://marcomaiermm.github.io/DiffHarbor/repo/rules/#skills) | Review skills |
+| [`.review/checks.sh`](https://marcomaiermm.github.io/DiffHarbor/repo/checks/) | Your own checks |
 
 ## Security
 
 > [!WARNING]
 > The checks and the agent run the PR's code, also for PRs from forks. Install the bot only on repos whose PR authors you trust.
 
-- Forge and model keys stay with root. git, checks and the agent run as an unprivileged user per repo.
-- [Exceptions](https://marcomaiermm.github.io/DiffHarbor/host/security/#what-pr-code-can-reach): Bedrock with IAM keys, a ChatGPT login and providers outside the models table. The PR's code can read those during a run.
-- Model calls and git fetches go through a local proxy with tokens that expire with the job.
-- No lifecycle scripts on install by default.
-
-[Full threat model](https://marcomaiermm.github.io/DiffHarbor/host/security/)
-
-## Documentation
-
-- [How it works](https://marcomaiermm.github.io/DiffHarbor/review/how-it-works/): from the push to the posted findings
-- [CI job](https://marcomaiermm.github.io/DiffHarbor/ci/overview/): the review as a job in GitHub Actions, Forgejo Actions or GitLab CI, no server
-- [Configuration](https://marcomaiermm.github.io/DiffHarbor/reference/environment/): forges, models, reports, tickets, npm registries
-- [Rules and skills](https://marcomaiermm.github.io/DiffHarbor/repo/rules/): tell the review what matters in your repo
-- [review.json](https://marcomaiermm.github.io/DiffHarbor/reference/review-json/): every setting of a repo
-- [Troubleshooting](https://marcomaiermm.github.io/DiffHarbor/host/troubleshooting/): no review, no answer, a missing finding
-- [Security](https://marcomaiermm.github.io/DiffHarbor/host/security/): isolation and what a PR's code can reach
-- [Contributing](https://marcomaiermm.github.io/DiffHarbor/reference/development/): tests, lint, `diffharbor dry`
+[What a PR's code can reach](https://marcomaiermm.github.io/DiffHarbor/host/security/)
 
 ## Contributing
 
-Pull requests are welcome. Before the first one is merged, you sign the [CLA](CLA.md). Bugs, questions, ideas and pull requests: [CONTRIBUTING.md](CONTRIBUTING.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md). You sign the [CLA](CLA.md) before your first PR is merged.
 
 ## License
 
-[FSL-1.1-ALv2](LICENSE.md). Use it, change it, run it for your company. Don't offer it as a competing product or service. Each version becomes Apache-2.0 after two years.
+[FSL-1.1-ALv2](LICENSE.md): free to use and change, but not to offer as a competing product. Each version becomes Apache-2.0 after two years.
