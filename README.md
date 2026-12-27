@@ -45,9 +45,14 @@
 ### Server
 
 ```sh
-mkdir diffharbor && cd diffharbor
-curl -fsSL -o compose.yml https://raw.githubusercontent.com/marcomaiermm/DiffHarbor/main/compose.example.yml
-echo "OPENAI_API_KEY=..." >> .env   # or ANTHROPIC_API_KEY, DEEPSEEK_API_KEY
+mkdir diffharbor && cd diffharbor &&
+  curl -fsSL -o compose.yml https://raw.githubusercontent.com/marcomaiermm/DiffHarbor/main/compose.example.yml &&
+  echo "OPENAI_API_KEY=..." > .env   # or ANTHROPIC_API_KEY, DEEPSEEK_API_KEY
+```
+
+Put your key into `.env`, then start the server:
+
+```sh
 docker compose up -d
 docker compose logs diffharbor | grep install/github
 ```
@@ -68,7 +73,7 @@ diffharbor review
 
 ## Usage
 
-Reviews run when a PR opens and on every push, except for [drafts and PRs into other branches](https://marcomaiermm.github.io/DiffHarbor/repo/scope/). With the server, you can also comment:
+Reviews run when a PR opens and on every push, by default except for [drafts and PRs into other branches](https://marcomaiermm.github.io/DiffHarbor/repo/scope/). With the server, you can also comment:
 
 ```text
 @<bot> review               # full review
@@ -101,4 +106,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). You sign the [CLA](CLA.md) before your f
 
 ## License
 
-[FSL-1.1-ALv2](LICENSE.md): free to use and change, but not to offer as a competing product or service. Each version becomes Apache-2.0 after two years.
+[FSL-1.1-ALv2](LICENSE.md): free to use and change, but not to offer as a competing commercial product or service. Each version becomes Apache-2.0 after two years.
