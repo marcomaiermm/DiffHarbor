@@ -1,6 +1,9 @@
 #!/bin/sh
 # Installs the diffharbor CLI, one static binary, without sudo:
 #   curl -fsSL https://marcomaiermm.github.io/DiffHarbor/install.sh | sh
+# or a server for your team with Docker Compose, in ./diffharbor and without the CLI:
+#   curl -fsSL https://marcomaiermm.github.io/DiffHarbor/install.sh | sh -s -- --server
+# It takes the model keys set in the environment, else it asks for one.
 # DIFFHARBOR_INSTALL_DIR picks the dir (default ~/.local/bin), DIFFHARBOR_DOWNLOAD a mirror of the release's assets.
 set -eu
 
@@ -11,6 +14,13 @@ fail() {
 	echo "diffharbor: $*" >&2
 	exit 1
 }
+
+server=
+case $#:${1:-} in
+0:) ;;
+1:--server) server=1 ;;
+*) fail "unknown arguments: $*; there is only --server" ;;
+esac
 
 case $(uname -s) in
 Linux) os=linux ;;
@@ -39,6 +49,98 @@ fi
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+
+# ask_key asks for a provider and its key, on the terminal: stdin is this script when it is piped to sh.
+ask_key() {
+	(: </dev/tty) 2>/dev/null || fail "no terminal to ask for a model key: set OPENAI_API_KEY, ANTHROPIC_API_KEY or DEEPSEEK_API_KEY"
+	printf 'Which model provider reviews? Your code goes there.\n  1) OpenAI  2) Anthropic  3) DeepSeek\n> ' >/dev/tty
+	read -r n </dev/tty || fail "no answer, nothing set up"
+	case $n in
+	1) name=OPENAI_API_KEY ;;
+	2) name=ANTHROPIC_API_KEY ;;
+	3) name=DEEPSEEK_API_KEY ;;
+	*) fail "want 1, 2 or 3, nothing set up" ;;
+	esac
+	printf '%s (hidden): ' "$name" >/dev/tty
+	tty=$(stty -g </dev/tty)
+	trap 'stty "$tty" </dev/tty; echo >/dev/tty; exit 130' INT TERM HUP
+	stty -echo </dev/tty
+	read -r key </dev/tty || key=
+	stty "$tty" </dev/tty
+	trap - INT TERM HUP
+	echo >/dev/tty
+	add_key "$name" "$key"
+}
+
+# add_key writes a key to .env in single quotes: Compose takes what is in them as it is.
+add_key() {
+	case $2 in
+	'' | *[[:space:]\']*) fail "$1 is empty or has a space or a quote, nothing set up" ;;
+	esac
+	printf "%s='%s'\n" "$1" "$2" >>"$tmp/.env"
+}
+
+setup_server() {
+	dir=$PWD/diffharbor
+	[ ! -e "$dir" ] || fail "$dir is there already, nothing changed"
+	[ "$arch" = amd64 ] || fail "the server's image is for x86-64 only"
+	docker compose version >/dev/null 2>&1 || fail "the server needs Docker with Compose: https://docs.docker.com/engine/install/"
+	runtimes=$(docker info --format '{{json .Runtimes}}') || fail "Docker doesn't answer: is it running, and may you use it?"
+	get https://raw.githubusercontent.com/marcomaiermm/DiffHarbor/main/compose.example.yml "$tmp/compose.yml"
+
+	(umask 077 && : >"$tmp/.env")
+	for name in OPENAI_API_KEY ANTHROPIC_API_KEY DEEPSEEK_API_KEY; do
+		eval "key=\${$name:-}"
+		[ -n "$key" ] || continue
+		add_key "$name" "$key"
+		echo "using $name from your environment"
+	done
+	[ -s "$tmp/.env" ] || ask_key
+
+	mkdir "$dir"
+	cp "$tmp/compose.yml" "$dir/compose.yml"
+	cp -p "$tmp/.env" "$dir/.env" # -p: only you can read it
+	case $runtimes in
+	*sysbox-runc*) ;;
+	*)
+		cat >"$dir/compose.override.yml" <<-'EOF'
+			# Sysbox was missing, so tests that start containers can't run. With Sysbox installed, delete this file.
+			services:
+			  diffharbor:
+			    environment:
+			      DOCKER_HOST: ""
+			  dind:
+			    profiles: [sysbox]
+		EOF
+		echo "no Sysbox here: tests that start containers can't run, see $dir/compose.override.yml"
+		;;
+	esac
+	echo "created $dir, starting the server"
+	cd "$dir"
+	docker compose up -d || fail "the server didn't start. Fix it, then in $dir: docker compose up -d"
+
+	link= i=0
+	while [ -z "$link" ] && [ $i -lt 30 ]; do
+		link=$(docker compose logs diffharbor 2>/dev/null | sed -n 's|.*\(/install/github?token=[A-Za-z0-9]*\).*|\1|p' | tail -n 1)
+		[ -n "$link" ] || sleep 1
+		i=$((i + 1))
+	done
+	[ -n "$link" ] || fail "no setup link after 30 s. Look for the reason in $dir: docker compose logs diffharbor"
+	cat <<-EOF
+
+		The server runs on port 3000. Next:
+		1. Put a proxy with HTTPS in front: https://marcomaiermm.github.io/DiffHarbor/quick-start/#making-it-reachable
+		2. Create the GitHub App, on your domain: https://<host>$link
+		   After a restart the link is a new one, in $dir: docker compose logs diffharbor | grep install/github
+		   GitLab or Forgejo: https://marcomaiermm.github.io/DiffHarbor/quick-start/#connecting-your-forge
+	EOF
+}
+
+if [ -n "$server" ]; then
+	setup_server
+	exit
+fi
+
 get "$url/checksums.txt" "$tmp/checksums.txt"
 get "$url/$asset" "$tmp/$asset"
 want=$(awk -v a="$asset" '$2 == a || $2 == "*" a { print $1 }' "$tmp/checksums.txt")

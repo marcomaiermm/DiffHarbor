@@ -13,13 +13,26 @@ The checks and the agent run the PR's code, also for PRs from forks. Read [Secur
 
 ## Starting the Server
 
+Run the install script with `--server`:
+
+```sh
+curl -fsSL https://marcomaiermm.github.io/DiffHarbor/install.sh | sh -s -- --server
+```
+
+It asks for a provider and its key, and creates `diffharbor/` with `compose.yml` and `.env`. Then it starts the server and prints a setup link for GitHub. It takes `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` or `DEEPSEEK_API_KEY` from your environment without asking.
+
+Tests that start containers need [Sysbox](https://github.com/nestybox/sysbox) on the host. Without it, the script turns that part off in `compose.override.yml`. Delete the file after you install Sysbox.
+
+### By Hand
+
 Get the Compose file:
 
 ```sh
+mkdir diffharbor && cd diffharbor
 curl -fsSL -o compose.yml https://raw.githubusercontent.com/marcomaiermm/DiffHarbor/main/compose.example.yml
 ```
 
-Its `dind` service gives your tests a Docker of their own and needs [Sysbox](https://github.com/nestybox/sysbox) on the host. If your tests don't need Docker, delete that service and the `DOCKER_HOST` line.
+Its `dind` service gives your tests a Docker of their own and needs Sysbox. If your tests don't need Docker, delete that service and the `DOCKER_HOST` line.
 
 Create `.env` next to it with one model key:
 
@@ -27,7 +40,7 @@ Create `.env` next to it with one model key:
 OPENAI_API_KEY=...
 ```
 
-`ANTHROPIC_API_KEY` or `DEEPSEEK_API_KEY` works too. See [Models](/host/models/) for the others.
+See [Models](/host/models/) for the other providers. Start the server as in [Connecting Your Forge](#connecting-your-forge).
 
 ## Making It Reachable
 
@@ -36,6 +49,8 @@ Your forge has to reach the server over HTTPS, so put a reverse proxy in front. 
 ```yaml
     ports: ["127.0.0.1:3000:3000"]
 ```
+
+If the server runs already, apply the change with `docker compose up -d` in its folder. The setup link changes with every start, so take the new one from the log.
 
 With [Caddy](https://caddyserver.com) on the same machine, one command is enough. It also gets the certificate:
 
@@ -52,7 +67,7 @@ If you want to open only some paths, see [Reaching the Server](/host/server/#rea
 <Tabs>
 <TabItem label="GitHub">
 
-Start the server and look for the setup link in its log:
+The script printed the setup link. By hand, start the server and look for it in the log:
 
 ```sh
 docker compose up -d
