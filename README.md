@@ -53,11 +53,7 @@ docker compose logs diffharbor | grep install/github
 
 Open the link on your server's public address to create the GitHub App.
 
-[Full setup](https://marcomaiermm.github.io/DiffHarbor/quick-start/), with HTTPS and Sysbox · [GitLab](https://marcomaiermm.github.io/DiffHarbor/host/gitlab/) · [Forgejo](https://marcomaiermm.github.io/DiffHarbor/host/forgejo/) · [Models](https://marcomaiermm.github.io/DiffHarbor/host/models/)
-
-### CI job
-
-No server, but no answers to comments either: [GitHub Actions](https://marcomaiermm.github.io/DiffHarbor/ci/github/) · [GitLab CI](https://marcomaiermm.github.io/DiffHarbor/ci/gitlab/) · [Forgejo Actions](https://marcomaiermm.github.io/DiffHarbor/ci/forgejo/)
+[Full setup](https://marcomaiermm.github.io/DiffHarbor/quick-start/), with HTTPS and Sysbox · [GitLab](https://marcomaiermm.github.io/DiffHarbor/host/gitlab/) · [Forgejo](https://marcomaiermm.github.io/DiffHarbor/host/forgejo/) · [Models](https://marcomaiermm.github.io/DiffHarbor/host/models/) · [CI job](https://marcomaiermm.github.io/DiffHarbor/ci/overview/) instead of a server
 
 ### Terminal
 
