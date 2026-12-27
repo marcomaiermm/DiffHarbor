@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.22.0](https://github.com/marcomaiermm/DiffHarbor/compare/v0.21.2...v0.22.0) (2026-12-27)
+
+
+### Features
+
+* **cli:** incremental reviews read only what changed and settle what is fixed ([#229](https://github.com/marcomaiermm/DiffHarbor/issues/229)) ([d9a13ff](https://github.com/marcomaiermm/DiffHarbor/commit/d9a13ffbf86afdef76bc9a8066f3db71ea533b84))
+* **cli:** terminal UI, incremental reviews and a server on your machine ([#227](https://github.com/marcomaiermm/DiffHarbor/issues/227)) ([4d1d18c](https://github.com/marcomaiermm/DiffHarbor/commit/4d1d18c9732cfaf5404c2a49c24b508990f9e609))
+
 ## [0.21.2](https://github.com/marcomaiermm/DiffHarbor/compare/v0.21.1...v0.21.2) (2026-12-26)
 
 
