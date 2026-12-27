@@ -28,7 +28,10 @@
 
 A small Go server takes the webhook and runs your checks on the changed lines. An agent reviews the diff in a checkout of the PR, and a second model checks every finding against the code before anything is posted.
 
-![DiffHarbor reviews a pull request: a finding comes with the test that fails, the suggested fix is committed, the report maps the change, and a review in the terminal fixes what is left](assets/diffharbor.avif)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="assets/diffharbor-still.webp">
+  <img src="assets/diffharbor.avif" alt="DiffHarbor reviews a pull request: a finding comes with the test that fails, the suggested fix is committed, the report maps the change, and a review in the terminal fixes what is left">
+</picture>
 
 ## Highlights
 
