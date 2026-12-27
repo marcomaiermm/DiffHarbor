@@ -7,7 +7,6 @@
 # DIFFHARBOR_INSTALL_DIR picks the dir (default ~/.local/bin), DIFFHARBOR_DOWNLOAD a mirror of the release's assets.
 set -eu
 
-dir=${DIFFHARBOR_INSTALL_DIR:-$HOME/.local/bin}
 url=${DIFFHARBOR_DOWNLOAD:-https://github.com/marcomaiermm/DiffHarbor/releases/latest/download}
 
 fail() {
@@ -72,10 +71,19 @@ ask_key() {
 	add_key "$name" "$key"
 }
 
-# add_key writes a key to .env in single quotes: Compose takes what is in them as it is.
+# add_key writes a provider's key to .env, and the URL of its gateway when one is set: without it, a later start would
+# send the code to the provider itself.
 add_key() {
+	add_env "$1" "$2"
+	base=${1%_API_KEY}_BASE_URL
+	eval "gateway=\${$base:-}"
+	[ -z "$gateway" ] || add_env "$base" "$gateway"
+}
+
+# add_env writes to .env in single quotes: Compose takes what is in them as it is, except a quote or a backslash.
+add_env() {
 	case $2 in
-	'' | *[[:space:]\']*) fail "$1 is empty or has a space or a quote, nothing set up" ;;
+	'' | *[[:space:]\'\\]*) fail "$1 is empty or has a space, a quote or a backslash, nothing set up" ;;
 	esac
 	printf "%s='%s'\n" "$1" "$2" >>"$tmp/.env"
 }
@@ -98,7 +106,8 @@ setup_server() {
 	[ -s "$tmp/.env" ] || ask_key
 
 	mkdir "$dir"
-	cp "$tmp/compose.yml" "$dir/compose.yml"
+	# Only this machine reaches the port: the proxy brings HTTPS.
+	sed 's/"3000:3000"/"127.0.0.1:3000:3000"/' "$tmp/compose.yml" >"$dir/compose.yml"
 	cp -p "$tmp/.env" "$dir/.env" # -p: only you can read it
 	case $runtimes in
 	*sysbox-runc*) ;;
@@ -128,7 +137,7 @@ setup_server() {
 	[ -n "$link" ] || fail "no setup link after 30 s. Look for the reason in $dir: docker compose logs diffharbor"
 	cat <<-EOF
 
-		The server runs on port 3000. Next:
+		The server runs on 127.0.0.1:3000. Next:
 		1. Put a proxy with HTTPS in front: https://marcomaiermm.github.io/DiffHarbor/quick-start/#making-it-reachable
 		2. Create the GitHub App, on your domain: https://<host>$link
 		   After a restart the link is a new one, in $dir: docker compose logs diffharbor | grep install/github
@@ -141,6 +150,7 @@ if [ -n "$server" ]; then
 	exit
 fi
 
+dir=${DIFFHARBOR_INSTALL_DIR:-$HOME/.local/bin}
 get "$url/checksums.txt" "$tmp/checksums.txt"
 get "$url/$asset" "$tmp/$asset"
 want=$(awk -v a="$asset" '$2 == a || $2 == "*" a { print $1 }' "$tmp/checksums.txt")
