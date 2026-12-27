@@ -45,19 +45,12 @@
 ### Server
 
 ```sh
-mkdir diffharbor && cd diffharbor &&
-  curl -fsSL -o compose.yml https://raw.githubusercontent.com/marcomaiermm/DiffHarbor/main/compose.example.yml &&
-  echo "OPENAI_API_KEY=..." > .env   # or ANTHROPIC_API_KEY, DEEPSEEK_API_KEY
+curl -fsSL https://marcomaiermm.github.io/DiffHarbor/install.sh | sh -s -- --server
 ```
 
-Put your key into `.env`, then start the server:
+It asks for your model key, starts the server with Docker Compose in `./diffharbor` and prints a setup link.
 
-```sh
-docker compose up -d
-docker compose logs diffharbor | grep install/github
-```
-
-Open the link on your server's public address to create the GitHub App.
+Put a proxy with HTTPS in front of `127.0.0.1:3000`, then open the link on your domain to create the GitHub App.
 
 [Full setup](https://marcomaiermm.github.io/DiffHarbor/quick-start/), with HTTPS and Sysbox · [GitLab](https://marcomaiermm.github.io/DiffHarbor/host/gitlab/) · [Forgejo](https://marcomaiermm.github.io/DiffHarbor/host/forgejo/) · [Models](https://marcomaiermm.github.io/DiffHarbor/host/models/) · [CI job](https://marcomaiermm.github.io/DiffHarbor/ci/overview/) instead of a server
 
