@@ -224,7 +224,7 @@ func TestReviewModel(t *testing.T) {
 	if m, err := reviewModel(f, &forge.Event{}); err != nil || m != "google/gemini-3-pro:high" {
 		t.Errorf("review.json's: %q %v", m, err)
 	}
-	agent.Model = "anthropic/claude-sonnet-5-5:high"
+	agent.Model = "anthropic/claude-sonnet-5-6:high"
 	if m, err := reviewModel(f, &forge.Event{}); err != nil || m != agent.Model {
 		t.Errorf("REVIEW_MODEL's: %q %v", m, err)
 	}
