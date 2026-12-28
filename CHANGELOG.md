@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.23.0](https://github.com/marcomaiermm/DiffHarbor/compare/v0.22.0...v0.23.0) (2026-12-28)
+
+
+### Features
+
+* **agent:** review with Claude Sonnet 5.6 by default ([#225](https://github.com/marcomaiermm/DiffHarbor/issues/225)) ([7e99235](https://github.com/marcomaiermm/DiffHarbor/commit/7e992350f094a0510eb7ed0dbb38a221a6a35ffd))
+* set up the team server with one line, install.sh --server ([#234](https://github.com/marcomaiermm/DiffHarbor/issues/234)) ([9c2a726](https://github.com/marcomaiermm/DiffHarbor/commit/9c2a72649414620390f34ee6f48c254a89d5d8fb))
+
 ## [0.22.0](https://github.com/marcomaiermm/DiffHarbor/compare/v0.21.2...v0.22.0) (2026-12-27)
 
 
