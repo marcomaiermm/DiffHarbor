@@ -136,7 +136,7 @@ func Walk(roots []string, read func(u string) ([]byte, error), keep func(kind, n
 
 // Offline is a page for a CI job's artifact, read where no server is and maybe no network: the stylesheets it loads
 // from jsdelivr in <style>, their fonts as data: URLs, and its modules in an import map of data: URLs, with the
-// grammars of its files and the syntax themes (review.json's, Tokyo Night as the fallback). The page's scripts keep
+// grammars of its files and the syntax themes (review.yaml's, Tokyo Night as the fallback). The page's scripts keep
 // their URLs: the import map answers them. A file the binary doesn't have still loads from the CDN.
 func Offline(page []byte, themes ...string) []byte {
 	if _, err := fs.Stat(cdn, "npm"); err != nil {

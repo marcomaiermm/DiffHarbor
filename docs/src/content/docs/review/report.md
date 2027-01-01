@@ -31,18 +31,20 @@ What the page says about code outside the PR comes from a search that has a limi
 
 ## When There Is One
 
-By default, a PR gets a report from 10 changed files on. Change that in `review.json`:
+By default, a PR gets a report from 10 changed files on. Change that in `review.yaml`:
 
-```json
-{ "report": "always" }
+```yaml
+report: always
 ```
 
 `off` turns reports off for the repo.
 
 `syntax_theme` sets the colors of the code, with the names of [Shiki themes](https://shiki.style/themes):
 
-```json
-{ "syntax_theme": { "light": "github-light", "dark": "github-dark" } }
+```yaml
+syntax_theme:
+  light: github-light
+  dark: github-dark
 ```
 
 ## Versions

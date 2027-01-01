@@ -1,0 +1,207 @@
+package review
+
+import (
+	"diffharbor/internal/agent"
+	"diffharbor/internal/diff"
+	"errors"
+	"strings"
+	"testing"
+)
+
+const routesYAML = `
+review_model: openai/base
+routes:
+  - name: auth
+    paths: ["**/auth/**"]
+    review_model: openai/strong:high
+    passes: 3
+  - name: migration
+    when: |
+      touches("**/*.sql")
+        && lines > 200
+    passes:
+      - {}
+      - focus: data
+        model: openai/other
+  - name: docs
+    when: only(["**/*.md", "docs/**"]) && !risky
+    review_model: openai/cheap:low
+    verify_model: openai/check
+  - name: outside
+    when: pr.fork && pr.author != "marco" && pr.base == "main" && !pr.draft
+`
+
+func load(t *testing.T, s string) Settings {
+	t.Helper()
+	cfg, _, err := ReadSettings(func(n ...string) string { return map[string]string{"review.yaml": s}[n[0]] })
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cfg
+}
+
+// The first route that holds picks the models and passes; the server's REVIEW_MODEL yields only to ROUTE_MODELS.
+func TestRoutes(t *testing.T) {
+	defer func(m, v string, r []string) { agent.Model, agent.VerifyModel, agent.RouteModels = m, v, r }(agent.Model, agent.VerifyModel, agent.RouteModels)
+	files := func(ps ...string) (fs []FileFacts) {
+		for _, p := range ps {
+			fs = append(fs, FileFacts{Path: p})
+		}
+		return fs
+	}
+	out := PRFacts{Author: "eve", Base: "main", Fork: true}
+	for _, c := range []struct {
+		name, server  string
+		allowed       []string
+		f             Facts
+		route, models string // the passes' models
+		note          string
+	}{
+		{"none", "", nil, Facts{Files: files("a.go")}, "", "openai/base", ""},
+		{"the first of two", "", nil, Facts{Files: files("x/auth/a.sql"), Lines: 900}, "auth", "openai/strong:high openai/strong:high openai/strong:high", "route auth"},
+		{"moved out of the folder", "", nil, Facts{Files: []FileFacts{{Path: "lib/a.go", From: "auth/a.go"}}}, "auth", "openai/strong:high openai/strong:high openai/strong:high", "route auth"},
+		{"both halves of a condition", "", nil, Facts{Files: files("db/1.sql"), Lines: 201}, "migration", "openai/base openai/other", "route migration"},
+		{"one half", "", nil, Facts{Files: files("db/1.sql"), Lines: 200}, "", "openai/base", ""},
+		{"only docs", "", nil, Facts{Files: files("a.md", "docs/x.png")}, "docs", "openai/cheap:low", "route docs"},
+		{"docs and code", "", nil, Facts{Files: files("a.md", "b.go")}, "", "openai/base", ""},
+		{"no files is not only docs", "", nil, Facts{}, "", "openai/base", ""},
+		{"risky docs", "", nil, Facts{Files: files("a.md"), Risk: "risky"}, "", "openai/base", ""},
+		{"a stranger", "", nil, Facts{Files: files("a.go"), PR: out}, "outside", "openai/base", "route outside"},
+		{"pinned by the server", "openai/pin", nil, Facts{Files: files("auth/a.go")}, "auth", "openai/pin openai/pin openai/pin", "route auth (⚠️ not in the server's ROUTE_MODELS: openai/strong:high)"},
+		{"allowed by the server", "openai/pin", []string{"openai/strong"}, Facts{Files: files("auth/a.go")}, "auth", "openai/strong:high openai/strong:high openai/strong:high", "route auth"},
+		{"allowed at another level", "openai/pin", []string{"openai/strong:low"}, Facts{Files: files("auth/a.go")}, "auth", "openai/pin openai/pin openai/pin", "route auth (⚠️ not in the server's ROUTE_MODELS: openai/strong:high)"},
+		{"a pass's model, pinned", "openai/pin", nil, Facts{Files: files("1.sql"), Lines: 900}, "migration", "openai/pin openai/gpt-6-luna:high", "route migration (⚠️ not in the server's ROUTE_MODELS: openai/other)"},
+	} {
+		agent.Model, agent.RouteModels = c.server, c.allowed
+		cfg, err := load(t, routesYAML).Routed(c.f)
+		if err != nil {
+			t.Errorf("%s: %v", c.name, err)
+			continue
+		}
+		ps, err := cfg.Finders(c.f)
+		var ms []string
+		for _, p := range ps {
+			ms = append(ms, p.Model)
+		}
+		if got := strings.Join(ms, " "); err != nil || cfg.Route() != c.route || got != c.models || cfg.RouteNote() != c.note {
+			t.Errorf("%s: route %q, models %q, note %q, %v", c.name, cfg.Route(), got, cfg.RouteNote(), err)
+		}
+	}
+	agent.Model, agent.VerifyModel, agent.RouteModels = "", "openai/v", []string{"openai/check"}
+	docs, _ := load(t, routesYAML).Routed(Facts{Files: files("a.md")})
+	if _, v := docs.Models(); v != "openai/check" {
+		t.Errorf("an allowed verify model: %q", v)
+	}
+	agent.RouteModels = nil
+	docs, _ = load(t, routesYAML).Routed(Facts{Files: files("a.md")})
+	if r, v := docs.Models(); r != "openai/cheap:low" || v != "openai/v" {
+		t.Errorf("VERIFY_MODEL pins: %q %q", r, v)
+	}
+}
+
+// A route that only sets verify_model leaves the review model alone, and one that names a review model is never inverted.
+func TestRouteModels(t *testing.T) {
+	t.Setenv("OPENAI_API_KEY", "k")
+	t.Setenv("ANTHROPIC_API_KEY", "k")
+	f := Facts{Files: []FileFacts{{Path: "a.go"}}}
+	cfg, _ := load(t, "review_model: openai/base\nroutes: [{name: a, paths: ['*.go'], verify_model: openai/v}]").Routed(f)
+	if r, v := cfg.Models(); r != "openai/base" || v != "openai/v" {
+		t.Errorf("verify only: %q %q", r, v)
+	}
+	cfg, _ = load(t, "model_inversion: true\nroutes: [{name: a, paths: ['*.go'], review_model: openai/x}]").Routed(f)
+	cfg.Authors = []string{"openai"}
+	if r, _ := cfg.Models(); r != "openai/x" || cfg.Inversion() != "" {
+		t.Errorf("inverted a route's model: %q %q", r, cfg.Inversion())
+	}
+}
+
+func TestRoutesRefused(t *testing.T) {
+	for bad, why := range map[string]string{
+		`{name: a, when: riksy}`:                             "did you mean 'risky'",
+		`{name: a, when: "pr.lables"}`:                       "undefined field 'lables'",
+		`{name: a, when: "pr.title == ''"}`:                  "undefined field 'title'",
+		`{name: a, when: lines}`:                             "of type int",
+		`{name: a, when: "lines > "}`:                        "line 1",
+		`{name: a, when: "false && touches('[')"}`:           "glob",
+		`{name: a, when: "only(['a', '['])"}`:                "glob",
+		`{name: a, paths: ["["]}`:                            "glob",
+		`{name: a}`:                                          "want paths",
+		`{paths: [a]}`:                                       "name",
+		`{name: "a](http://x)", paths: [a]}`:                 "name",
+		`{name: a, paths: [a], revew_model: x/y}`:            "revew_model",
+		`{name: a, paths: [a], review_model: --tools}`:       "provider/id",
+		`{name: a, paths: [a], passes: 4}`:                   "1 to 3",
+		`{name: a, paths: [a], passes: 0}`:                   "1 to 3",
+		`{name: a, paths: [a], passes: []}`:                  "1 to 3",
+		`{name: a, paths: [a], passes: [{focus: data}]}`:     "the first",
+		`{name: a, paths: [a], passes: [{}, {fokus: data}]}`: "fokus",
+		`{name: a, paths: [a]}, {name: a, paths: [b]}`:       "second",
+	} {
+		_, _, err := ReadSettings(func(n ...string) string {
+			return map[string]string{"review.yaml": "routes: [" + bad + "]"}[n[0]]
+		})
+		if err == nil || !strings.Contains(err.Error(), why) {
+			t.Errorf("%s: %v, want %q", bad, err, why)
+		}
+	}
+}
+
+// A condition that breaks on a PR fails the review: skipped, its author could dodge the route.
+func TestConditionError(t *testing.T) {
+	big := make([]FileFacts, 200)
+	for _, when := range []string{"files[999].path == 'x'", "files.all(a, files.all(b, files.all(c, a.path + b.path + c.path == '')))"} {
+		cfg := load(t, "routes: [{name: a, when: \""+when+"\", passes: 2}]")
+		var ce *ConditionError
+		if _, err := cfg.Routed(Facts{Files: big}); !errors.As(err, &ce) || ce.Where != "route a" {
+			t.Errorf("%s: %v", when, err)
+		}
+		cfg = load(t, "passes: [{}, {when: \""+when+"\"}]")
+		if _, err := cfg.Finders(Facts{Files: big}); !errors.As(err, &ce) || ce.Where != "passes 2" {
+			t.Errorf("pass %s: %v", when, err)
+		}
+	}
+}
+
+func TestNewFacts(t *testing.T) {
+	d := "diff --git a/auth/a.go b/lib/a.go\nsimilarity index 90%\nrename from auth/a.go\nrename to lib/a.go\n--- a/auth/a.go\n+++ b/lib/a.go\n@@ -1,2 +1,3 @@\n a\n-b\n+c\n+d\n" +
+		"diff --git a/b.go b/b.go\n--- a/b.go\n+++ b/b.go\n@@ -1 +1 @@\n-a\n+b\n" +
+		"diff --git a/b.go b/b.go\n--- a/b.go\n+++ b/b.go\n@@ -9 +9 @@\n-a\n+rename from x\n"
+	f := NewFacts(d, []string{"gone.go"}, diff.Risk{Class: "low"}, PRFacts{})
+	want := []FileFacts{{"lib/a.go", "auth/a.go", 2, 1, false}, {"b.go", "", 2, 2, false}, {"gone.go", "", 0, 0, true}}
+	if len(f.Files) != 3 || f.Files[0] != want[0] || f.Files[1] != want[1] || f.Files[2] != want[2] || f.Lines != 7 {
+		t.Errorf("%+v", f)
+	}
+}
+
+// YAML wins over JSON as a whole, also when it is broken, and both formats load alike.
+func TestReadSettings(t *testing.T) {
+	read := func(fs map[string]string) func(...string) string { return func(n ...string) string { return fs[n[0]] } }
+	js := `{"profile":"quiet","ignore":["old"]}`
+	for _, c := range []struct {
+		name              string
+		fs                map[string]string
+		from, profile     string
+		note, err, ignore string
+	}{
+		{"none", nil, "review.yaml", "", "", "", ""},
+		{"json", map[string]string{"review.json": js}, "review.json", "quiet", "", "", "old"},
+		{"yaml over json, not merged", map[string]string{"review.yaml": "profile: assertive", "review.json": js}, "review.yaml", "assertive", "review.json ignored: review.yaml overrides it", "", ""},
+		{"all three", map[string]string{"review.yaml": "profile: chill", "review.yml": "a: b", "review.json": js}, "review.yaml", "chill", "review.yml and review.json ignored: review.yaml overrides it", "", ""},
+		{"yml", map[string]string{"review.yml": "profile: chill"}, "review.yml", "chill", "", "", ""},
+		{"broken yaml, json left alone", map[string]string{"review.yaml": "profile: [", "review.json": js}, "review.yaml", "", "review.json ignored: review.yaml overrides it", "yaml", ""},
+		{"comments only", map[string]string{"review.yaml": "# nothing yet\n"}, "review.yaml", "", "", "", ""},
+		{"off is no boolean", map[string]string{"review.yaml": "report: off\ndrafts: off"}, "review.yaml", "", "", "", ""},
+		{"a list", map[string]string{"review.yaml": "- a"}, "review.yaml", "", "", "at the top", ""},
+		{"two documents", map[string]string{"review.yaml": "a: b\n---\nc: d"}, "review.yaml", "", "", "second document", ""},
+		{"an unquoted !", map[string]string{"review.yaml": "ignore:\n  - src\n  - !src/a.ts"}, "review.yaml", "", "", "line 3: put !src/a.ts in quotes", ""},
+		{"an unquoted *", map[string]string{"review.yaml": "ignore:\n  - **/x"}, "review.yaml", "", "", "line", ""},
+		{"a date", map[string]string{"review.yaml": "ignore: [2026-01-01]"}, "review.yaml", "", "", "", "2026-01-01"},
+		{"a wrong value", map[string]string{"review.yaml": "profile: loud"}, "review.yaml", "", "", "profile", ""},
+	} {
+		cfg, src, err := ReadSettings(read(c.fs))
+		if (err == nil) != (c.err == "") || err != nil && !strings.Contains(err.Error(), c.err) || src.Name != c.from || cfg.Profile != c.profile ||
+			src.Note() != c.note || strings.Join(cfg.Ignore, ",") != c.ignore {
+			t.Errorf("%s: %q %q %v note %q, %v", c.name, src.Name, cfg.Profile, cfg.Ignore, src.Note(), err)
+		}
+	}
+}

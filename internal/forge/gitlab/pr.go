@@ -296,12 +296,12 @@ func (p *pr) answer(a answer) {
 	}
 }
 
-// Findings is GITLAB_FINDINGS, how a review posts unless review.json's gitlab_findings says: "review" as one
+// Findings is GITLAB_FINDINGS, how a review posts unless review.yaml's gitlab_findings says: "review" as one
 // review, one email, after the summary's note, a suggestion's range GitLab refuses goes into the summary as code;
 // "discussions" each finding and each answer on its own, an email each, a refused range retried without it.
 var Findings = "review"
 
-// Configure takes review.json's gitlab_findings over the server's.
+// Configure takes review.yaml's gitlab_findings over the server's.
 func (p *pr) Configure(cfg review.Settings) { p.findings = cmp.Or(cfg.GitLabFindings, Findings) }
 
 // batch reports whether this review posts as one review. First it drops the bot's drafts left over (a run that

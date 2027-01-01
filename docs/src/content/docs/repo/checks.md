@@ -40,8 +40,8 @@ The review reads the first 120 lines of its output, and the exit code doesn't co
 
 To run several scripts, or one in another place, list them:
 
-```json
-{ "checks": [".review/checks.sh", "scripts/lint.sh"] }
+```yaml
+checks: [.review/checks.sh, scripts/lint.sh]
 ```
 
 ## Tests
@@ -62,8 +62,8 @@ The checks install the PR's dependencies first, without lifecycle scripts such a
 
 If your checks need those scripts, for a native build for example, turn them on:
 
-```json
-{ "install_scripts": true }
+```yaml
+install_scripts: true
 ```
 
 A dependency's script then runs next to the PR's code. For private packages, see [npm Registries](/host/npm-registries/).

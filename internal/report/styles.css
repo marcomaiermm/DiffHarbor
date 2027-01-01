@@ -70,7 +70,7 @@
 .trace-title { @apply min-w-0 truncate; }
 .keys { @apply flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground; }
 .keys > span { @apply inline-flex items-center gap-1; }
-/* the diff in the syntax theme (review.json's syntax_theme), light or dark with the page */
+/* the diff in the syntax theme (review.yaml's syntax_theme), light or dark with the page */
 .diff { background: var(--diff-bg); color: var(--diff-fg); }
 .diff tr.add, .sl.add { background: var(--diff-add-bg); }
 .diff tr.del { background: var(--diff-del-bg); }

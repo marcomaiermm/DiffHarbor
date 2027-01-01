@@ -49,7 +49,7 @@ func main() {
 		n, size = n+1, size+len(b)
 		return b, nil
 	}
-	// the grammars the page colors with, every theme review.json may pick
+	// the grammars the page colors with, every theme review.yaml may pick
 	langs := slices.Collect(maps.Values(report.Langs))
 	report.Walk(report.Roots(), save, func(kind, name string) bool { return kind == "themes" || slices.Contains(langs, name) })
 	fmt.Printf("%d files, %.1f MB in %s\n", n, float64(size)/1e6, out)

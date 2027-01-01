@@ -22,6 +22,7 @@ export const pages = [
 			{ label: 'Checks', slug: 'repo/checks' },
 			{ label: 'Large PRs', slug: 'repo/large-prs' },
 			{ label: 'Extra Passes', slug: 'repo/passes' },
+			{ label: 'Routes', slug: 'repo/routes' },
 			{ label: 'Your Docs & Wiki', slug: 'repo/reference-docs' },
 		],
 	},
@@ -69,7 +70,7 @@ export const pages = [
 	{
 		label: 'Reference',
 		items: [
-			{ label: 'review.json', slug: 'reference/review-json' },
+			{ label: 'review.yaml', slug: 'reference/review-json' },
 			{ label: 'Environment Variables', slug: 'reference/environment' },
 			{ label: 'CLI Commands', slug: 'reference/commands' },
 			{ label: 'Knowledge Source API', slug: 'reference/remote-adapters' },

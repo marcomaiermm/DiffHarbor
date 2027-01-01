@@ -59,7 +59,7 @@ func Skip(path string) bool { return skipFile.MatchString(path) || vendored.Matc
 // Skipped tells which paths a review of raw leaves out: Skip's, but not a vendored file that raw patches. That is one
 // it changes without updating its package: an update also changes the version in the package's manifest, or the
 // list of all packages (Go, Composer). A vendored file it adds or deletes stays out.
-// An update of a package without a manifest (a C library's sources) counts as patches: review.json's ignore is for those.
+// An update of a package without a manifest (a C library's sources) counts as patches: review.yaml's ignore is for those.
 func Skipped(raw string) func(path string) bool {
 	var changed, updated []string // files, folders
 	EachFile(raw, func(p, f string) {
@@ -358,6 +358,23 @@ func Changed(diff string) int {
 		}
 	}
 	return n
+}
+
+// Stat is one file's diff: its old path when it was renamed, and the lines added and removed.
+func Stat(f string) (from string, added, removed int) {
+	head, _, _ := strings.Cut(f, "\n@@")
+	if m := renamedFrom.FindStringSubmatch(head); m != nil {
+		from = m[1]
+	}
+	EachLine(f, func(_, l string) {
+		switch l[0] {
+		case '+':
+			added++
+		case '-':
+			removed++
+		}
+	})
+	return from, added, removed
 }
 
 // Docs returns the changed docs and API specs of diff.
