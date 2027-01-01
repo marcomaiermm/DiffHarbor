@@ -637,7 +637,7 @@ func Chat(ctx context.Context, f forge.Forge, mention *regexp.Regexp, e *forge.E
 		fmt.Fprintf(&about, "## Diff (may be cut; read files for more)\n\n```diff\n%s\n```\n\n", text.Truncate(strings.Join(d, ""), 20_000))
 	}
 	cfg, _, _ := review.ReadSettings(func(n ...string) string { return p.File(pr.Base.SHA, n...) }) // broken: defaults, the review says so
-	rules := cfg.ReadRules(func(n ...string) string { return p.File(pr.Base.SHA, n...) })
+	rules := cfg.ReadRules(func(n ...string) string { return forge.Text(p.File(pr.Base.SHA, n...)) })
 	p.Skills(pr.Base.SHA, cfg.SkillPaths(), filepath.Join(sb.Dir, "skills"))
 	system := chatSystem + review.TrustedContext(rules, readLearnings(e.Owner(), e.Repo(), cfg.Learnings), readDeclined(e.Repo(), cfg.Learnings))
 	if asks {

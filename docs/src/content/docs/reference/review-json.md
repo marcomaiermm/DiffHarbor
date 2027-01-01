@@ -15,7 +15,7 @@ packages:
     min_severity: major
 ```
 
-DiffHarbor reads the file from the PR's base branch, so a change to it counts after the merge. If it doesn't load, the defaults apply and the review's footer says so. Unknown keys are ignored.
+DiffHarbor reads the file from the PR's base branch, so a change to it counts after the merge. If it doesn't load, the defaults apply and the review's footer says so. A review in the terminal stops with the error instead. Unknown keys are ignored, except in a route.
 
 The first line names the [schema](/review.schema.json), which gives you completion in your editor.
 
@@ -25,7 +25,7 @@ Put a value that starts with `*` or `!` in quotes, because YAML reads those char
 
 `review.yml` and `review.json` work too, with the same keys. YAML is the better choice, because it takes comments and conditions over several lines.
 
-A repo uses one file. If there are several, the first of `review.yaml`, `review.yml` and `review.json` counts as a whole, and the walkthrough names the ones it ignores. Nothing is merged. A `review.yaml` that doesn't load gives the defaults, not the settings in `review.json`.
+A repo uses one file. If there are several, the first of `review.yaml`, `review.yml` and `review.json` counts as a whole, and the walkthrough names the ones it ignores. Nothing is merged. A `review.yaml` that is empty or doesn't load gives the defaults, not the settings in `review.json`.
 
 ## Findings
 

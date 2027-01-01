@@ -228,8 +228,9 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	}
 
 	// before any pass: each takes its model from cfg
+	unread := review.Unread(raw, cfg.Ignored, skip, omitted)
 	facts := review.PRFacts{Draft: pr.Draft, Author: pr.User.Login, Base: pr.Base.Ref, Fork: pr.Head.Repo.ID != e.Repository.ID}
-	if cfg, err = cfg.Routed(review.NewFacts(d, diff.Deleted(raw), class, facts)); err != nil {
+	if cfg, err = cfg.Routed(review.NewFacts(d, unread, class, facts)); err != nil {
 		return err
 	}
 	sp.Route = cfg.Route()
@@ -339,7 +340,7 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	}
 	sp.stage("analyze")
 	r, stats, err := review.Analyze(ctx, review.Input{
-		Agent: agent.Pi{}, Sandbox: sb, Title: forge.Redact(pr.Title), Body: forge.Redact(pr.Body), Commits: commits, Ticket: tk, Docs: docs, Parts: parts, Deleted: diff.Deleted(raw),
+		Agent: agent.Pi{}, Sandbox: sb, Title: forge.Redact(pr.Title), Body: forge.Redact(pr.Body), Commits: commits, Ticket: tk, Docs: docs, Parts: parts, Unread: unread,
 		Trusted: review.TrustedContext(rules, readLearnings(e.Owner(), e.Repo(), cfg.Learnings), readDeclined(e.Repo(), cfg.Learnings)), Checks: scripts, Registries: regs, Prior: prior, Addressed: addressed, Closed: closed, Noted: s.State.Noted(), Near: near, Settings: cfg, Risk: class, PR: facts,
 		Guide:     guide && only == nil, // an incremental review sees a few files: the last full one's reading order stays
 		PriorFlow: last.Flow,
@@ -592,11 +593,11 @@ func (b baseFiles) File(names ...string) string {
 					return s
 				}
 			}
-			return b.p.File(b.sha, names...)
+			return forge.Text(b.p.File(b.sha, names...))
 		}
 		return ""
 	}
-	return b.p.File(b.sha, names...)
+	return forge.Text(b.p.File(b.sha, names...))
 }
 
 // NestedRules is forge.PR's NestedRules at the base: AGENTS.md, else CLAUDE.md, in each dir above files.
@@ -659,21 +660,28 @@ func configNote(raw, used, word string, head func(...string) string, wider func(
 	}
 	what := fmt.Sprintf(" · ⚠️ %s %s in this %s", strings.Join(names, " and "), verb, word)
 	note := fmt.Sprintf("%s and %s after the merge; this review used %s", what, applies, used)
-	if !left {
-		return note
-	}
 	h, src, err := review.ReadSettings(head)
-	// a file in the diff with a +++ line has content: "" is a failed read
-	// One the PR empties reads as unreadable too; rare, the File API would need an error to tell
+	pos := func(n string) int { return slices.Index(review.SettingsFiles, n) }
+	the := "the new one"
 	switch {
-	case src.Text == "":
-		note += "; the new one couldn't be read to check it"
-	case !slices.Contains(names, src.Name):
+	case src.Text == "" && !left: // none is left
+		return note
+	case src.Text == "" || left && !slices.Contains(names, src.Name) && pos(src.Name) > pos(names[0]):
+		// a file in the diff with a +++ line exists: this is a failed read
+		return note + "; the new one couldn't be read to check it"
+	case slices.Contains(names, src.Name):
+	case pos(src.Name) < pos(names[0]):
 		return what + " without effect: " + src.Name + " overrides it"
+	default: // with the one before it deleted, another file counts
+		the = src.Name + ", which then counts,"
+	}
+	switch {
 	case err != nil:
-		note += "; the new one is broken: " + text.OneLine(err.Error(), 120)
+		note += "; " + the + " is broken: " + text.OneLine(err.Error(), 120)
 	case wider(h):
-		note += "; the new one would review more of its files"
+		note += "; " + the + " would review more of its files"
+	case the != "the new one":
+		note += "; " + src.Name + " counts then"
 	}
 	return note
 }

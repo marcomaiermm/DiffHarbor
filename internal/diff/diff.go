@@ -623,6 +623,47 @@ func OldRanges(f string) [][2]int {
 	return rs
 }
 
+// Head is a changed file by its header alone.
+type Head struct {
+	From, Path string // From: its old path when it was renamed
+	Deleted    bool
+	Bare       bool // EachFile and EachDeleted pass over it: only renamed, binary, empty, with another mode, or a name that stays quoted (Unquote)
+}
+
+var (
+	headMoved   = regexp.MustCompile(`(?m)^(rename|copy) from (.+)\n(?:rename|copy) to (.+)$`)
+	headDeleted = regexp.MustCompile(`(?m)^(?:deleted file mode .*|\+\+\+ /dev/null)$`)
+)
+
+// EachHead calls fn with each file and its part of the diff, Bare ones too. A quoted name is given as it is.
+func EachHead(diff string, fn func(h Head, f string)) {
+	name := func(s string) string {
+		if u, err := strconv.Unquote(s); err == nil && strings.HasPrefix(s, `"`) {
+			return u
+		}
+		return s
+	}
+	idx := fileStart.FindAllStringIndex(diff, -1)
+	for k, m := range idx {
+		f := diff[m[0]:]
+		if k+1 < len(idx) {
+			f = diff[m[0]:idx[k+1][0]]
+		}
+		head, _, lines := strings.Cut(f, "\n@@")
+		h := Head{Deleted: headDeleted.MatchString(head), Bare: !lines || strings.Contains(head, "\n+++ \"")}
+		if p := headMoved.FindStringSubmatch(head); p != nil {
+			h.Path = name(p[3])
+			if p[1] == "rename" {
+				h.From = name(p[2])
+			}
+		} else { // one name twice: a/x b/x, or "a/x" "b/x"
+			both, _, _ := strings.Cut(head[len("diff --git "):], "\n")
+			h.Path = strings.TrimPrefix(name(both[:len(both)/2]), "a/")
+		}
+		fn(h, f)
+	}
+}
+
 // Overlap tells whether two diffs of the same file change lines close enough for git to see a conflict: their
 // hunks, context included, share a line. Both are read against their own base, so a base that moved shifts this.
 func Overlap(a, b [][2]int) bool {

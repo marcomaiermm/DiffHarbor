@@ -4,8 +4,10 @@ import (
 	"diffharbor/internal/agent"
 	"diffharbor/internal/diff"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 const routesYAML = `
@@ -166,10 +168,79 @@ func TestNewFacts(t *testing.T) {
 	d := "diff --git a/auth/a.go b/lib/a.go\nsimilarity index 90%\nrename from auth/a.go\nrename to lib/a.go\n--- a/auth/a.go\n+++ b/lib/a.go\n@@ -1,2 +1,3 @@\n a\n-b\n+c\n+d\n" +
 		"diff --git a/b.go b/b.go\n--- a/b.go\n+++ b/b.go\n@@ -1 +1 @@\n-a\n+b\n" +
 		"diff --git a/b.go b/b.go\n--- a/b.go\n+++ b/b.go\n@@ -9 +9 @@\n-a\n+rename from x\n"
-	f := NewFacts(d, []string{"gone.go"}, diff.Risk{Class: "low"}, PRFacts{})
+	f := NewFacts(d, []FileFacts{{Path: "gone.go", Deleted: true}, {Path: "b.go"}}, diff.Risk{Class: "low"}, PRFacts{})
 	want := []FileFacts{{"lib/a.go", "auth/a.go", 2, 1, false}, {"b.go", "", 2, 2, false}, {"gone.go", "", 0, 0, true}}
 	if len(f.Files) != 3 || f.Files[0] != want[0] || f.Files[1] != want[1] || f.Files[2] != want[2] || f.Lines != 7 {
 		t.Errorf("%+v", f)
+	}
+}
+
+// What a review doesn't read still picks the route: a PR can't hide a change to sensitive code from it.
+func TestUnread(t *testing.T) {
+	file := func(from, to, head, hunk string) string {
+		s := "diff --git a/" + from + " b/" + to + "\n" + head
+		if from != to {
+			s += "rename from " + from + "\nrename to " + to + "\n"
+		}
+		if hunk != "" {
+			s += "--- a/" + from + "\n+++ b/" + to + "\n" + hunk
+		}
+		return s
+	}
+	const edit = "@@ -1 +1,2 @@\n-a\n+b\n+c\n"
+	docs := file("README.md", "README.md", "", edit)
+	cfg := load(t, `
+ignore: [gen]
+routes:
+  - {name: auth, paths: ["auth/**"]}
+  - {name: docs, when: 'only("**/*.md")'}
+passes: [{}, {paths: ["auth/**"]}]`)
+	for _, c := range []struct {
+		name, raw string
+		left      []string
+		want      FileFacts // beside the README; none: Path ""
+		route     string
+	}{
+		{"docs alone", "", nil, FileFacts{}, "docs"},
+		{"moved", file("auth/a.go", "lib/a.go", "similarity index 100%\n", ""), nil, FileFacts{Path: "lib/a.go", From: "auth/a.go"}, "auth"},
+		{"empty", file("auth/a b.go", "auth/a b.go", "new file mode 100644\n", ""), nil, FileFacts{Path: "auth/a b.go"}, "auth"},
+		{"mode", file("auth/a.sh", "auth/a.sh", "old mode 100644\nnew mode 100755\n", ""), nil, FileFacts{Path: "auth/a.sh"}, "auth"},
+		{"binary", file("auth/k.bin", "auth/k.bin", "Binary files a/auth/k.bin and b/auth/k.bin differ\n", ""), nil, FileFacts{Path: "auth/k.bin"}, "auth"},
+		{"binary, deleted", file("auth/k.bin", "auth/k.bin", "deleted file mode 100644\nBinary files a/auth/k.bin and /dev/null differ\n", ""), nil, FileFacts{Path: "auth/k.bin", Deleted: true}, "auth"},
+		{"a name that stays quoted", "diff --git \"a/auth/x\\ny.go\" \"b/auth/x\\ny.go\"\n--- \"a/auth/x\\ny.go\"\n+++ \"b/auth/x\\ny.go\"\n" + edit, nil, FileFacts{Path: "auth/x\ny.go"}, "auth"},
+		{"too large", file("auth/a.go", "auth/a.go", "", edit), []string{"auth/a.go"}, FileFacts{Path: "auth/a.go", Added: 2, Removed: 1}, "auth"},
+		{"edited and moved to an ignored path", file("auth/a.go", "gen/a.go", "", edit), nil, FileFacts{Path: "gen/a.go", From: "auth/a.go", Added: 2, Removed: 1}, "auth"},
+		{"edited and moved to a path never read", file("auth/a.go", "dist/a.go", "", edit), nil, FileFacts{Path: "dist/a.go", From: "auth/a.go", Added: 2, Removed: 1}, "auth"},
+		{"ignored", file("gen/x.bin", "gen/x.bin", "Binary files a/gen/x.bin and b/gen/x.bin differ\n", ""), nil, FileFacts{}, "docs"},
+	} {
+		us := Unread(docs+c.raw, cfg.Ignored, nil, c.left)
+		if (len(us) == 0) != (c.want.Path == "") || len(us) > 0 && us[0] != c.want || len(us) > 1 {
+			t.Errorf("%s: %+v", c.name, us)
+		}
+		f := NewFacts(docs, us, diff.Risk{}, PRFacts{})
+		got, err := cfg.Routed(f)
+		ps, perr := got.Finders(f)
+		if err != nil || perr != nil || got.Route() != c.route || (len(ps) == 2) != (c.route == "auth") || f.Lines != 3 {
+			t.Errorf("%s: route %q, %d passes, %d lines, %v %v", c.name, got.Route(), len(ps), f.Lines, err, perr)
+		}
+	}
+}
+
+// touches and only look at every file: the same globs once, and other ones until the limit.
+func TestPathCost(t *testing.T) {
+	f := Facts{Files: make([]FileFacts, 5000)}
+	for i := range f.Files {
+		f.Files[i].Path = fmt.Sprintf("src/%d.go", i)
+	}
+	start := time.Now()
+	if ok, err := holds(`files.all(f, only("**/*.go"))`, f); !ok || err != nil {
+		t.Errorf("the same glob: %v %v", ok, err)
+	}
+	if _, err := holds(`files.all(f, touches(f.path))`, f); err == nil || !strings.Contains(err.Error(), "cost limit") {
+		t.Errorf("a glob per file: %v", err)
+	}
+	if d := time.Since(start); d > 10*time.Second { // without both, minutes
+		t.Errorf("took %v", d)
 	}
 }
 
@@ -189,6 +260,8 @@ func TestReadSettings(t *testing.T) {
 		{"all three", map[string]string{"review.yaml": "profile: chill", "review.yml": "a: b", "review.json": js}, "review.yaml", "chill", "review.yml and review.json ignored: review.yaml overrides it", "", ""},
 		{"yml", map[string]string{"review.yml": "profile: chill"}, "review.yml", "chill", "", "", ""},
 		{"broken yaml, json left alone", map[string]string{"review.yaml": "profile: [", "review.json": js}, "review.yaml", "", "review.json ignored: review.yaml overrides it", "yaml", ""},
+		{"empty yaml", map[string]string{"review.yaml": EmptyFile, "review.json": js}, "review.yaml", "", "review.json ignored: review.yaml overrides it", "", ""},
+		{"empty json", map[string]string{"review.json": EmptyFile}, "review.json", "", "", "", ""},
 		{"comments only", map[string]string{"review.yaml": "# nothing yet\n"}, "review.yaml", "", "", "", ""},
 		{"off is no boolean", map[string]string{"review.yaml": "report: off\ndrafts: off"}, "review.yaml", "", "", "", ""},
 		{"a list", map[string]string{"review.yaml": "- a"}, "review.yaml", "", "", "at the top", ""},

@@ -40,7 +40,7 @@ paths: ["**/auth/**"]
 
 `when` always has to hold as well.
 
-When the server sets `REVIEW_MODEL`, the `model` of a pass has no effect. Added passes then use the cheaper model of that provider.
+When the server sets `REVIEW_MODEL`, the `model` of a pass has no effect. Added passes then use the cheaper model of that provider. Only the passes of a route can use another one, if [`ROUTE_MODELS`](/host/models/#choosing-models) lists it.
 
 For other passes on some PRs only, or another model for the first one, see [Routes](/repo/routes/).
 

@@ -70,7 +70,10 @@
         }
       },
       "required": ["name"],
-      "anyOf": [{ "required": ["paths"] }, { "required": ["when"] }],
+      "anyOf": [
+        { "required": ["paths"], "properties": { "paths": { "minItems": 1 } } },
+        { "required": ["when"], "properties": { "when": { "pattern": "\\S" } } }
+      ],
       "additionalProperties": false
     }
   },

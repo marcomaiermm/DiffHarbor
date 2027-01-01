@@ -84,7 +84,7 @@ func (p *pr) ReadToken() (string, error) { return cmp.Or(readToken, token), nil 
 func (p *pr) File(ref string, names ...string) string {
 	for _, n := range names {
 		if b, _, err := do("GET", p.repo+"/raw/"+escape(n)+"?ref="+url.QueryEscape(ref), nil); err == nil {
-			return string(b)
+			return cmp.Or(string(b), review.EmptyFile)
 		}
 	}
 	return ""
