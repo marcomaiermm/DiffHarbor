@@ -40,6 +40,8 @@ The walkthrough names the reason, and the status is green. `@<bot> review` revie
 
 Push again or comment `@<bot> review`. If it fails again, the log has the reason, such as a refused model key. For outages and usage limits, set up a [second provider](/host/models/#a-second-provider) that takes over.
 
+If the walkthrough says that `review.yaml` couldn't be read, the forge didn't give DiffHarbor the file from the base branch. The log has the forge's answer. `401` or `403` means that the token may not read the repo's contents, and `5xx` or `429` is an outage or a rate limit. The status is red even with `allow_failure`, because DiffHarbor can't know that setting then.
+
 If tests or type checks are killed, the container needs [more memory](/host/server/#memory-and-cpu).
 
 ## No Answer to a Comment

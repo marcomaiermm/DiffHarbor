@@ -82,12 +82,12 @@ func (p *pr) Status(sha, state, desc string) {
 func (p *pr) ReadToken() (string, error) { return cmp.Or(readToken, token), nil }
 
 func (p *pr) File(ref string, names ...string) string {
-	for _, n := range names {
-		if b, _, err := do("GET", p.repo+"/raw/"+escape(n)+"?ref="+url.QueryEscape(ref), nil); err == nil {
-			return cmp.Or(string(b), review.EmptyFile)
-		}
-	}
-	return ""
+	return forge.First(names, func(n string) (string, error) { return p.Read(ref, n) })
+}
+
+func (p *pr) Read(ref, name string) (string, error) {
+	b, _, err := do("GET", p.repo+"/raw/"+escape(name)+"?ref="+url.QueryEscape(ref), nil)
+	return string(b), err
 }
 
 type entry struct {

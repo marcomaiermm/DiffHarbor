@@ -81,13 +81,10 @@ func (p *pr) Status(sha, state, desc string) {
 func (p *pr) ReadToken() (string, error) { return cmp.Or(readToken, token), nil }
 
 func (p *pr) File(ref string, names ...string) string {
-	for _, n := range names {
-		if s, err := raw(p.api, ref, n); err == nil {
-			return cmp.Or(s, review.EmptyFile)
-		}
-	}
-	return ""
+	return forge.First(names, func(n string) (string, error) { return p.Read(ref, n) })
 }
+
+func (p *pr) Read(ref, name string) (string, error) { return raw(p.api, ref, name) }
 
 // NestedRules lists each dir above files, at most 40 of them: GitLab has no tree of the whole repo in one call.
 func (p *pr) NestedRules(ref string, files []string) string {

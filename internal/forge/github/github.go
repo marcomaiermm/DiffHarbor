@@ -4,7 +4,6 @@ package github
 
 import (
 	"bytes"
-	"cmp"
 	"crypto"
 	"crypto/rsa"
 	"crypto/sha256"
@@ -20,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"net/http"
 	"net/url"
@@ -51,9 +51,9 @@ type ghError struct {
 
 func (e *ghError) Error() string { return e.msg }
 
-// Is matches forge.ErrDenied when GitHub refused the token (401, 403).
+// Is matches forge.ErrDenied when GitHub refused the token (401, 403), and fs.ErrNotExist on a 404.
 func (e *ghError) Is(target error) bool {
-	return target == forge.ErrDenied && (e.status == http.StatusUnauthorized || e.status == http.StatusForbidden)
+	return target == fs.ErrNotExist && e.status == http.StatusNotFound || target == forge.ErrDenied && (e.status == http.StatusUnauthorized || e.status == http.StatusForbidden)
 }
 
 // APIURL is GitHub's REST API; a var for tests.
@@ -148,12 +148,11 @@ func Raw(url, token, accept string) (string, error) {
 
 // BaseFile returns the first of names that exists at ref (the base branch, so the PR can't change it).
 func BaseFile(api, token, ref string, names ...string) string {
-	for _, n := range names {
-		if s, err := Raw(api+"/contents/"+n+"?ref="+ref, token, "application/vnd.github.raw"); err == nil {
-			return cmp.Or(s, review.EmptyFile)
-		}
-	}
-	return ""
+	return forge.First(names, func(n string) (string, error) { return readFile(api, token, ref, n) })
+}
+
+func readFile(api, token, ref, name string) (string, error) {
+	return Raw(api+"/contents/"+name+"?ref="+ref, token, "application/vnd.github.raw")
 }
 
 // NestedRules returns the AGENTS.md (or else CLAUDE.md) of the base branch in the dirs above files, below the

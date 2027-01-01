@@ -118,7 +118,7 @@ func ready(models []string) error {
 
 // reviewModels are the models the review may run on. First the one without a route (review.Settings.Models):
 // REVIEW_MODEL, else review.yaml's on the PR's base, else the first with credentials. Then those of its routes. A
-// review.yaml that doesn't parse names none: the review says why.
+// review.yaml that doesn't parse names none: the review says why. One that can't be read is an error.
 func reviewModels(f forge.Forge, e *forge.Event) ([]string, error) {
 	pr, err := f.Open(e)
 	if err == nil {
@@ -127,7 +127,10 @@ func reviewModels(f forge.Forge, e *forge.Event) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	cfg, _, _ := review.ReadSettings(func(n ...string) string { return pr.File(e.PullRequest.Base.SHA, n...) })
+	cfg, src, err := review.ReadSettings(func(n string) (string, error) { return pr.Read(e.PullRequest.Base.SHA, n) })
+	if review.Unread(err) {
+		return nil, fmt.Errorf("%s: %w", src.Name, err)
+	}
 	m, _ := cfg.Models()
 	ms := []string{m}
 	for _, r := range cfg.Routes {

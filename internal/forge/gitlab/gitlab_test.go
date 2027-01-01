@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -31,6 +32,18 @@ func TestDenied(t *testing.T) {
 	for status, denied := range map[int]bool{http.StatusUnauthorized: true, http.StatusForbidden: true, http.StatusNotFound: false} {
 		if errors.Is(&apiError{status: status}, forge.ErrDenied) != denied {
 			t.Errorf("%d: denied %v", status, !denied)
+		}
+	}
+}
+
+// Read tells a file that isn't there (404) from one the forge didn't give; an empty one is there.
+func TestRead(t *testing.T) {
+	status := 0
+	serve(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(status) })
+	p := &pr{api: "/projects/5"}
+	for _, status = range []int{200, 404, 401, 403, 501} {
+		if _, err := p.Read("base", "review.yaml"); (err == nil) != (status == 200) || errors.Is(err, fs.ErrNotExist) != (status == 404) {
+			t.Errorf("%d: %v", status, err)
 		}
 	}
 }

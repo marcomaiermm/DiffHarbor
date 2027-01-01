@@ -17,6 +17,7 @@ import (
 	"diffharbor/internal/ticket"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"maps"
 	"path"
@@ -55,13 +56,19 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	}
 	pr, sha := e.PullRequest, e.PullRequest.Head.SHA
 	manual := e.Action == "manual" || e.Action == "large"
-	cfg, cfgSrc, cfgErr := review.ReadSettings(func(n ...string) string { return p.File(pr.Base.SHA, n...) })
+	cfg, cfgSrc, cfgErr := review.ReadSettings(func(n string) (string, error) { return p.Read(pr.Base.SHA, n) })
+	unread := review.Unread(cfgErr) // the review fails, unless it would have been skipped under any settings
+	if unread {
+		log.Println(key, cfgSrc.Name+":", cfgErr)
+	}
 	profile = cmp.Or(profile, bodyProfile(pr.Body))
 	cfg.Override = profile
 	p.Configure(cfg)
-	p = allowFailure(p, cfg)
+	if !unread { // red: allow_failure may be false
+		p = allowFailure(p, cfg)
+	}
 	// A draft's push reads the walkthrough only under opt_in, for whether someone asked.
-	if pr.Draft && !cfg.ReviewsDraft(manual, cfg.Drafts == "opt_in") {
+	if pr.Draft && !unread && !cfg.ReviewsDraft(manual, cfg.Drafts == "opt_in") {
 		if manual { // drafts: off, asked anyway: say why nothing comes
 			return p.Reply("⏭️ Drafts get no review in this repo (`drafts` in " + cfgSrc.Name + "). Mark the PR ready for review for one.\n\n" + forge.Mark)
 		}
@@ -74,7 +81,7 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	if s.State.SHA == sha && !manual {
 		return nil // reviewed already, e.g. a redelivered event; `@app review` forces one
 	}
-	if pr.Draft && !cfg.ReviewsDraft(manual, s.State.Drafts) {
+	if pr.Draft && !cfg.ReviewsDraft(manual, s.State.Drafts) && (!unread || !s.State.Drafts) {
 		return nil // opt_in, nobody asked yet
 	}
 	// Only under opt_in: a later switch to it doesn't start reviewing drafts asked about before.
@@ -138,6 +145,9 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 		case errors.As(err, new(*review.ConditionError)): // pushing again helps only once it is fixed on the base branch
 			s.Write(fmt.Sprintf("⚠️ Review of `%s` failed: a condition in %s: %s", sha[:7], cfgSrc.Name, text.OneLine(err.Error(), 200)), "")
 			p.Status(sha, "error", "Review failed: a condition in "+cfgSrc.Name)
+		case unread:
+			s.Write(fmt.Sprintf("⚠️ Review of `%s` failed: %s couldn't be read from the base branch. Push again or %s.", sha[:7], cfgSrc.Name, again(f)), "")
+			p.Status(sha, "error", "Review failed: "+cfgSrc.Name+" couldn't be read")
 		case err != nil:
 			s.Write(fmt.Sprintf("⚠️ Review of `%s` failed. Push again or %s.", sha[:7], again(f)), "")
 			p.Status(sha, "error", "Review failed")
@@ -146,6 +156,9 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 		}
 	}()
 	defer proc.Recovered(func(pe error) { err, panicked = pe, true }) // a bug: a failed review, not a green one
+	if unread {
+		return fmt.Errorf("%s: %w", cfgSrc.Name, cfgErr)
+	}
 	footer := func(what string) string {
 		if !listens(f) {
 			return what + " · " + again(f) + " for a full review"
@@ -212,7 +225,7 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 		word = "MR"
 	}
 	// in the walkthrough: a review that posts nothing, or has nothing to review, still says it
-	cfgNote := configNote(raw, used, word, func(n ...string) string { return p.File(sha, n...) }, func(h review.Settings) bool {
+	cfgNote := configNote(raw, used, word, func(n string) (string, error) { return p.Read(sha, n) }, func(h review.Settings) bool {
 		return len(omitted) > 0 && covered(h.Ignored, h.Parts(s.State.Large)) > covered(cfg.Ignored, cfg.Parts(s.State.Large))
 	})
 	if n := cfgSrc.Note(); n != "" {
@@ -593,11 +606,11 @@ func (b baseFiles) File(names ...string) string {
 					return s
 				}
 			}
-			return forge.Text(b.p.File(b.sha, names...))
+			return b.p.File(b.sha, names...)
 		}
 		return ""
 	}
-	return forge.Text(b.p.File(b.sha, names...))
+	return b.p.File(b.sha, names...)
 }
 
 // NestedRules is forge.PR's NestedRules at the base: AGENTS.md, else CLAUDE.md, in each dir above files.
@@ -641,7 +654,7 @@ func (b baseFiles) Skills(dirs []string, dst string) {
 // read the base branch's (used: "`main`'s" or "the defaults"), so the change applies after the merge. The head's
 // version (read only then) that doesn't load says why, before it's merged. One that another file there overrides never
 // applies, changed by the same PR or not. wider: the head's settings would read more files.
-func configNote(raw, used, word string, head func(...string) string, wider func(review.Settings) bool) string {
+func configNote(raw, used, word string, head func(string) (string, error), wider func(review.Settings) bool) string {
 	there := map[string]bool{} // the changed settings files: whether one is still there
 	added := map[string]bool{}
 	for _, h := range diff.Heads(raw) {
@@ -668,26 +681,28 @@ func configNote(raw, used, word string, head func(...string) string, wider func(
 		}
 		return names[0] + " changes", "applies"
 	}
-	h, src, err := review.ReadSettings(head)
+	h, src, err := review.ReadSettings(func(n string) (string, error) {
+		t, err := head(n)
+		if there[n] && errors.Is(err, fs.ErrNotExist) { // the forge lacks the head, e.g. after a force push
+			err = errors.New("missing at the head")
+		}
+		return t, err
+	})
+	unread := review.Unread(err)
 	pos := func(n string) int { return slices.Index(review.SettingsFiles, n) }
-	if src.Text != "" && pos(src.Name) < pos(names[0]) {
+	if src.Found && pos(src.Name) < pos(names[0]) {
 		what, _ := change(names)
 		return fmt.Sprintf(" · ⚠️ %s in this %s without effect: %s overrides it", what, word, src.Name)
 	}
-	// one still there has a text, EmptyFile at least: without it, that is a failed read
-	unread := len(left) > 0 && (src.Text == "" || pos(src.Name) > pos(left[0]))
-	winner := src.Name
-	if unread {
-		winner = left[0]
-	}
-	loses := func(n string) bool { return slices.Contains(left, n) && pos(n) > pos(winner) }
+	counts := src.Found || there[src.Name] // not known of a file the PR leaves alone that can't be read
+	loses := func(n string) bool { return counts && slices.Contains(left, n) && pos(n) > pos(src.Name) }
 	over := ""
 	if lost := slices.DeleteFunc(slices.Clone(left), func(n string) bool { return !loses(n) }); len(lost) > 0 {
 		names = slices.DeleteFunc(names, loses)
 		what, _ := change(lost)
-		over = "; " + what + " without effect: " + winner + " overrides it"
+		over = "; " + what + " without effect: " + src.Name + " overrides it"
 	}
-	if added[winner] { // the file that counted until now, if the PR leaves it as it is
+	if added[src.Name] { // the file that counted until now, if the PR leaves it as it is
 		was := slices.IndexFunc(review.SettingsFiles, func(n string) bool {
 			_, changed := there[n]
 			return changed && !added[n] || !changed && slices.Contains(src.Ignored, n)
@@ -703,9 +718,11 @@ func configNote(raw, used, word string, head func(...string) string, wider func(
 	note := fmt.Sprintf(" · ⚠️ %s in this %s and %s after the merge; this review used %s", what, word, applies, used)
 	the := "the new one"
 	switch {
+	case unread && !counts:
+		return note + "; " + src.Name + " couldn't be read to check it"
 	case unread:
 		return note + "; the new one couldn't be read to check it" + over
-	case src.Text == "": // none is left
+	case !src.Found: // none is left
 		return note
 	case !slices.Contains(names, src.Name): // with the one before it deleted, another file counts
 		the = src.Name + ", which then counts,"
@@ -766,12 +783,22 @@ func GiveUp(f forge.Forge, e *forge.Event, tries int) error {
 		return err
 	}
 	sha := e.PullRequest.Head.SHA
-	cfg, _, _ := review.ReadSettings(func(n ...string) string { return p.File(e.PullRequest.Base.SHA, n...) }) // broken: the defaults
-	p = allowFailure(p, cfg)
+	if cfg, err := settings(e, p); !review.Unread(err) { // else red: allow_failure may be false
+		p = allowFailure(p, cfg)
+	}
 	err = s.Post(fmt.Sprintf("⚠️ Review of `%s` not retried: the server stopped during each of its last %d tries, "+
 		"maybe the PR's tests or checks ran out of memory. Comment `@%s review` to try again.", sha[:min(len(sha), 7)], tries, f.Bot()), "")
 	p.Status(sha, "error", "Review failed: the server stopped during it") // logs its own failure, as every Status
 	return err
+}
+
+// settings are those of e's PR for a job that only needs them in passing: broken or unread, the defaults.
+func settings(e *forge.Event, p forge.PR) (review.Settings, error) {
+	cfg, src, err := review.ReadSettings(func(n string) (string, error) { return p.Read(e.PullRequest.Base.SHA, n) })
+	if err != nil {
+		log.Println(e.Key(), src.Name+":", err)
+	}
+	return cfg, err
 }
 
 // failing counts the tests that fail, a subtest with its test once, and the packages that don't build.

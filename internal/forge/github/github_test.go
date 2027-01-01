@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -80,12 +81,27 @@ func TestBaseFileEmpty(t *testing.T) {
 	defer srv.Close()
 	defer func(u string) { APIURL = u }(APIURL)
 	APIURL = srv.URL
-	cfg, src, err := review.ReadSettings(func(n ...string) string { return BaseFile("/repos/o/r", "t", "base", n...) })
+	cfg, src, err := review.ReadSettings(func(n string) (string, error) { return readFile("/repos/o/r", "t", "base", n) })
 	if err != nil || cfg.Profile != "" || src.Name != "review.yaml" || src.Note() == "" {
 		t.Errorf("%+v %q %v", src, cfg.Profile, err)
 	}
 	if s := BaseFile("/repos/o/r", "t", "base", "nope"); s != "" {
 		t.Errorf("a missing file: %q", s)
+	}
+}
+
+// Read tells a file that isn't there (404) from one the forge didn't give.
+func TestRead(t *testing.T) {
+	status := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(status) }))
+	defer srv.Close()
+	defer func(u string) { APIURL = u }(APIURL)
+	APIURL = srv.URL
+	p := &pr{api: "/repos/o/r"}
+	for _, status = range []int{200, 404, 401, 403, 501} {
+		if _, err := p.Read("base", "review.yaml"); (err == nil) != (status == 200) || errors.Is(err, fs.ErrNotExist) != (status == 404) {
+			t.Errorf("%d: %v", status, err)
+		}
 	}
 }
 

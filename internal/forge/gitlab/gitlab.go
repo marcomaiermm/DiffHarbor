@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"net/http"
 	"net/url"
@@ -39,7 +40,7 @@ var (
 	aliases          []string
 	token, readToken string
 	client           = &http.Client{Timeout: time.Minute}
-	errNotFound      = errors.New("not found")
+	errNotFound      = fmt.Errorf("not found: %w", fs.ErrNotExist)
 	// project and group access tokens and service accounts: bots that aren't us
 	otherBot = regexp.MustCompile(`^(project|group)_\d+_bot|^service_account_`)
 )

@@ -1,6 +1,7 @@
 package job
 
 import (
+	"cmp"
 	"context"
 	"diffharbor/internal/checks"
 	"diffharbor/internal/diff"
@@ -32,6 +33,7 @@ func (f skipForge) Open(*forge.Event) (forge.PR, error) { return f.pr, nil }
 type skipPR struct {
 	forge.PR
 	cfg     string // review.json; unset: base_branches release/*
+	unread  error  // review.yaml's
 	notes   []string
 	replies []string
 	status  string
@@ -43,14 +45,14 @@ func (*skipPR) Refresh() error                  { return nil }
 func (p *skipPR) Configure(cfg review.Settings) { p.settings = cfg }
 func (p *skipPR) Reply(b string) error          { p.replies = append(p.replies, b); return nil }
 
-func (p *skipPR) File(_ string, names ...string) string {
-	if slices.Contains(review.SettingsFiles, names[0]) && names[0] != "review.json" {
-		return ""
+func (p *skipPR) Read(_, name string) (string, error) {
+	switch {
+	case p.unread != nil && name == "review.yaml":
+		return "", p.unread
+	case name != "review.json":
+		return "", fs.ErrNotExist
 	}
-	if p.cfg != "" {
-		return p.cfg
-	}
-	return `{"base_branches":["release/*"]}`
+	return cmp.Or(p.cfg, `{"base_branches":["release/*"]}`), nil
 }
 
 // Notes is the walkthrough as last written: its state carries over to the next review.
@@ -63,6 +65,44 @@ func (p *skipPR) Notes() ([]forge.Note, error) {
 func (p *skipPR) Status(_, state, desc string)          { p.status = state + " " + desc }
 func (p *skipPR) Note(_ int64, b string) (int64, error) { p.notes = append(p.notes, b); return 1, nil }
 func (*skipPR) CanWrite(login string) (bool, error)     { return login != "", nil }
+
+// Settings that can't be read fail the review, whatever review.json beside them says: a route could go missing unseen.
+// The status is red: nobody knows whether allow_failure is false.
+func TestReviewUnreadSettings(t *testing.T) {
+	unread := errors.New("GET /x: 502 Bad Gateway")
+	for _, c := range []struct {
+		name          string
+		draft, manual bool
+		asked         bool // on the draft, before
+		status        string
+	}{
+		{name: "a push", status: "error Review failed: review.yaml couldn't be read"},
+		{name: "a draft nobody asked about", draft: true},
+		{name: "a draft asked about", draft: true, asked: true, status: "error Review failed: review.yaml couldn't be read"},
+		{name: "a draft asked about now", draft: true, manual: true, status: "error Review failed: review.yaml couldn't be read"},
+	} {
+		pr := &skipPR{unread: unread}
+		if c.asked {
+			pr.cfg, pr.unread = `{"drafts":"opt_in"}`, nil
+			e := &forge.Event{Action: "manual"}
+			e.PullRequest.State, e.PullRequest.Draft, e.PullRequest.Head.SHA = "open", true, strings.Repeat("b", 40)
+			_ = Review(t.Context(), skipForge{pr: pr}, e, "") // fails later on, the event has no repository id
+			pr.unread = unread
+		}
+		e := &forge.Event{Action: "synchronize"}
+		if c.manual {
+			e.Action = "manual"
+		}
+		e.PullRequest.State, e.PullRequest.Draft, e.PullRequest.Head.SHA, e.PullRequest.Base.Ref = "open", c.draft, strings.Repeat("a", 40), "main"
+		err := Review(t.Context(), skipForge{pr: pr}, e, "")
+		if pr.status != c.status || review.Unread(err) != (c.status != "") {
+			t.Errorf("%s: status %q, %v", c.name, pr.status, err)
+		}
+		if last := strings.Join(pr.notes, "\n"); c.status != "" && (!strings.Contains(last, "failed: review.yaml couldn't be read from the base branch. Push again") || strings.Contains(last, "502")) {
+			t.Errorf("%s: %s", c.name, last)
+		}
+	}
+}
 
 // A PR into a branch neither the default nor in base_branches gets no review, but a green status.
 func TestReviewSkipsBaseBranch(t *testing.T) {
@@ -1220,17 +1260,17 @@ func TestConfigNote(t *testing.T) {
 		{"added on the base after branching", other, "`main`'s", "", no, ""},
 		{"changed", other + changed, "`main`'s", `{"tests":true}`, no, changes + "`main`'s"},
 		{"head only", added, "the defaults", `{"large_pr":"all"}`, no, changes + "the defaults"},
-		{"deleted", deleted, "`main`'s", "", no, changes + "`main`'s"},
+		{"deleted", deleted, "`main`'s", "none", no, changes + "`main`'s"},
 		{"broken head", added, "the defaults", `{"ignore":`, no, changes + "the defaults; the new one is broken: unexpected end of JSON input"},
-		{"emptied", changed, "`main`'s", review.EmptyFile, no, changes + "`main`'s"},
-		{"head unreadable", changed, "`main`'s", "", wider, changes + "`main`'s; the new one couldn't be read to check it"},
+		{"emptied", changed, "`main`'s", "", no, changes + "`main`'s"},
+		{"head gone", changed, "`main`'s", "none", wider, changes + "`main`'s; the new one couldn't be read to check it"},
 		{"wider", changed, "the defaults", `{"max_parts":"auto"}`, wider, changes + "the defaults; the new one would review more of its files"},
 	} {
-		head := func(names ...string) string {
-			if names[0] != "review.json" {
-				return ""
+		head := func(n string) (string, error) {
+			if n != "review.json" || c.head == "none" {
+				return "", fs.ErrNotExist
 			}
-			return c.head
+			return c.head, nil
 		}
 		if got := configNote(c.raw, c.used, "MR", head, c.wider); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
@@ -1259,22 +1299,32 @@ func TestConfigNoteYAML(t *testing.T) {
 		{"added beside yml and json", add("review.yaml"), "profile: quiet", "a: b", "{}", left + "; review.yml no longer counts then"},
 		{"added beside an edited yml", add("review.yaml") + edit("review.yml"), "profile: quiet", "a: b", "{}", left + "; review.yml changes without effect: review.yaml overrides it"},
 		{"edited beside json", edit("review.yaml"), "profile: quiet", "", "{}", left},
-		{"added empty", empty, review.EmptyFile, "", "{}", left + "; review.json no longer counts then"},
+		{"added empty", empty, "empty", "", "{}", left + "; review.json no longer counts then"},
 		{"renamed", renamed, "{}", "", "", " · ⚠️ review.yaml and review.json change in this PR and apply after the merge; this review used `main`'s"},
 		{"yaml deleted, json edited, yml stays", goneYAML + edit("review.json"), "", "profile: quiet", "{}", left + "; review.yml counts then; review.json changes without effect: review.yml overrides it"},
+		{"yaml left alone and unreadable", edit("review.json"), "502", "", "{}", strings.ReplaceAll(left, "review.yaml", "review.json") + "; review.yaml couldn't be read to check it"},
 		{"both deleted", goneYAML + gone, "", "", "", " · ⚠️ review.yaml and review.json change in this PR and apply after the merge; this review used `main`'s"},
 		{"json counts again", goneYAML, "", "", "{}", left + "; review.json counts then"},
 		{"json counts again, broken", goneYAML, "", "", "{", left + "; review.json, which then counts, is broken: unexpected end of JSON input"},
 		{"json counts again, wider", goneYAML, "", "", `{"max_parts":"auto"}`, left + "; review.json, which then counts, would review more of its files"},
 		{"deleted beside yaml", gone, "profile: quiet", "", "", " · ⚠️ review.json changes in this PR without effect: review.yaml overrides it"},
-		{"unreadable beside json", add("review.yaml"), "", "", "{}", left + "; the new one couldn't be read to check it"},
+		{"unreadable beside json", add("review.yaml"), "502", "", "{}", left + "; the new one couldn't be read to check it"},
 		{"both changed", add("review.yaml") + add("review.json"), "profile: quiet", "", "{}", left + "; review.json changes without effect: review.yaml overrides it"},
 		{"both changed, yaml broken", add("review.yaml") + add("review.json"), "a: [", "", "{}", left + "; the new one is broken: yaml: line 1: did not find expected node content; review.json changes without effect: review.yaml overrides it"},
-		{"both changed, yaml unreadable", add("review.yaml") + add("review.json"), "", "", "{}", left + "; the new one couldn't be read to check it; review.json changes without effect: review.yaml overrides it"},
+		{"both changed, yaml unreadable", add("review.yaml") + add("review.json"), "502", "", "{}", left + "; the new one couldn't be read to check it; review.json changes without effect: review.yaml overrides it"},
 		{"overridden", add("review.json"), "profile: quiet", "", "{}", " · ⚠️ review.json changes in this PR without effect: review.yaml overrides it"},
 	} {
-		head := func(n ...string) string {
-			return map[string]string{"review.yaml": c.yaml, "review.yml": c.yml, "review.json": c.json}[n[0]]
+		head := func(n string) (string, error) {
+			switch s := map[string]string{"review.yaml": c.yaml, "review.yml": c.yml, "review.json": c.json}[n]; s {
+			case "": // no file
+				return "", fs.ErrNotExist
+			case "502":
+				return "", errors.New(s)
+			case "empty":
+				return "", nil
+			default:
+				return s, nil
+			}
 		}
 		if got := configNote(c.raw, "`main`'s", "PR", head, wider); got != c.want {
 			t.Errorf("%s: %q", c.name, got)

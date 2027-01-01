@@ -8,6 +8,7 @@ import (
 	"diffharbor/internal/report"
 	"diffharbor/internal/review"
 	"errors"
+	"io/fs"
 	"os"
 	"os/exec"
 	"regexp"
@@ -53,12 +54,13 @@ type chatPR struct {
 func (p *chatPR) Discussion() (forge.Discussion, error) {
 	return forge.Discussion{Ours: true, Notes: []forge.Note{{ID: 1, Login: "bot", Body: "finding", Ours: true}, {ID: 2, Login: "ann", Body: cmp.Or(p.last, "wrong")}}}, nil
 }
-func (p *chatPR) CanWrite(string) (bool, error) { return p.write, p.writeErr }
-func (*chatPR) React()                          {}
-func (*chatPR) Links() report.Forge             { return report.Forge{Ref: "#"} }
-func (*chatPR) ReadToken() (string, error)      { return "t", nil }
-func (*chatPR) Skills(string, []string, string) {}
-func (p *chatPR) File(string, ...string) string { return "" }
+func (p *chatPR) CanWrite(string) (bool, error)       { return p.write, p.writeErr }
+func (*chatPR) React()                                {}
+func (*chatPR) Links() report.Forge                   { return report.Forge{Ref: "#"} }
+func (*chatPR) ReadToken() (string, error)            { return "t", nil }
+func (*chatPR) Skills(string, []string, string)       {}
+func (p *chatPR) File(string, ...string) string       { return "" }
+func (p *chatPR) Read(string, string) (string, error) { return "", fs.ErrNotExist }
 func (p *chatPR) Reply(b string) error {
 	if p.replyErr != nil {
 		return p.replyErr

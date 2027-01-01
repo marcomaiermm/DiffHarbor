@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -14,12 +15,10 @@ import (
 // taken out of one file would live on in the other, and nobody could tell a list's origin.
 var SettingsFiles = []string{"review.yaml", "review.yml", "review.json"}
 
-// EmptyFile is what a reader returns for a file that is there without a byte: "" is one that isn't.
-const EmptyFile = "\n"
-
 // Source is the file the settings came from.
 type Source struct {
-	Name, Text string   // without any file: review.yaml, ""
+	Name, Text string   // without any file: review.yaml, ""; with a ReadError the file it is about
+	Found      bool     // false without any file
 	Ignored    []string // the others that exist
 }
 
@@ -31,17 +30,30 @@ func (s Source) Note() string {
 	return strings.Join(s.Ignored, " and ") + " ignored: " + s.Name + " overrides it"
 }
 
-// ReadSettings loads the settings from the first of SettingsFiles read has (the text, "" without one, EmptyFile for an empty one). A broken one gives the
-// defaults and why, never the next file's: that one is out of date.
-func ReadSettings(read func(names ...string) string) (Settings, Source, error) {
+// ReadError is a settings file that may be there but couldn't be read: not fs.ErrNotExist. Without its settings a
+// review could skip a route for sensitive code, so it fails (ConditionError's reason too).
+type ReadError struct{ Err error }
+
+func (e *ReadError) Error() string { return "couldn't be read: " + e.Err.Error() }
+func (e *ReadError) Unwrap() error { return e.Err }
+
+// Unread reports whether err, ReadSettings', is a ReadError.
+func Unread(err error) bool { return errors.As(err, new(*ReadError)) }
+
+// ReadSettings loads the settings from the first of SettingsFiles that exists; read's error is fs.ErrNotExist for one
+// that doesn't. A broken one gives the defaults and why, one that can't be read a ReadError, never the next file's
+// settings: that one is out of date.
+func ReadSettings(read func(name string) (string, error)) (Settings, Source, error) {
 	src := Source{Name: SettingsFiles[0]}
 	for _, n := range SettingsFiles {
-		switch t := read(n); {
-		case t == "":
-		case src.Text == "":
-			src.Name, src.Text = n, t
-		default:
+		switch t, err := read(n); {
+		case err == nil && src.Found:
 			src.Ignored = append(src.Ignored, n)
+		case err == nil:
+			src.Name, src.Text, src.Found = n, t, true
+		case !src.Found && !errors.Is(err, fs.ErrNotExist): // below the one that counts, it changes nothing
+			src.Name = n
+			return Settings{}, src, &ReadError{err}
 		}
 	}
 	s := src.Text
