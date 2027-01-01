@@ -48,7 +48,9 @@ A repo's [routes](/repo/routes/) choose models for some PRs only. Where you set 
 ROUTE_MODELS=anthropic/claude-opus-5-5,openai/gpt-6-luna:high
 ```
 
-A model without a level allows every level. One that isn't in the list is replaced by yours, and the review's footer says so.
+A model without a level allows every level. `REVIEW_MODEL` limits the models that review, and `VERIFY_MODEL` only the one that verifies.
+
+A route's model that isn't in the list is left out, and the review's footer says so. The PR then gets the model it would have without the route, which [model inversion](#model-inversion) can change. An extra pass takes the cheaper model of that provider.
 
 ## AWS Bedrock
 

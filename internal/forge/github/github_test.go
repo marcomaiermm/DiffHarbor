@@ -21,6 +21,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -62,6 +63,29 @@ func TestAppJWT(t *testing.T) {
 	b, _ := base64.RawURLEncoding.DecodeString(parts[1])
 	if json.Unmarshal(b, &claims); claims.Iss != "42" {
 		t.Fatalf("claims: %s", b)
+	}
+}
+
+// An empty file is there: an empty review.yaml overrides review.json.
+func TestBaseFileEmpty(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch path.Base(r.URL.Path) {
+		case "review.yaml":
+		case "review.json":
+			_, _ = w.Write([]byte(`{"profile":"quiet"}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	defer func(u string) { APIURL = u }(APIURL)
+	APIURL = srv.URL
+	cfg, src, err := review.ReadSettings(func(n ...string) string { return BaseFile("/repos/o/r", "t", "base", n...) })
+	if err != nil || cfg.Profile != "" || src.Name != "review.yaml" || src.Note() == "" {
+		t.Errorf("%+v %q %v", src, cfg.Profile, err)
+	}
+	if s := BaseFile("/repos/o/r", "t", "base", "nope"); s != "" {
+		t.Errorf("a missing file: %q", s)
 	}
 }
 

@@ -451,7 +451,7 @@ func globRe(globs ...string) (*regexp.Regexp, error) {
 		}
 		res = append(res, b.String())
 	}
-	return regexp.Compile(`^(` + strings.Join(res, "|") + `)(/.*)?$`)
+	return regexp.Compile(`(?s)^(` + strings.Join(res, "|") + `)(/.*)?$`)
 }
 
 // globsRe compiles globs (globRe) apart from its "!glob" ones; none of a kind is nil.

@@ -26,7 +26,7 @@ body:
     id: steps
     attributes:
       label: How can we reproduce it?
-      description: The kind of PR (language, size, files changed), the comment or event that started the review, and the repo's `review.yaml` or `review.json` if it has one.
+      description: The kind of PR (language, size, files changed), the comment or event that started the review, and the repo's `review.yaml`, `review.yml` or `review.json` if it has one.
     validations:
       required: true
   - type: input

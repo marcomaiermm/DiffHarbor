@@ -14,6 +14,9 @@ import (
 // taken out of one file would live on in the other, and nobody could tell a list's origin.
 var SettingsFiles = []string{"review.yaml", "review.yml", "review.json"}
 
+// EmptyFile is what a reader returns for a file that is there without a byte: "" is one that isn't.
+const EmptyFile = "\n"
+
 // Source is the file the settings came from.
 type Source struct {
 	Name, Text string   // without any file: review.yaml, ""
@@ -28,7 +31,7 @@ func (s Source) Note() string {
 	return strings.Join(s.Ignored, " and ") + " ignored: " + s.Name + " overrides it"
 }
 
-// ReadSettings loads the settings from the first of SettingsFiles read has (the text, "" if it has none). A broken one gives the
+// ReadSettings loads the settings from the first of SettingsFiles read has (the text, "" without one, EmptyFile for an empty one). A broken one gives the
 // defaults and why, never the next file's: that one is out of date.
 func ReadSettings(read func(names ...string) string) (Settings, Source, error) {
 	src := Source{Name: SettingsFiles[0]}

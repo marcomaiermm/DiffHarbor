@@ -29,7 +29,7 @@ DiffHarbor goes through the list from the top and takes the first route that fit
 
 | Key | Meaning |
 | --- | --- |
-| `name` | Required. Up to 40 letters, digits, spaces, dots, slashes and hyphens. |
+| `name` | Required, and each only once. Up to 40 letters, digits, spaces, dots, slashes and hyphens, with a letter or digit first. |
 | `paths` | Globs of changed files. One file that matches is enough. |
 | `when` | A [condition](#conditions). |
 | `review_model`, `verify_model` | The [models](/host/models/#choosing-models). |
@@ -45,7 +45,7 @@ A condition is an expression in [CEL](https://cel.dev) that is true or false. It
 | --- | --- |
 | `touches(glob)` | Whether at least one changed file matches. |
 | `only(glob)` | Whether all changed files match. |
-| `lines` | The number of changed lines, without those of deleted files. |
+| `lines` | The number of changed lines that the review reads. |
 | `risky` | Whether DiffHarbor rates the PR [risky](/repo/passes/#risky-prs). |
 | `risk` | The rating itself: `"low"`, `"sensitive"` or `"risky"`. |
 | `files` | The changed files, each with `path`, `from`, `added`, `removed` and `deleted`. `from` is the old path of a renamed file. |
@@ -74,21 +74,33 @@ Put the strict routes first, because the first one that fits wins.
 
 A renamed file counts with its old and its new path. Moving a file out of `auth/` still touches `auth/`, and `only` needs both paths to match.
 
-After a push, only the files that are reviewed again count, and the PR's deleted files. A later review can therefore take another route than the first one. `risk` and `risky` always rate the whole PR.
+These count too, although the review doesn't read them:
 
-Files in `ignore` count for neither `files` nor `lines`, unless the PR deletes them.
+- Deleted files.
+- Files that were only moved, and binary or empty ones.
+- Files left out because the PR is too large, or because they repeat an edit of another file.
+
+Their lines don't count in `lines`.
+
+After a push, a file with changed lines counts only if the push changed it. Deleted, moved, binary and empty files always count. A later review can therefore take another route than the first one. `risk` and `risky` always rate the whole PR.
+
+Files in `ignore` don't count, unless the PR deletes them or moves them there from a path that isn't ignored. Lockfiles and generated files with changed lines don't count either.
 
 A review in the [terminal](/terminal/cli/) has no PR. There, `pr.author` and `pr.base` are empty, and `pr.draft` and `pr.fork` are false.
 
 ## Models the Server Sets
 
-When the server sets `REVIEW_MODEL` or `VERIFY_MODEL`, a route can use another model only if `ROUTE_MODELS` lists it. Otherwise the server's model reviews, and the footer says so. The number of passes and their `focus` still come from the route.
+When the server sets `REVIEW_MODEL`, a route's `review_model` and the models of its passes count only if `ROUTE_MODELS` lists them. `VERIFY_MODEL` does the same for `verify_model` alone.
+
+Without that, the PR gets the model it would have without the route, and the footer says so. An extra pass takes the cheaper model of that provider. The number of passes and their `focus` still come from the route.
 
 [Model inversion](/host/models/#model-inversion) never replaces a route's `review_model`.
 
 ## Debugging
 
 A mistake in a route, such as an unknown key or name, keeps the whole `review.yaml` from loading. The defaults then apply, and the footer names the mistake. A PR that changes the file already shows it in the walkthrough, before the merge.
+
+In the terminal, the review stops with the mistake instead.
 
 Some conditions fail only on a certain PR, such as `files[9].path` on a PR with 3 files. The review then fails instead of skipping the route, because the route may be there for sensitive code. A condition that takes too many steps fails in the same way.
 

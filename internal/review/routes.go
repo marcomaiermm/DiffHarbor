@@ -186,8 +186,8 @@ func (cfg Settings) RouteNote() string {
 // Facts is what a condition reads. The PR's title, description and branch are left out: its author could pick a
 // weaker review with them.
 type Facts struct {
-	Files []FileFacts // the files this review reads, and the PR's deleted ones
-	Lines int         // their changed lines, without the deleted files'
+	Files []FileFacts // the files this review reads, and Unread's
+	Lines int         // the changed lines this review reads
 	Risk  string      // diff.Classify's class of the whole PR
 	PR    PRFacts
 }
@@ -209,12 +209,37 @@ type PRFacts struct {
 	Fork   bool   `cel:"fork"`
 }
 
-// NewFacts reads the facts from the diff a review reads, d, and the PR's deleted files.
-func NewFacts(d string, deleted []string, risk diff.Risk, pr PRFacts) Facts {
+// Unread returns the changed files that a review of raw, the PR's whole diff, doesn't read but a condition counts:
+// deleted ones, those without lines (moved, binary, empty, another mode), those of left and skip, which are too large
+// or repeat another file's edit, and one moved to where a review doesn't look. Else a PR could hide its change to
+// sensitive code from a route. What the repo ignores stays out, a deleted file aside.
+func Unread(raw string, ignored func(string) bool, skip map[string]bool, left []string) []FileFacts {
+	out := map[string]bool{}
+	for _, p := range left {
+		out[p] = true
+	}
+	var fs []FileFacts
+	diff.EachHead(raw, func(h diff.Head, f string) {
+		hidden := h.From != "" && (ignored(h.Path) || diff.Skip(h.Path))
+		switch {
+		case h.Deleted:
+			fs = append(fs, FileFacts{Path: h.Path, Deleted: true})
+		case ignored(h.Path) && (h.From == "" || ignored(h.From)):
+		case h.Bare || hidden || out[h.Path] || skip[h.Path]:
+			_, added, removed := diff.Stat(f)
+			fs = append(fs, FileFacts{Path: h.Path, From: h.From, Added: added, Removed: removed})
+		}
+	})
+	return fs
+}
+
+// NewFacts reads the facts from the diff a review reads, d, and the files it doesn't (Unread).
+func NewFacts(d string, unread []FileFacts, risk diff.Risk, pr PRFacts) Facts {
 	f := Facts{Lines: diff.Changed(d), Risk: risk.Class, PR: pr}
 	at := map[string]int{}
 	diff.EachFile(d, func(p, part string) {
-		i, there := at[p] // a large file comes in pieces
+		p = strings.TrimSuffix(p, "\t") // git ends a name with a space in it so
+		i, there := at[p]               // a large file comes in pieces
 		if !there {
 			i, at[p] = len(f.Files), len(f.Files)
 			f.Files = append(f.Files, FileFacts{Path: p})
@@ -226,8 +251,10 @@ func NewFacts(d string, deleted []string, risk diff.Risk, pr PRFacts) Facts {
 		f.Files[i].Added += added
 		f.Files[i].Removed += removed
 	})
-	for _, p := range deleted {
-		f.Files = append(f.Files, FileFacts{Path: p, Deleted: true})
+	for _, x := range unread {
+		if _, there := at[x.Path]; !there { // of a large file only a piece may be left out
+			f.Files = append(f.Files, x)
+		}
 	}
 	return f
 }
@@ -272,20 +299,48 @@ var baseEnv = sync.OnceValues(func() (*cel.Env, error) {
 	)
 })
 
-func whenEnv(f Facts) (*cel.Env, error) {
+// pathCalls answers pathFuncs for one evaluation: the same globs once, and each new ones at the cost of a look at
+// every file, which CEL would count as one step.
+type pathCalls struct {
+	f    Facts
+	seen map[string]ref.Val
+	cost uint64 // the last call's
+}
+
+func (c *pathCalls) call(name string, v ref.Val) ref.Val {
+	gs := globs(v)
+	key := name + "\x00" + strings.Join(gs, "\x00")
+	c.cost = 1 + uint64(len(gs))
+	if r, there := c.seen[key]; there {
+		return r
+	}
+	c.cost += uint64(len(key) + len(c.f.Files)*max(len(gs), 1))
+	var r ref.Val
+	if re, err := globRe(gs...); err != nil {
+		r = types.NewErr("%s: %v", name, err)
+	} else {
+		r = types.Bool(pathFuncs[name](c.f, re))
+	}
+	c.seen[key] = r
+	return r
+}
+
+// CallCost is CEL's hook for what a call cost, asked right after it.
+func (c *pathCalls) CallCost(name, _ string, _ []ref.Val, _ ref.Val) *uint64 {
+	if pathFuncs[name] == nil {
+		return nil
+	}
+	return &c.cost
+}
+
+func whenEnv(c *pathCalls) (*cel.Env, error) {
 	env, err := baseEnv()
 	if err != nil {
 		return nil, err
 	}
 	var opts []cel.EnvOption
-	for name, fn := range pathFuncs {
-		call := cel.UnaryBinding(func(v ref.Val) ref.Val {
-			re, err := globRe(globs(v)...)
-			if err != nil {
-				return types.NewErr("%s: %v", name, err)
-			}
-			return types.Bool(fn(f, re))
-		})
+	for name := range pathFuncs {
+		call := cel.UnaryBinding(func(v ref.Val) ref.Val { return c.call(name, v) })
 		opts = append(opts, cel.Function(name,
 			cel.Overload(name+"_string", []*cel.Type{cel.StringType}, cel.BoolType, call),
 			cel.Overload(name+"_list", []*cel.Type{cel.ListType(cel.StringType)}, cel.BoolType, call)))
@@ -320,7 +375,7 @@ func compile(env *cel.Env, when string) (*cel.Ast, error) {
 
 // checkWhen reports what is wrong with a condition before any PR: its syntax, names, types and globs.
 func checkWhen(when string) error {
-	env, err := whenEnv(Facts{})
+	env, err := whenEnv(&pathCalls{})
 	if err != nil {
 		return err
 	}
@@ -348,7 +403,8 @@ func checkWhen(when string) error {
 
 // holds answers a condition for a PR.
 func holds(when string, f Facts) (bool, error) {
-	env, err := whenEnv(f)
+	calls := &pathCalls{f: f, seen: map[string]ref.Val{}}
+	env, err := whenEnv(calls)
 	if err != nil {
 		return false, err
 	}
@@ -356,7 +412,7 @@ func holds(when string, f Facts) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	p, err := env.Program(a, cel.CostLimit(whenCost))
+	p, err := env.Program(a, cel.CostLimit(whenCost), cel.CostTracking(calls))
 	if err != nil {
 		return false, err
 	}

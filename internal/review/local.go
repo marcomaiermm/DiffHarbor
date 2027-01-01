@@ -1,6 +1,7 @@
 package review
 
 import (
+	"cmp"
 	"context"
 	"diffharbor/internal/agent"
 	"diffharbor/internal/checks"
@@ -237,7 +238,14 @@ func local(ctx context.Context, in Input, dir, raw string, read func(string) ([]
 		}
 		return ""
 	}
-	cfg, src, err := ReadSettings(first)
+	cfg, src, err := ReadSettings(func(names ...string) string {
+		for _, n := range names {
+			if b, err := read(n); err == nil {
+				return cmp.Or(string(b), EmptyFile)
+			}
+		}
+		return ""
+	})
 	if err != nil {
 		return Result{}, c, "", fmt.Errorf("%s: %w", src.Name, err)
 	}
@@ -311,7 +319,8 @@ func local(ctx context.Context, in Input, dir, raw string, read func(string) ([]
 	if only != nil && len(parts) == 0 { // a rebase, or only files a review leaves out
 		return Result{Comments: []Comment{}}, c, "", nil
 	}
-	if cfg, err = cfg.Routed(NewFacts(strings.Join(parts, ""), diff.Deleted(raw), in.Risk, in.PR)); err != nil {
+	in.Unread = Unread(raw, cfg.Ignored, skip, omitted)
+	if cfg, err = cfg.Routed(NewFacts(strings.Join(parts, ""), in.Unread, in.Risk, in.PR)); err != nil {
 		return Result{}, c, "", err
 	}
 	in.Step = step
@@ -323,7 +332,7 @@ func local(ctx context.Context, in Input, dir, raw string, read func(string) ([]
 	if in.Agent == nil { // else a test's
 		in.Agent = agent.Pi{}
 	}
-	in.Parts, in.Deleted, in.Trusted, in.Settings = parts, diff.Deleted(raw), TrustedContext(rules, learned, declined), cfg
+	in.Parts, in.Trusted, in.Settings = parts, TrustedContext(rules, learned, declined), cfg
 	r, stats, err := Analyze(ctx, in)
 	if err != nil {
 		return r, c, stats, err

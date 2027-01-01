@@ -83,7 +83,7 @@ func (p *pr) ReadToken() (string, error) { return cmp.Or(readToken, token), nil 
 func (p *pr) File(ref string, names ...string) string {
 	for _, n := range names {
 		if s, err := raw(p.api, ref, n); err == nil {
-			return s
+			return cmp.Or(s, review.EmptyFile)
 		}
 	}
 	return ""

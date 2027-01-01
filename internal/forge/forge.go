@@ -63,7 +63,8 @@ type PR interface {
 	Status(sha, state, desc string)
 	// ReadToken reads the repo: what git fetches with, through the vault as root (git runs next to the PR's code).
 	ReadToken() (string, error)
-	// File returns the first of names that exists at ref (the base, so the PR can't change it).
+	// File returns the first of names that exists at ref (the base, so the PR can't change it): "" without one,
+	// review.EmptyFile for an empty one, which Text takes back.
 	File(ref string, names ...string) string
 	// NestedRules returns the AGENTS.md (or CLAUDE.md) at ref in the dirs above files, below the root.
 	NestedRules(ref string, files []string) string
@@ -228,6 +229,14 @@ func Rules(pick map[string]string, read func(string) string) string {
 
 // reportSecret is a report link's secret (job.Secret) in a comment, also percent-encoded: /r/ decodes it.
 var reportSecret = regexp.MustCompile(`(?:/|%2[Ff])(?:[A-Z2-7]|%[0-9A-Fa-f]{2}){26}\b`)
+
+// Text is a file's text as PR.File returns it, "" also for an empty one: for a reader whom it tells no more than none.
+func Text(s string) string {
+	if s == review.EmptyFile {
+		return ""
+	}
+	return s
+}
 
 // Redact cuts report links' secrets from text for a prompt: they are the PR's readers', not the model's.
 func Redact(s string) string { return reportSecret.ReplaceAllString(s, "/…") }
