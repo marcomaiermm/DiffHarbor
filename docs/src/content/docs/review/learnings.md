@@ -31,10 +31,12 @@ A learning belongs to the repo, or to its owner and then holds in all the owner'
 
 DiffHarbor keeps the newest 100 per repo and per owner. A review follows the newest 30 of each. A newer rule wins over an older one it contradicts.
 
-Change that in `review.json`:
+Change that in `review.yaml`:
 
-```json
-{ "learnings": { "max": 50, "max_age_days": 180 } }
+```yaml
+learnings:
+  max: 50
+  max_age_days: 180
 ```
 
 `max` is at most 100, and `0` turns learnings off. Both settings only hide learnings, so you can raise them again.
@@ -54,8 +56,9 @@ DiffHarbor keeps the newest 20 per repo, apart from the learnings. `@<bot> learn
 
 To only count them, for [your statistics](/host/stats/), turn this off:
 
-```json
-{ "learnings": { "outcomes": false } }
+```yaml
+learnings:
+  outcomes: false
 ```
 
 ## Rules or Learnings

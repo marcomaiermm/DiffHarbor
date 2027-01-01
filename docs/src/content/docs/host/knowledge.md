@@ -17,7 +17,7 @@ Commas separate the entries. Each starts with the repo's owner, or `*` for all. 
 
 ## Your Own Source
 
-`<owner> <name> <url> <token>` adds a service of yours. The repo then uses the name in its `review.json`. See [Knowledge Source API](/reference/remote-adapters/) for what the service has to answer.
+`<owner> <name> <url> <token>` adds a service of yours. The repo then uses the name in its `review.yaml`. See [Knowledge Source API](/reference/remote-adapters/) for what the service has to answer.
 
 A name starts with a letter and has up to 31 lowercase letters, digits and hyphens. `docs`, `wiki`, `linear` and `itsaplan` are taken.
 

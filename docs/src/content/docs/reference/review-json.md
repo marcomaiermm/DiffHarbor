@@ -5,16 +5,13 @@ description: Every key of review.json, the file with a repo's settings, with its
 
 `review.json` in the root of a repo holds its settings. Every key is optional:
 
-```json
-{
-  "$schema": "https://marcomaiermm.github.io/DiffHarbor/review.schema.json",
-  "profile": "chill",
-  "ignore": ["drizzle/meta", "**/*.fixture.ts"],
-  "base_branches": ["develop", "release/*"],
-  "packages": {
-    "apps/web": { "min_severity": "major" }
-  }
-}
+```yaml
+profile: chill
+ignore: [drizzle/meta, "**/*.fixture.ts"]
+base_branches: [develop, "release/*"]
+packages:
+  apps/web:
+    min_severity: major
 ```
 
 DiffHarbor reads the file from the PR's base branch, so a change to it counts after the merge. If it doesn't load, the defaults apply and the review's footer says so. Unknown keys are ignored.

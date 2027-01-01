@@ -43,7 +43,10 @@ func (*skipPR) Refresh() error                  { return nil }
 func (p *skipPR) Configure(cfg review.Settings) { p.settings = cfg }
 func (p *skipPR) Reply(b string) error          { p.replies = append(p.replies, b); return nil }
 
-func (p *skipPR) File(string, ...string) string {
+func (p *skipPR) File(_ string, names ...string) string {
+	if slices.Contains(review.SettingsFiles, names[0]) && names[0] != "review.json" {
+		return ""
+	}
 	if p.cfg != "" {
 		return p.cfg
 	}
@@ -1222,14 +1225,34 @@ func TestConfigNote(t *testing.T) {
 		{"head unreadable", changed, "`main`'s", "", wider, changes + "`main`'s; the new one couldn't be read to check it"},
 		{"wider", changed, "the defaults", `{"max_parts":"auto"}`, wider, changes + "the defaults; the new one would review more of its files"},
 	} {
-		head := func() string {
+		head := func(names ...string) string {
 			if c.head == "unread" {
 				t.Errorf("%s: read the head", c.name)
+			}
+			if names[0] != "review.json" {
+				return ""
 			}
 			return c.head
 		}
 		if got := configNote(c.raw, c.used, "MR", head, c.wider); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+// With YAML around: moving over from JSON is one change, and JSON edited beside YAML never applies.
+func TestConfigNoteYAML(t *testing.T) {
+	no := func(review.Settings) bool { return false }
+	add := func(n string) string { return "--- /dev/null\n+++ b/" + n + "\n@@ -0,0 +1 @@\n+x\n" }
+	gone := "--- a/review.json\n+++ /dev/null\n@@ -1 +0,0 @@\n-{}\n"
+	for _, c := range []struct{ name, raw, yaml, json, want string }{
+		{"moved", add("review.yaml") + gone, "profile: quiet", "", " · ⚠️ review.yaml and review.json change in this PR and apply after the merge; this review used `main`'s"},
+		{"broken", add("review.yaml"), "routes: [{name: a, when: riksy}]", "{}", " · ⚠️ review.yaml changes in this PR and applies after the merge; this review used `main`'s; the new one is broken: route a: when: undeclared reference to 'riksy' (did you mean 'risky'?) (line 1, column 1)"},
+		{"overridden", add("review.json"), "profile: quiet", "{}", " · ⚠️ review.json changes in this PR without effect: review.yaml overrides it"},
+	} {
+		head := func(n ...string) string { return map[string]string{"review.yaml": c.yaml, "review.json": c.json}[n[0]] }
+		if got := configNote(c.raw, "`main`'s", "PR", head, no); got != c.want {
+			t.Errorf("%s: %q", c.name, got)
 		}
 	}
 }

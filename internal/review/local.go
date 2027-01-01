@@ -229,19 +229,22 @@ func Local(ctx context.Context, sb *proc.Sandbox, d string, learnings func(Learn
 func local(ctx context.Context, in Input, dir, raw string, read func(string) ([]byte, error), large bool, learnings func(Learnings) (string, string), e Earlier, step func(string)) (Result, Carry, string, error) {
 	var c Carry
 	sb := in.Sandbox
-	b, _ := read("review.json")
-	cfg, err := LoadSettings(string(b))
-	if err != nil {
-		return Result{}, c, "", fmt.Errorf("review.json: %w", err)
-	}
-	rules := cfg.ReadRules(func(names ...string) string {
+	first := func(names ...string) string {
 		for _, n := range names {
 			if b, err := read(n); err == nil {
 				return string(b)
 			}
 		}
 		return ""
-	})
+	}
+	cfg, src, err := ReadSettings(first)
+	if err != nil {
+		return Result{}, c, "", fmt.Errorf("%s: %w", src.Name, err)
+	}
+	if n := src.Note(); n != "" {
+		log.Println("review:", n)
+	}
+	rules := cfg.ReadRules(first)
 	for _, d := range cfg.SkillPaths() {
 		if rd := filepath.Join(dir, d); proc.Exists(rd) { // -L: symlinked dev skills become real copies, as from the API
 			skills := filepath.Join(sb.Dir, "skills") // the job's user's, as is the copy
@@ -307,6 +310,9 @@ func local(ctx context.Context, in Input, dir, raw string, read func(string) ([]
 	c.reviewed(e, patches, nil, nil)
 	if only != nil && len(parts) == 0 { // a rebase, or only files a review leaves out
 		return Result{Comments: []Comment{}}, c, "", nil
+	}
+	if cfg, err = cfg.Routed(NewFacts(strings.Join(parts, ""), diff.Deleted(raw), in.Risk, in.PR)); err != nil {
+		return Result{}, c, "", err
 	}
 	in.Step = step
 	if c.Incremental {

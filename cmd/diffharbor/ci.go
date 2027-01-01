@@ -113,7 +113,7 @@ func reviewModel(f forge.Forge, e *forge.Event) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	cfg, _ := review.LoadSettings(pr.File(e.PullRequest.Base.SHA, "review.json"))
+	cfg, _, _ := review.ReadSettings(func(n ...string) string { return pr.File(e.PullRequest.Base.SHA, n...) })
 	m, _ := cfg.Models()
 	return m, nil
 }

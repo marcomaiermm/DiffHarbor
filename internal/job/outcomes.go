@@ -299,9 +299,9 @@ func Outcomes(ctx context.Context, f forge.Forge, e *forge.Event) (err error) {
 	if err := p.Refresh(); err != nil { // it may have emptied the description: the profile would be a guess
 		return err
 	}
-	cfg, cfgErr := review.LoadSettings(p.File(e.PullRequest.Base.SHA, "review.json"))
+	cfg, src, cfgErr := review.ReadSettings(func(n ...string) string { return p.File(e.PullRequest.Base.SHA, n...) })
 	if cfgErr != nil {
-		log.Println(e.Key(), "review.json:", cfgErr) // learnings.outcomes unknown: no learnings
+		log.Println(e.Key(), src.Name+":", cfgErr) // learnings.outcomes unknown: no learnings
 	}
 	profile := cmp.Or(bodyProfile(e.PullRequest.Body), cfg.Profile, "default")
 	ts, err := p.Voted()

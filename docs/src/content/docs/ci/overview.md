@@ -25,11 +25,11 @@ A job ends with the review, so these need the server:
 
 ## Settings
 
-Your repo's `review.json` and rules work as on the server. The [variables](/reference/environment/) for models, tickets and registries work too. Set them as the step's `env`, or as CI/CD variables on GitLab.
+Your repo's `review.yaml` and rules work as on the server. The [variables](/reference/environment/) for models, tickets and registries work too. Set them as the step's `env`, or as CI/CD variables on GitLab.
 
 ## Pass or Fail
 
-By default the job passes even when the review failed, and the walkthrough says what happened. With `"allow_failure": false` in `review.json`, it fails in the same cases as the commit status. See [The Commit Status](/review/findings/#the-commit-status).
+By default the job passes even when the review failed, and the walkthrough says what happened. With `"allow_failure": false` in `review.yaml`, it fails in the same cases as the commit status. See [The Commit Status](/review/findings/#the-commit-status).
 
 A job without a model key fails before the review costs anything. A job whose token can't comment on the PR stops at the first comment that is refused, which is usually before the review too.
 

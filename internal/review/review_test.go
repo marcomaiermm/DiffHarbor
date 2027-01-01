@@ -255,27 +255,27 @@ func TestSettings(t *testing.T) {
 		}
 	}
 	cfg, err = LoadSettings(`{"review_model":"openai/gpt-6.1-sol","passes":[{"again":false},{"max_lines":100},{"model":"anthropic/claude-haiku-5-5:high","min_lines":50}]}`)
-	finders := func(lines int) string {
+	models := func(lines int) string {
 		var ms []string
-		for _, p := range cfg.Finders(lines, nil, false) {
+		for _, p := range finders(t, cfg, lines, nil, false) {
 			ms = append(ms, p.Model)
 		}
 		return strings.Join(ms, ",")
 	}
-	if err != nil || finders(10) != "openai/gpt-6.1-sol,openai/gpt-6-luna:high" || finders(500) != "openai/gpt-6.1-sol,anthropic/claude-haiku-5-5:high" ||
-		len(cfg.Finders(75, nil, false)) != 3 || *cfg.Finders(0, nil, false)[0].Again || len((Settings{}).Finders(0, nil, false)) != 1 {
-		t.Errorf("passes: %v %q %q", err, finders(10), finders(500))
+	if err != nil || models(10) != "openai/gpt-6.1-sol,openai/gpt-6-luna:high" || models(500) != "openai/gpt-6.1-sol,anthropic/claude-haiku-5-5:high" ||
+		len(finders(t, cfg, 75, nil, false)) != 3 || *finders(t, cfg, 0, nil, false)[0].Again || len(finders(t, (Settings{}), 0, nil, false)) != 1 {
+		t.Errorf("passes: %v %q %q", err, models(10), models(500))
 	}
 	// paths alone: only for those files. With a size gate: for those files whatever the size.
 	cfg, err = LoadSettings(`{"passes":[{},{"paths":["**/auth/**"],"focus":"security"},{"min_lines":300,"paths":["migrations/**"]}]}`)
 	auth, mig := []string{"src/auth/login.go"}, []string{"migrations/1.sql"}
-	if n := func(lines int, fs []string) int { return len(cfg.Finders(lines, fs, false)) }; err != nil || n(10, nil) != 1 || n(10, auth) != 2 || n(900, nil) != 2 || n(10, mig) != 2 ||
-		cfg.Finders(10, auth, false)[1].Focus != "security" {
-		t.Errorf("passes by path: %v %v", err, cfg.Finders(10, auth, false))
+	if n := func(lines int, fs []string) int { return len(finders(t, cfg, lines, fs, false)) }; err != nil || n(10, nil) != 1 || n(10, auth) != 2 || n(900, nil) != 2 || n(10, mig) != 2 ||
+		finders(t, cfg, 10, auth, false)[1].Focus != "security" {
+		t.Errorf("passes by path: %v %v", err, finders(t, cfg, 10, auth, false))
 	}
 	// when risky: on a risky PR only, and its size gate still holds
 	cfg, err = LoadSettings(`{"passes":[{},{"when":"risky","focus":"security"},{"when":"risky","min_lines":500}]}`)
-	if n := func(lines int, risky bool) int { return len(cfg.Finders(lines, nil, risky)) }; err != nil || n(10, false) != 1 || n(900, false) != 1 || n(10, true) != 2 || n(900, true) != 3 {
+	if n := func(lines int, risky bool) int { return len(finders(t, cfg, lines, nil, risky)) }; err != nil || n(10, false) != 1 || n(900, false) != 1 || n(10, true) != 2 || n(900, true) != 3 {
 		t.Errorf("passes when risky: %v", err)
 	}
 	for _, bad := range []string{`{"passes":[{"when":"risky"},{}]}`, `{"passes":[{},{"when":"always"}]}`, `{"passes":[{"focus":"data"},{}]}`, `{"passes":[{},{"focus":"vibes"}]}`, `{"passes":[{},{"paths":["a["]}]}`, `{"passes":[{},{"paths":[]}]}`, `{"rules":["a","../b"]}`, `{"rules":["1","2","3","4","5","6","7","8","9"]}`} {
@@ -310,7 +310,7 @@ func TestSettings(t *testing.T) {
 		t.Errorf("env over review.json: %q %q", r, v)
 	}
 	pinned, _ := LoadSettings(`{"passes":[{},{"model":"anthropic/claude-haiku-5-5:high"}]}`)
-	if fs := pinned.Finders(0, nil, false); fs[0].Model != "deepseek/x" || fs[1].Model != "deepseek/deepseek-flash:high" {
+	if fs := finders(t, pinned, 0, nil, false); fs[0].Model != "deepseek/x" || fs[1].Model != "deepseek/deepseek-flash:high" {
 		t.Errorf("REVIEW_MODEL pins the passes too: %+v", fs)
 	}
 	agent.Model = ""
@@ -964,4 +964,18 @@ func TestMoves(t *testing.T) {
 	if moved, regraded := moves(cs); moved != 1 || regraded != 1 {
 		t.Fatalf("moved %d, regraded %d", moved, regraded)
 	}
+}
+
+// finders is Finders for a PR of lines changed lines in files.
+func finders(t *testing.T, cfg Settings, lines int, files []string, risky bool) []Pass {
+	t.Helper()
+	f := Facts{Lines: lines, Risk: map[bool]string{true: "risky"}[risky]}
+	for _, p := range files {
+		f.Files = append(f.Files, FileFacts{Path: p})
+	}
+	ps, err := cfg.Finders(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ps
 }

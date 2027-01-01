@@ -40,7 +40,7 @@ Without a level, DiffHarbor picks one per PR. That is `low` for small diffs and 
 
 Other providers that Pi knows work too, such as Google. Add their key, here `GEMINI_API_KEY`, to the service's `environment` in `compose.yml`, and name the model. The PR's code can read such a key during a review. See [Security](/host/security/#what-pr-code-can-reach).
 
-A repo can set `review_model` and `verify_model` in its `review.json`. They count only where the server sets none, and the server needs the provider's key.
+A repo can set `review_model` and `verify_model` in its `review.yaml`. They count only where the server sets none, and the server needs the provider's key.
 
 ## AWS Bedrock
 

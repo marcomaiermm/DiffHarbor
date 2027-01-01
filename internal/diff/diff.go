@@ -360,6 +360,23 @@ func Changed(diff string) int {
 	return n
 }
 
+// Stat is one file's diff: its old path when it was renamed, and the lines added and removed.
+func Stat(f string) (from string, added, removed int) {
+	head, _, _ := strings.Cut(f, "\n@@")
+	if m := renamedFrom.FindStringSubmatch(head); m != nil {
+		from = m[1]
+	}
+	EachLine(f, func(_, l string) {
+		switch l[0] {
+		case '+':
+			added++
+		case '-':
+			removed++
+		}
+	})
+	return from, added, removed
+}
+
 // Docs returns the changed docs and API specs of diff.
 func Docs(diff string) string {
 	var b strings.Builder

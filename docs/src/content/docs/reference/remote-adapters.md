@@ -21,7 +21,7 @@ Content-Type: application/json
 | Field | Meaning |
 | --- | --- |
 | `version` | The version of the contract. Answer `400` to one you don't know. |
-| `refs` | Links the PR names, and pages the repo's `review.json` names for this source. |
+| `refs` | Links the PR names, and pages the repo's `review.yaml` names for this source. |
 | `entities` | The names, each of the kind `symbol`, `path` or `config`. `hop` is the distance from the diff, and `0` is the diff itself. |
 | `max_chars` | How long the text of a section may be. |
 
@@ -35,9 +35,13 @@ Never open a ref as an address, because it comes from the text of a PR. Take the
 
 Return the sections that mention one of the names:
 
-```json
-{"sections": [{"id": "page-12#window", "title": "Refunds", "url": "https://wiki.corp/p/12#window",
-               "updated": "2026-05-01T12:00:00Z", "text": "markdown"}]}
+```yaml
+sections:
+  - id: "page-12#window"
+    title: Refunds
+    url: "https://wiki.corp/p/12#window"
+    updated: 2026-05-01T12:00:00Z
+    text: markdown
 ```
 
 | Field | Meaning |

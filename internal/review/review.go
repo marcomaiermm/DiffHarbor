@@ -342,6 +342,7 @@ type Input struct {
 	Near        map[string]bool   // a push's review: the "path:line" it touched. Fresh's drop then runs before verify too, on the reviewer's line and severity
 	Settings    Settings
 	Risk        diff.Risk     // the host's class of the whole PR diff: a pass with when "risky" runs on a risky one only
+	PR          PRFacts       // what a condition of review.yaml may read of the PR
 	Guide       bool          // ask for Result.Flow and Decisions
 	PriorFlow   []Step        // with Guide: the last full review's reading order, which the new one keeps where it fits
 	Step        func(string)  // told how far the review is, from several parts at once; nil: nobody watches
@@ -387,8 +388,10 @@ func Analyze(ctx context.Context, in Input) (Result, string, error) {
 	files := diff.Paths(whole)
 	lvl := Level(whole, files)
 	rm, verify := in.Settings.Models()
-	lines := diff.Changed(whole)
-	fs := in.Settings.Finders(lines, append(slices.Clone(in.Deleted), files...), in.Risk.Class == "risky")
+	fs, err := in.Settings.Finders(NewFacts(whole, in.Deleted, in.Risk, in.PR))
+	if err != nil {
+		return Result{}, "", err
+	}
 	in.split = in.Settings.SuggestsSplit(whole)
 	models := make([]string, len(fs))
 	for k := range fs {
@@ -520,6 +523,9 @@ func Analyze(ctx context.Context, in Input) (Result, string, error) {
 	}
 	if err == nil && in.Guide {
 		addBrief(ctx, in, ps, &r, cmp.Or(agent.VerifyFor(rm), vm))
+	}
+	if why := in.Settings.RouteNote(); why != "" {
+		tag += " · " + why
 	}
 	if why := in.Settings.Inversion(); why != "" {
 		tag += " · " + why // the reviewer isn't the default's: say why

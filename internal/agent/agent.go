@@ -96,6 +96,9 @@ var (
 	// inversion on where review.json doesn't turn it off. Unset or "off": only where review.json turns it on, to the
 	// first other maker in Matrix.
 	Inversion string
+	// RouteModels is ROUTE_MODELS: what a repo's routes may pick although REVIEW_MODEL or VERIFY_MODEL is set. One
+	// without ":level" allows every level.
+	RouteModels []string
 	// FallbackVerifyModel is FALLBACK_VERIFY_MODEL, the fallback for the verify pass.
 	FallbackVerifyModel string
 	secretVar           = regexp.MustCompile(`KEY|SECRET|TOKEN`)
@@ -350,6 +353,12 @@ func splitModel(m string) (base, lvl string, fixed bool) {
 		return m[:i], m[i+1:], true
 	}
 	return m, "", false
+}
+
+// RouteMay reports whether a repo's route may run model where the server sets pinned ("" = it sets none).
+func RouteMay(model, pinned string) bool {
+	base, _, _ := splitModel(model)
+	return pinned == "" || slices.Contains(RouteModels, model) || slices.Contains(RouteModels, base)
 }
 
 // reviewLevel resolves the pass level against REVIEW_MODEL's fixed ":level".

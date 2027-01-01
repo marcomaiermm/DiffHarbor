@@ -3,10 +3,13 @@ title: Extra Passes
 description: Let up to two more agents look for problems in a review, for risky changes, for large PRs or for some paths.
 ---
 
-A **pass** is one run of an agent that looks for problems. A review has one, and you can add up to two more in `review.json`:
+A **pass** is one run of an agent that looks for problems. A review has one, and you can add up to two more in `review.yaml`:
 
-```json
-{ "passes": [{}, { "when": "risky", "focus": "security" }] }
+```yaml
+passes:
+  - {}
+  - when: risky
+    focus: security
 ```
 
 The first entry stands for the normal pass and always runs. The second one here looks for security problems, and only on risky PRs.
@@ -30,8 +33,9 @@ The first entry takes only `again`.
 
 With a size and `paths`, one of the two is enough. This entry runs on large PRs, and on every PR that touches the sign-in:
 
-```json
-{ "min_lines": 400, "paths": ["**/auth/**"] }
+```yaml
+min_lines: 400
+paths: ["**/auth/**"]
 ```
 
 `when` always has to hold as well.

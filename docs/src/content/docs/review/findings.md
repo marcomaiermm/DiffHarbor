@@ -42,10 +42,10 @@ A new finding within 5 lines of an existing thread isn't posted at all, because 
 
 ## Choosing a Profile
 
-The **profile** decides which findings are inline. Set it in `review.json`:
+The **profile** decides which findings are inline. Set it in `review.yaml`:
 
-```json
-{ "profile": "quiet" }
+```yaml
+profile: quiet
 ```
 
 | Profile | Inline | Folded |
@@ -64,8 +64,8 @@ A profile can be set in four places. The first of these wins:
 
 1. The comment that asks for the review, such as `@<bot> review quiet`. It counts for that review only.
 2. The PR's description.
-3. `packages` in `review.json`, by path.
-4. `profile` in `review.json`.
+3. `packages` in `review.yaml`, by path.
+4. `profile` in `review.yaml`.
 
 In the description, write `review: quiet` on a line of its own. A ticked box counts too, so a PR template can offer all three:
 
@@ -83,7 +83,7 @@ A **design finding** is about structure, not a defect. It names a helper built a
 
 There are at most 2 per pass, always minor. Each names the existing code or the rule it is measured against. The review has no opinions of its own on structure, so write yours into [your rules](/repo/rules/).
 
-`design` in `review.json` places them, whatever the profile: `inline`, `summary` or `off`. On a push, `inline` still folds them unless the profile is `assertive`.
+`design` in `review.yaml` places them, whatever the profile: `inline`, `summary` or `off`. On a push, `inline` still folds them unless the profile is `assertive`.
 
 ## Merge Risk
 
@@ -108,8 +108,8 @@ By default the status never fails, so it can't block a merge or turn a GitLab pi
 
 To let it fail, set `allow_failure`:
 
-```json
-{ "allow_failure": false }
+```yaml
+allow_failure: false
 ```
 
 What then fails it depends on whether the PR gets a [report](/review/report/):

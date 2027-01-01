@@ -5,7 +5,7 @@ description: Every variable the server, the CI job and the CLI read.
 
 The server takes its settings from environment variables. With Docker Compose, put them in `.env` next to `compose.yml`, which hands them to the container. An older `compose.yml` may not list all of them. Then add the line from the current [`compose.example.yml`](https://github.com/marcomaiermm/DiffHarbor/blob/main/compose.example.yml).
 
-What a repo decides for itself is in [review.json](/reference/review-json/).
+What a repo decides for itself is in [review.yaml](/reference/review-json/).
 
 ## Forges
 

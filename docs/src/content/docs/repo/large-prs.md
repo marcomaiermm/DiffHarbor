@@ -23,8 +23,8 @@ With `ask`, comment `@<bot> review all`. On GitHub and Forgejo, you can tick a b
 
 With `"auto"`, there are as many parts as the diff needs, up to 32:
 
-```json
-{ "max_parts": "auto" }
+```yaml
+max_parts: auto
 ```
 
 A diff of 1 MB takes about 17 parts and so costs about as much as 17 reviews. Two parts run at a time, and other reviews may wait until they are done. A review ends after 9 hours at the latest, and 32 parts hold about 1.9 MB.
@@ -33,8 +33,10 @@ A diff of 1 MB takes about 17 parts and so costs about as much as 17 reviews. Tw
 
 DiffHarbor can suggest how to split a large PR into PRs that merge on their own. This is off by default. Turn it on with a number of changed lines, of files, or both:
 
-```json
-{ "suggest_split": { "lines": 300, "files": 20 } }
+```yaml
+suggest_split:
+  lines: 300
+  files: 20
 ```
 
 One of the two is enough. A PR with 400 lines in 3 files gets a suggestion, and so does one with 100 lines in 25 files.
@@ -51,14 +53,11 @@ Only code counts, because thorough tests are no reason to split. To count more, 
 
 `skip` leaves out files by glob, and `!` counts a file whatever its class:
 
-```json
-{
-  "suggest_split": {
-    "lines": 300,
-    "count": ["code", "test"],
-    "skip": ["migrations/**", "!deploy/**/*.yaml"]
-  }
-}
+```yaml
+suggest_split:
+  lines: 300
+  count: [code, test]
+  skip: ["migrations/**", "!deploy/**/*.yaml"]
 ```
 
 Lockfiles and generated, ignored or deleted files never count.

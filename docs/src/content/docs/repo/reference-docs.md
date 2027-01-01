@@ -7,15 +7,12 @@ DiffHarbor can look up what your docs say about the code a PR changes. If the ch
 
 For example, a PR raises `REFUND_WINDOW_DAYS` from 14 to 30, but the wiki still says 14 days. The finding on that line names the page, so you can fix both together.
 
-This is off by default. Turn it on in `review.json`, with a glob of changed files and the **knowledge sources** to ask:
+This is off by default. Turn it on in `review.yaml`, with a glob of changed files and the **knowledge sources** to ask:
 
-```json
-{
-  "knowledge": {
-    "**": ["docs"],
-    "internal/refund/**": ["wiki", "docs:docs/refunds.md"]
-  }
-}
+```yaml
+knowledge:
+  "**": [docs]
+  "internal/refund/**": [wiki, docs:docs/refunds.md]
 ```
 
 ## Sources
@@ -51,8 +48,8 @@ Only PRs from the repo itself read docs, never those from a fork.
 
 On a public repo, and on an internal one on GitLab, it is off even with `knowledge`, because a finding can quote the docs where everyone reads it. Allow it with:
 
-```json
-{ "knowledge_public": true }
+```yaml
+knowledge_public: true
 ```
 
 :::caution

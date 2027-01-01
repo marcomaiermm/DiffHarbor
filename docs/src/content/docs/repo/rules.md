@@ -11,7 +11,7 @@ DiffHarbor reads your rules from `.review/rules.md`. Write what to report and wh
 - Don't report missing docs on unexported functions.
 ```
 
-Settings go in `review.json`, in the root of the repo. See [review.json](/reference/review-json/).
+Settings go in `review.json`, in the root of the repo. See [review.yaml](/reference/review-json/).
 
 ## Files
 
@@ -40,11 +40,9 @@ On GitHub, skills in `.review/skills/` of the repo `<owner>/.github` apply to al
 
 If your conventions are already written down, point to them:
 
-```json
-{
-  "rules": ["docs/conventions.md", "CONTRIBUTING.md"],
-  "skills": "docs/review-skills"
-}
+```yaml
+rules: [docs/conventions.md, CONTRIBUTING.md]
+skills: docs/review-skills
 ```
 
 `rules` takes up to 8 files, of which about 8,000 characters in total go into the prompt.
@@ -53,13 +51,13 @@ If your conventions are already written down, point to them:
 
 `packages` overrides settings for a part of the repo. It takes `min_severity`, `profile`, `design` and `tests`. The longest glob that matches wins:
 
-```json
-{
-  "packages": {
-    "apps/web": { "min_severity": "major", "profile": "quiet" },
-    "services/*": { "tests": false }
-  }
-}
+```yaml
+packages:
+  apps/web:
+    min_severity: major
+    profile: quiet
+  "services/*":
+    tests: false
 ```
 
 ## Debugging

@@ -16,8 +16,8 @@ import (
 	"unicode/utf8"
 )
 
-// Settings is a repo's review.json at the root, from the base branch. Unknown keys are ignored, so
-// "_comment" works.
+// Settings is a repo's review.yaml or review.json at the root (ReadSettings), from the base branch. Unknown keys are
+// ignored, so "_comment" works; a route's are not.
 type Settings struct {
 	// Globs (globRe) of files not to review; a plain path takes its subtree, "!glob" takes paths back in.
 	Ignore []string `json:"ignore"`
@@ -39,6 +39,8 @@ type Settings struct {
 	// The finders per part, each with tools and then its second look, their findings verified together. Unset: one,
 	// the review model's. At most 3; the first is the review model's and always runs.
 	Passes []Pass `json:"passes"`
+	// Other models and passes for some PRs, by path or by a CEL condition: the first that holds (Routed).
+	Routes []Route `json:"routes"`
 	// The HTML report to read a PR with (reading order, commits, tests), when the server has REPORT_URL.
 	// "auto" (default): from ReportFiles changed files; "always"; "off".
 	Report string `json:"report"`
@@ -89,6 +91,7 @@ type Settings struct {
 	CITests          string         // checks.CITests: the CI file running the tests; unless "tests" says otherwise, the review doesn't
 	pkgs             []pkgRule      // longest pattern first
 	know             []knowRule     // Knowledge's globs, in order
+	routed           routed         // what Routed chose
 }
 
 // SyntaxTheme is a Shiki theme for each color mode.
@@ -153,9 +156,10 @@ type Pass struct {
 	// Globs of changed files the pass runs for whatever the PR's size ("**/auth/**", "migrations/**"); alone: only for those.
 	Paths []string `json:"paths"`
 	Focus string   `json:"focus"` // what the pass looks for first, one of Focuses; unset: everything, like the first
-	When  string   `json:"when"`  // "risky": only on a PR diff.Classify calls risky, and its other gates still hold
+	When  string   `json:"when"`  // a CEL condition on Facts ("risky"), and its other gates still hold
 
 	pathRe *regexp.Regexp
+	same   bool // a route's "passes": 3: on the review model
 }
 
 // Focuses are a further pass's focus: the checklist its prompt gets. The first pass reviews everything.
@@ -240,6 +244,13 @@ func bySeverity(a, b Comment) int { return Rank(b.Severity) - Rank(a.Severity) }
 // Models returns the review and verify model: the server's env, else review.json, else agent.Matrix, inverted to
 // another lab's when no lab wrote more of the PR's AI-written commits than the review model's. An empty verify model means the review model verifies.
 func (cfg Settings) Models() (review, verify string) {
+	if review = cfg.routed.review; review != "" {
+		return review, cmp.Or(cfg.routed.verify, agent.VerifyModel, cfg.VerifyModel, agent.VerifyFor(review))
+	}
+	if cfg.routed.verify != "" {
+		review, _ = cfg.unrouted().Models()
+		return review, cfg.routed.verify
+	}
 	review = cmp.Or(agent.Model, cfg.ReviewModel, agent.Default())
 	if r, v, _ := cfg.inverted(review); r != "" {
 		return r, cmp.Or(cfg.VerifyModel, v) // the env's models are the operator's default: they yield
@@ -254,7 +265,7 @@ func (cfg Settings) inverted(review string) (rm, vm, by string) {
 	if cfg.ModelInversion != nil {
 		on = *cfg.ModelInversion
 	}
-	if cfg.ReviewModel != "" || !on {
+	if cfg.ReviewModel != "" || cfg.routed.review != "" || !on {
 		return "", "", ""
 	}
 	return agent.Invert(review, cfg.Authors)
@@ -268,9 +279,8 @@ func (cfg Settings) Inversion() string {
 	return ""
 }
 
-// Finders returns the passes a PR with lines changed lines in files gets, with their models; risky: diff.Classify
-// calls the PR risky.
-func (cfg Settings) Finders(lines int, files []string, risky bool) []Pass {
+// Finders returns the passes a PR gets by what f says of it, with their models. An error is a ConditionError.
+func (cfg Settings) Finders(f Facts) ([]Pass, error) {
 	review, _ := cfg.Models()
 	ps := cfg.Passes
 	if len(ps) == 0 {
@@ -279,20 +289,26 @@ func (cfg Settings) Finders(lines int, files []string, risky bool) []Pass {
 	var out []Pass
 	for k, p := range ps {
 		switch {
-		case k == 0:
+		case k == 0 || p.same:
 			p.Model = review
-		case p.Model == "" || agent.Model != "":
+		case p.Model == "" || agent.Model != "" && !cfg.routed.passes: // Routed checked a route's
 			p.Model = agent.SecondFor(review)
 		}
-		runs := lines >= p.MinLines && (p.MaxLines == 0 || lines <= p.MaxLines)
+		runs := f.Lines >= p.MinLines && (p.MaxLines == 0 || f.Lines <= p.MaxLines)
 		if p.pathRe != nil && (p.MinLines == 0 && p.MaxLines == 0 || !runs) { // paths alone decide, or widen a size gate
-			runs = slices.ContainsFunc(files, p.pathRe.MatchString)
+			runs = f.touches(p.pathRe)
 		}
-		if runs && (p.When == "" || risky) {
+		if runs && p.When != "" {
+			var err error
+			if runs, err = holds(p.When, f); err != nil {
+				return nil, &ConditionError{fmt.Sprintf("passes %d", k+1), err}
+			}
+		}
+		if runs {
 			out = append(out, p)
 		}
 	}
-	return out
+	return out, nil
 }
 
 // Parts returns the parts a review may split into; confirmed: someone asked for all of them (the box, `review all`).
@@ -479,35 +495,15 @@ func LoadSettings(s string) (Settings, error) {
 			return Settings{}, fmt.Errorf("path %q: want one inside the repo, from its root", p)
 		}
 	}
-	if len(cfg.Passes) > 3 {
-		return Settings{}, fmt.Errorf("passes: %d, want at most 3", len(cfg.Passes))
+	pm, err := checkPasses(cfg.Passes)
+	if err != nil {
+		return Settings{}, err
 	}
-	models := []string{cfg.ReviewModel, cfg.VerifyModel}
-	for k, p := range cfg.Passes {
-		if k == 0 && (p.Model != "" || p.MinLines != 0 || p.MaxLines != 0 || p.Paths != nil || p.Focus != "" || p.When != "") {
-			return Settings{}, fmt.Errorf("passes: the first is review_model's and always runs, it takes again only")
-		}
-		if p.MinLines < 0 || p.MaxLines < 0 || p.MaxLines > 0 && p.MaxLines < p.MinLines {
-			return Settings{}, fmt.Errorf("passes %d: min_lines %d, max_lines %d: want 0 <= min_lines <= max_lines, max_lines 0 = any", k+1, p.MinLines, p.MaxLines)
-		}
-		if p.When != "" && p.When != "risky" {
-			return Settings{}, fmt.Errorf("passes %d: when %q: want risky or none", k+1, p.When)
-		}
-		if _, ok := Focuses[p.Focus]; p.Focus != "" && !ok {
-			return Settings{}, fmt.Errorf("passes %d: focus %q: want one of %s", k+1, p.Focus, strings.Join(slices.Sorted(maps.Keys(Focuses)), ", "))
-		}
-		if p.Paths != nil {
-			if len(p.Paths) == 0 {
-				return Settings{}, fmt.Errorf("passes %d: paths: want at least one glob", k+1)
-			}
-			re, err := globRe(p.Paths...)
-			if err != nil {
-				return Settings{}, fmt.Errorf("passes %d: paths: %w", k+1, err)
-			}
-			cfg.Passes[k].pathRe = re
-		}
-		models = append(models, p.Model)
+	rm, err := checkRoutes(cfg.Routes)
+	if err != nil {
+		return Settings{}, err
 	}
+	models := slices.Concat([]string{cfg.ReviewModel, cfg.VerifyModel}, pm, rm)
 	for _, m := range models {
 		if m != "" && !modelRe.MatchString(m) { // goes to pi's argv: no flag
 			return Settings{}, fmt.Errorf("model %q: want provider/id[:level]", m)
@@ -552,7 +548,6 @@ func LoadSettings(s string) (Settings, error) {
 	if err := cfg.pkgSettings.check(); err != nil {
 		return Settings{}, err
 	}
-	var err error
 	if cfg.ignoreRe, cfg.keepRe, err = globsRe(cfg.Ignore); err != nil {
 		return Settings{}, fmt.Errorf("ignore: %w", err)
 	}
@@ -584,6 +579,39 @@ func LoadSettings(s string) (Settings, error) {
 		cfg.pkgs = append(cfg.pkgs, pkgRule{re, ps})
 	}
 	return cfg, nil
+}
+
+// checkPasses validates a passes list and compiles its globs; it returns the models the list names.
+func checkPasses(ps []Pass) (models []string, err error) {
+	if len(ps) > 3 {
+		return nil, fmt.Errorf("passes: %d, want at most 3", len(ps))
+	}
+	for k, p := range ps {
+		if k == 0 && (p.Model != "" || p.MinLines != 0 || p.MaxLines != 0 || p.Paths != nil || p.Focus != "" || p.When != "") {
+			return nil, fmt.Errorf("passes: the first is review_model's and always runs, it takes again only")
+		}
+		if p.MinLines < 0 || p.MaxLines < 0 || p.MaxLines > 0 && p.MaxLines < p.MinLines {
+			return nil, fmt.Errorf("passes %d: min_lines %d, max_lines %d: want 0 <= min_lines <= max_lines, max_lines 0 = any", k+1, p.MinLines, p.MaxLines)
+		}
+		if p.When != "" {
+			if err := checkWhen(p.When); err != nil {
+				return nil, fmt.Errorf("passes %d: when: %w", k+1, err)
+			}
+		}
+		if _, ok := Focuses[p.Focus]; p.Focus != "" && !ok {
+			return nil, fmt.Errorf("passes %d: focus %q: want one of %s", k+1, p.Focus, strings.Join(slices.Sorted(maps.Keys(Focuses)), ", "))
+		}
+		if p.Paths != nil {
+			if len(p.Paths) == 0 {
+				return nil, fmt.Errorf("passes %d: paths: want at least one glob", k+1)
+			}
+			if ps[k].pathRe, err = globRe(p.Paths...); err != nil {
+				return nil, fmt.Errorf("passes %d: paths: %w", k+1, err)
+			}
+		}
+		models = append(models, p.Model)
+	}
+	return models, nil
 }
 
 // check validates the keys a package may override.
