@@ -84,7 +84,7 @@ type PR interface {
 	// Voted is Threads with Up and Down filled: who reacted 👍 and 👎 on each finding. Only the outcome collection
 	// reads reactions; they cost a call per thread on GitLab.
 	Voted() ([]Thread, error)
-	// Configure takes the repo's review.json, before Resolve and Post.
+	// Configure takes the repo's review.yaml, before Resolve and Post.
 	Configure(cfg review.Settings)
 	// Resolve answers a thread whose finding sha fixed, then resolves it. On GitLab the answer may wait for Post or
 	// Publish, to go out with the review.

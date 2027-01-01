@@ -43,6 +43,6 @@ Without any template, it writes a short task with the parts Problem, Reproductio
 | `text` | The bot only writes the text for you to copy. |
 | `off` | Nothing is reported. |
 
-With `"tickets": []`, the bot also only writes the text.
+With `tickets: []`, the bot also only writes the text.
 
 A [CI job](/ci/overview/) can't open issues. Its walkthrough holds the text to copy.

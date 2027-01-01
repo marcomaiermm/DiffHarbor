@@ -283,7 +283,7 @@ func decideLeft(ctx context.Context, f forge.Forge, e *forge.Event, ts []forge.T
 }
 
 // Outcomes counts what became of our findings on e's closed PR, and saves the declined ones (voted down, or decided
-// intended, unlikely or wrong) as declined findings, a file apart from the learnings, unless review.json's
+// intended, unlikely or wrong) as declined findings, a file apart from the learnings, unless review.yaml's
 // learnings.outcomes is false. On an error the PR isn't counted: its next close tries again.
 func Outcomes(ctx context.Context, f forge.Forge, e *forge.Event) (err error) {
 	defer proc.Recovered(func(pe error) { err = pe })

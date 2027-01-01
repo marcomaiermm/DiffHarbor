@@ -35,13 +35,9 @@ Never open a ref as an address, because it comes from the text of a PR. Take the
 
 Return the sections that mention one of the names:
 
-```yaml
-sections:
-  - id: "page-12#window"
-    title: Refunds
-    url: "https://wiki.corp/p/12#window"
-    updated: 2026-05-01T12:00:00Z
-    text: markdown
+```json
+{"sections": [{"id": "page-12#window", "title": "Refunds", "url": "https://wiki.corp/p/12#window",
+               "updated": "2026-05-01T12:00:00Z", "text": "markdown"}]}
 ```
 
 | Field | Meaning |

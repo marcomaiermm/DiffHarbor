@@ -1,11 +1,12 @@
 ---
-title: review.json
-description: Every key of review.json, the file with a repo's settings, with its values and default.
+title: review.yaml
+description: Every key of review.yaml, the file with a repo's settings, with its values and default.
 ---
 
-`review.json` in the root of a repo holds its settings. Every key is optional:
+`review.yaml` in the root of a repo holds its settings. Every key is optional:
 
 ```yaml
+# yaml-language-server: $schema=https://marcomaiermm.github.io/DiffHarbor/review.schema.json
 profile: chill
 ignore: [drizzle/meta, "**/*.fixture.ts"]
 base_branches: [develop, "release/*"]
@@ -16,7 +17,15 @@ packages:
 
 DiffHarbor reads the file from the PR's base branch, so a change to it counts after the merge. If it doesn't load, the defaults apply and the review's footer says so. Unknown keys are ignored.
 
-The [schema](/review.schema.json) gives you completion in your editor.
+The first line names the [schema](/review.schema.json), which gives you completion in your editor.
+
+Put a value that starts with `*` or `!` in quotes, because YAML reads those characters as its own.
+
+## File Names
+
+`review.yml` and `review.json` work too, with the same keys. YAML is the better choice, because it takes comments and conditions over several lines.
+
+A repo uses one file. If there are several, the first of `review.yaml`, `review.yml` and `review.json` counts as a whole, and the walkthrough names the ones it ignores. Nothing is merged. A `review.yaml` that doesn't load gives the defaults, not the settings in `review.json`.
 
 ## Findings
 
@@ -56,17 +65,18 @@ See [Rules & Skills](/repo/rules/) and [Checks](/repo/checks/).
 
 ## Size and Passes
 
-See [Large PRs](/repo/large-prs/) and [Extra Passes](/repo/passes/).
+See [Large PRs](/repo/large-prs/), [Extra Passes](/repo/passes/) and [Routes](/repo/routes/).
 
 | Key | Meaning |
 | --- | --- |
 | `large_pr` | `all` (default), `ask` or `off`. When a large PR is reviewed in parts. |
-| `max_parts` | 1 to 8, or `"auto"`. The default is 4. |
+| `max_parts` | 1 to 8, or `auto`. The default is 4. |
 | `passes` | Up to 3 passes, the normal one included. |
+| `routes` | Other models and passes for some PRs, by path or condition. Unknown keys in a route are refused. |
 | `suggest_split` | Suggests splitting a large PR. Off by default. |
 | `suggest_split.lines` | Changed lines from which it suggests. |
 | `suggest_split.files` | Changed files from which it suggests. |
-| `suggest_split.count` | Classes of files that count. The default is `["code"]`. |
+| `suggest_split.count` | Classes of files that count. The default is `[code]`. |
 | `suggest_split.skip` | Globs of files that don't count. |
 
 ## Models

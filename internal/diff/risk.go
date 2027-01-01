@@ -8,7 +8,7 @@ import (
 
 // Risk is a PR's class read from its diff alone, without a model: "risky" when a risky signal fires, "sensitive"
 // when only sensitive ones do, else "low". The host reads it from the whole PR diff: nothing in the repo's
-// review.json, ignore list or rules can lower it.
+// review.yaml, ignore list or rules can lower it.
 type Risk struct {
 	Class   string   `json:"class"`
 	Reasons []Reason `json:"reasons,omitempty"`

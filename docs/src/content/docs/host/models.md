@@ -42,6 +42,14 @@ Other providers that Pi knows work too, such as Google. Add their key, here `GEM
 
 A repo can set `review_model` and `verify_model` in its `review.yaml`. They count only where the server sets none, and the server needs the provider's key.
 
+A repo's [routes](/repo/routes/) choose models for some PRs only. Where you set `REVIEW_MODEL` or `VERIFY_MODEL`, list the models that routes may use all the same:
+
+```ini
+ROUTE_MODELS=anthropic/claude-opus-5-5,openai/gpt-6-luna:high
+```
+
+A model without a level allows every level. One that isn't in the list is replaced by yours, and the review's footer says so.
+
 ## AWS Bedrock
 
 Set the region and a Bedrock API key:

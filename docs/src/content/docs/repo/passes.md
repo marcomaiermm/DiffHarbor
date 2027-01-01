@@ -22,7 +22,7 @@ The findings of all passes are verified together, and what two of them report is
 | --- | --- |
 | `model` | The model. Without it, the pass takes a cheaper model of the same provider, such as `openai/gpt-6-luna:high`. |
 | `focus` | What it looks for first: `security`, `data`, `contracts` or `design`. |
-| `when` | `risky` runs it only on PRs that DiffHarbor rates risky. |
+| `when` | A condition, such as `risky` or `lines > 400`. See [Conditions](/repo/routes/#conditions). |
 | `min_lines`, `max_lines` | Run it only on PRs with that many changed lines. |
 | `paths` | Globs of changed files it runs for. |
 | `again` | `false` leaves out the pass's second look at the diff. That saves about a tenth of its cost. |
@@ -41,6 +41,8 @@ paths: ["**/auth/**"]
 `when` always has to hold as well.
 
 When the server sets `REVIEW_MODEL`, the `model` of a pass has no effect. Added passes then use the cheaper model of that provider.
+
+For other passes on some PRs only, or another model for the first one, see [Routes](/repo/routes/).
 
 ## Risky PRs
 

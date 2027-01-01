@@ -71,8 +71,8 @@ type ticketTo struct {
 	Issues  bool
 }
 
-// ticketsTo picks it: the project of the PR's own ticket f, else the only one review.json's tickets lists. Neither the
-// project nor the repo when review.json wants no issue opened.
+// ticketsTo picks it: the project of the PR's own ticket f, else the only one review.yaml's tickets lists. Neither the
+// project nor the repo when review.yaml wants no issue opened.
 func ticketsTo(cfg review.Settings, f ticket.Found) ticketTo {
 	if cfg.FollowUps == "text" || cfg.Tickets != nil && len(cfg.Tickets) == 0 {
 		return ticketTo{}
@@ -159,7 +159,7 @@ var templatePlaces = func() (ps []string) {
 
 var defectTemplate = regexp.MustCompile(`(?i)bug|defect|fehler|fix|incident`)
 
-// ticketTemplates is the repo's issue templates at the base for ticketPrompt: review.json's issue_template, else those
+// ticketTemplates is the repo's issue templates at the base for ticketPrompt: review.yaml's issue_template, else those
 // where the forges look, up to 4, the ones for a defect first; ownTemplate without any.
 func ticketTemplates(b baseFiles, cfg review.Settings) string {
 	if n := cfg.IssueTemplate; n != "" {

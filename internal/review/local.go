@@ -209,7 +209,7 @@ const (
 )
 
 // Local reviews d, the diff Unbundle made in sb, like a PR of its commits. learnings gives the learnings and decline
-// lines of the repo for review.json's settings: the server's, as for its PRs. e is what the last review left; step, if
+// lines of the repo for review.yaml's settings: the server's, as for its PRs. e is what the last review left; step, if
 // not nil, gets each step as it starts.
 func Local(ctx context.Context, sb *proc.Sandbox, d string, learnings func(Learnings) (string, string), e Earlier, step func(string)) (Result, Carry, string, error) {
 	if err := sb.Pin(); err != nil {
@@ -223,7 +223,7 @@ func Local(ctx context.Context, sb *proc.Sandbox, d string, learnings func(Learn
 	return local(ctx, Input{Sandbox: sb, Commits: Messages(ctx, sb)}, sb.Repo(), d, root.ReadFile, false, learnings, e, step)
 }
 
-// local reviews raw, the diff of the checkout dir, with in's Sandbox, Title, Commits and Closed and the review.json,
+// local reviews raw, the diff of the checkout dir, with in's Sandbox, Title, Commits and Closed and the review.yaml,
 // rules, skills and check scripts of dir; read reads its files. learnings, if not nil, gives the learnings and decline
 // lines to follow. e and step are Local's, the zero ones for a review on its own.
 func local(ctx context.Context, in Input, dir, raw string, read func(string) ([]byte, error), large bool, learnings func(Learnings) (string, string), e Earlier, step func(string)) (Result, Carry, string, error) {
@@ -262,7 +262,7 @@ func local(ctx context.Context, in Input, dir, raw string, read func(string) ([]
 			in.Checks = append(in.Checks, checks.Script{Name: p, File: f})
 		}
 	}
-	in.Risk = diff.Classify(raw) // the whole diff, before review.json's ignore
+	in.Risk = diff.Classify(raw) // the whole diff, before review.yaml's ignore
 	log.Printf("review: risk %s", in.Risk)
 	patches := diff.PatchIDs(raw)
 	var only map[string]bool

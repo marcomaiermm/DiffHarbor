@@ -21,7 +21,7 @@ With `ask`, comment `@<bot> review all`. On GitHub and Forgejo, you can tick a b
 
 `max_parts` sets how many parts there are at most. The default is 4, and you can go up to 8. Files that fit in no part aren't reviewed.
 
-With `"auto"`, there are as many parts as the diff needs, up to 32:
+With `auto`, there are as many parts as the diff needs, up to 32:
 
 ```yaml
 max_parts: auto

@@ -37,7 +37,7 @@ func posts(full bool, r review.Result, threads []forge.Thread, lines map[string]
 	return full || len(inline)+len(outside) > 0
 }
 
-// Review reviews the event's PR on f; profile is `@bot review <profile>`'s, over the description's and review.json's.
+// Review reviews the event's PR on f; profile is `@bot review <profile>`'s, over the description's and review.yaml's.
 //
 //nolint:gocognit,gocyclo // one job step by step, each step a few lines
 func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) (err error) {
@@ -79,7 +79,7 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	}
 	// Only under opt_in: a later switch to it doesn't start reviewing drafts asked about before.
 	s.State.Drafts = s.State.Drafts || pr.Draft && manual && cfg.Drafts == "opt_in" // kept by the walkthrough's first write below
-	// Like a bot author: green, and `@app review` still reviews. A broken review.json reviews, its note says why.
+	// Like a bot author: green, and `@app review` still reviews. A broken review.yaml reviews, its note says why.
 	if !manual && cfgErr == nil && !cfg.Reviews(pr.Base.Ref, e.Repository.DefaultBranch) {
 		s.Write(fmt.Sprintf("⏭️ **Review skipped:** base branch `%s` is not the default branch or in `base_branches`. For a review, %s.", pr.Base.Ref, again(f)), "")
 		p.Status(sha, "success", "Skipped: base branch")
@@ -93,7 +93,7 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 		return nil
 	}
 	// Someone else's PR runs none of its code until a maintainer asks: only they can (trusted comments). Both lists
-	// hold where set, so a repo's review.json narrows the server's, never widens it.
+	// hold where set, so a repo's review.yaml narrows the server's, never widens it.
 	login, on, list := pr.User.Login, cmp.Or(e.Forge, "github"), ""
 	switch {
 	case !listed(ReviewAuthors, on, login):
@@ -185,7 +185,7 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 		}
 	}
 	outline := diff.Analyze(raw)
-	class := diff.Classify(raw) // the whole diff: review.json's ignore list hides no file from it
+	class := diff.Classify(raw) // the whole diff: review.yaml's ignore list hides no file from it
 	sp.Risk = &class
 	log.Printf("%s %s risk %s", key, sha[:7], class)
 	s.Outline = &outline
@@ -306,7 +306,7 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	tid, tk = tickets.ID, tickets.Section
 	if own {
 		regs, _ = checks.Registries(e.Owner()) // main checked them
-		// what a doc says reaches the PR's comments: private repos only unless review.json opts in. Before Analyze:
+		// what a doc says reaches the PR's comments: private repos only unless review.yaml opts in. Before Analyze:
 		// docs reads the checkout as the merge base left it, its checks run the PR's code there.
 		if picks := cfg.KnowledgeFor(prFiles); len(picks) > 0 && (e.Private() || cfg.KnowledgePublic) {
 			docs = knowledge.Lookup(ctx, knowledge.Env{
@@ -372,7 +372,7 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	forge.Prune(p, threads, fixed) // before Post: a finding back at a resolved one's line keeps its prompt
 	post := r
 	rm, vm := cfg.Models()
-	// A run is stamped with the configured models: after a fallback, or for a finding of a later review.json
+	// A run is stamped with the configured models: after a fallback, or for a finding of a later review.yaml
 	// pass, they are not its own; per-pass models would need the agent to report them.
 	post.Run = forge.Stamp(forge.Run{Version: cmp.Or(Version, "dev"), Review: rm, Verify: vm, SHA: sha[:min(len(sha), 12)]})
 	var reopened int
@@ -678,7 +678,7 @@ func configNote(raw, used, word string, head func(...string) string, wider func(
 	return note
 }
 
-// greenPR is a PR whose failed statuses post as success, their description unchanged: review.json's allow_failure.
+// greenPR is a PR whose failed statuses post as success, their description unchanged: review.yaml's allow_failure.
 // GitLab counts the status as a job of the pipeline, and neither forge's status takes an allow_failure of its own.
 type greenPR struct{ forge.PR }
 

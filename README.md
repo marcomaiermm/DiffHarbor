@@ -81,7 +81,7 @@ Reviews run when a PR opens and on every push, by default except for [drafts and
 
 | File | Content |
 |---|---|
-| [`review.json`](https://marcomaiermm.github.io/DiffHarbor/reference/review-json/) | Settings, all optional |
+| [`review.yaml`](https://marcomaiermm.github.io/DiffHarbor/reference/review-json/) | Settings, all optional |
 | [`.review/rules.md`](https://marcomaiermm.github.io/DiffHarbor/repo/rules/) | What to report and what to leave alone |
 | [`.review/skills/`](https://marcomaiermm.github.io/DiffHarbor/repo/rules/#skills) | Review skills |
 | [`.review/checks.sh`](https://marcomaiermm.github.io/DiffHarbor/repo/checks/) | Your own checks |

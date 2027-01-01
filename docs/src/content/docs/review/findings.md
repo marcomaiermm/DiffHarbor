@@ -123,4 +123,4 @@ What then fails it depends on whether the PR gets a [report](/review/report/):
 
 Open findings never fail the status, and neither do failed runs of your own CI.
 
-By default, only PRs with 10 or more changed files get a report. To use the status as a required check, set `"report": "always"` too. A server also needs [`REPORT_URL`](/host/reports/).
+By default, only PRs with 10 or more changed files get a report. To use the status as a required check, set `report: always` too. A server also needs [`REPORT_URL`](/host/reports/).

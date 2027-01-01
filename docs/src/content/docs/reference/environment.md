@@ -34,6 +34,7 @@ See [Models](/host/models/) for the defaults.
 | `AZURE_OPENAI_DEPLOYMENT_NAME_MAP` | Names of your deployments on Azure. |
 | `REVIEW_MODEL`, `VERIFY_MODEL` | The models that review and verify. |
 | `FALLBACK_MODEL`, `FALLBACK_VERIFY_MODEL` | The models that take over when the others fail. |
+| `ROUTE_MODELS` | Models a repo's [routes](/repo/routes/) may use although `REVIEW_MODEL` or `VERIFY_MODEL` is set, separated by commas. |
 | `MODEL_INVERSION` | `on` or a model. Lets another provider review what the review model's provider wrote. |
 
 ## Context

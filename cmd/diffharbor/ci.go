@@ -103,8 +103,8 @@ func ci(gl gitlab.Config, fj forgejo.Config) int {
 	return c.exit(err)
 }
 
-// reviewModel is the model the review runs on (review.Settings.Models): REVIEW_MODEL, else review.json's on the PR's
-// base, else the first with credentials. A review.json that doesn't parse names none: the review says why.
+// reviewModel is the model the review runs on (review.Settings.Models): REVIEW_MODEL, else review.yaml's on the PR's
+// base, else the first with credentials. A review.yaml that doesn't parse names none: the review says why.
 func reviewModel(f forge.Forge, e *forge.Event) (string, error) {
 	pr, err := f.Open(e)
 	if err == nil {
@@ -329,7 +329,7 @@ func (*ciForge) Bot() string { return "" }
 
 // exit is the job's exit code after a review that returned err: 1 when the token may not comment, the last status is
 // failure or error, or the review set none (it didn't reach the PR: a token, a permission, the job's to fix). A failed
-// review's status is success under review.json's allow_failure (the default): so is the job.
+// review's status is success under review.yaml's allow_failure (the default): so is the job.
 func (f *ciForge) exit(err error) int {
 	if f.denied != nil || f.state == "failure" || f.state == "error" || err != nil && f.state == "" {
 		return 1

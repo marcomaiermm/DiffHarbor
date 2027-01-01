@@ -103,7 +103,7 @@ type SyntaxTheme struct {
 // AllowsFailure reports whether a failed or blocked review posts its status as success: allow_failure, unset true.
 func (cfg Settings) AllowsFailure() bool { return cfg.AllowFailure == nil || *cfg.AllowFailure }
 
-// Learnings is review.json's learnings, applied when they are read: a lower max hides the oldest, it deletes nothing.
+// Learnings is review.yaml's learnings, applied when they are read: a lower max hides the oldest, it deletes nothing.
 type Learnings struct {
 	Max        *int  `json:"max"`          // the newest of the repo's and of the owner's each; unset 30, 0 = none, at most MaxLearnings
 	MaxAgeDays int   `json:"max_age_days"` // older ones are left out; 0 = any age, an undated one never ages
@@ -113,7 +113,7 @@ type Learnings struct {
 // Learns reports whether declined findings are saved by themselves.
 func (l Learnings) Learns() bool { return l.Outcomes == nil || *l.Outcomes }
 
-// MaxLearnings is the most learnings kept per repo and per owner, and review.json's highest max.
+// MaxLearnings is the most learnings kept per repo and per owner, and review.yaml's highest max.
 const MaxLearnings = 100
 
 // Limit returns how many of the newest learnings of each file a review follows.
@@ -124,7 +124,7 @@ func (l Learnings) Limit() int {
 	return *l.Max
 }
 
-// SplitAt is review.json's suggest_split: either count reached asks; 0 asks by the other only.
+// SplitAt is review.yaml's suggest_split: either count reached asks; 0 asks by the other only.
 type SplitAt struct {
 	Lines int      `json:"lines"`
 	Files int      `json:"files"`
@@ -146,7 +146,7 @@ func (s SplitAt) Counts(path string) bool {
 	return slices.Contains(count, diff.Class(path)) && (s.skipRe == nil || !s.skipRe.MatchString(path))
 }
 
-// Pass is a finder of review.json's passes.
+// Pass is a finder of review.yaml's passes.
 type Pass struct {
 	// provider/id[:level]; unset: agent.SecondFor the review model. A server's REVIEW_MODEL pins it like review_model.
 	Model    string `json:"model"`
@@ -171,7 +171,7 @@ var Focuses = map[string]string{
 	"design": "the design findings of the system prompt: an existing helper reimplemented, special cases bolted onto a shared flow, a structure that departs from how this codebase solves the same problem",
 }
 
-// Files is one path or several in review.json.
+// Files is one path or several in review.yaml.
 type Files []string
 
 func (f *Files) UnmarshalJSON(b []byte) error {
@@ -226,7 +226,7 @@ var (
 	themeRe = regexp.MustCompile(`^[a-z0-9-]{1,40}$`)
 )
 
-// Profiles are the values of review.json's profile, least inline first.
+// Profiles are the values of review.yaml's profile, least inline first.
 var Profiles = []string{"quiet", "chill", "assertive"}
 
 // Severities are a finding's, lightest first: the order is their rank.
@@ -241,7 +241,7 @@ func Blocks(sev string) bool { return Rank(sev) >= Rank("major") }
 // bySeverity orders findings most severe first.
 func bySeverity(a, b Comment) int { return Rank(b.Severity) - Rank(a.Severity) }
 
-// Models returns the review and verify model: the server's env, else review.json, else agent.Matrix, inverted to
+// Models returns the review and verify model: the server's env, else review.yaml, else agent.Matrix, inverted to
 // another lab's when no lab wrote more of the PR's AI-written commits than the review model's. An empty verify model means the review model verifies.
 func (cfg Settings) Models() (review, verify string) {
 	if review = cfg.routed.review; review != "" {
@@ -258,7 +258,7 @@ func (cfg Settings) Models() (review, verify string) {
 	return review, cmp.Or(agent.VerifyModel, cfg.VerifyModel, agent.VerifyFor(review))
 }
 
-// inverted is agent.Invert where model_inversion, else MODEL_INVERSION, turns it on, unless review.json pins the
+// inverted is agent.Invert where model_inversion, else MODEL_INVERSION, turns it on, unless review.yaml pins the
 // review model.
 func (cfg Settings) inverted(review string) (rm, vm, by string) {
 	on := agent.Inversion == "on" || strings.Contains(agent.Inversion, "/")
@@ -364,7 +364,7 @@ func (cfg Settings) SuggestsSplit(d string) bool {
 	return s.Lines > 0 && lines >= s.Lines || s.Files > 0 && len(files) >= s.Files
 }
 
-// ReportFiles is the changed files from which a PR gets a report unless review.json says otherwise.
+// ReportFiles is the changed files from which a PR gets a report unless review.yaml says otherwise.
 const ReportFiles = 10
 
 // Reports reports whether a PR with files changed files gets a report.
@@ -713,7 +713,7 @@ func (cfg Settings) at(path string) pkgSettings {
 	return s
 }
 
-// LeftToCI reports whether path's tests are skipped because the CI runs them, not because review.json says so.
+// LeftToCI reports whether path's tests are skipped because the CI runs them, not because review.yaml says so.
 func (cfg Settings) LeftToCI(path string) bool {
 	return cfg.CITests != "" && cfg.at(path).Tests == nil
 }
@@ -738,7 +738,7 @@ func (cfg Settings) Keep(c Comment) bool {
 // Fold reports whether c goes folded into the review's summary instead of inline, by its file's profile: a nit
 // unless assertive, a minor one under quiet. A finding the verifier found no trigger for folds under every profile,
 // a major or critical one excepted: folded, a push could show none of it. It sits here so FoldPush, which calls Fold, folds it too.
-// A design finding goes where review.json's design says, if it says.
+// A design finding goes where review.yaml's design says, if it says.
 func (cfg Settings) Fold(c Comment) bool {
 	if c.noCause && !Blocks(c.Severity) {
 		return true

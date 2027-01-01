@@ -348,7 +348,7 @@ type Input struct {
 	Step        func(string)  // told how far the review is, from several parts at once; nil: nobody watches
 	repros      *atomic.Int32 // the repro tests this review ran, of maxRepros
 	reproSlot   chan struct{} // one repro runs at a time: parts share the checkout
-	split       bool          // and with Guide for Result.Split: the PR reaches review.json's suggest_split
+	split       bool          // and with Guide for Result.Split: the PR reaches review.yaml's suggest_split
 	other       bool          // another finder than the first: findingsSchema
 	settledAt   int           // from here on Addressed holds what the settle pass called fixed (splitPrior)
 }
@@ -1101,7 +1101,7 @@ func (c Comment) Same(o Comment) bool {
 
 // designed settles a pass's findings with a kind. A follow-up has no fix to click. A design finding is always minor,
 // what it cites on a line of the body for the verifier and the reader. One that cites nothing is an ordinary finding:
-// the verifier wants its failing input. Those of a file with review.json's design "off" go.
+// the verifier wants its failing input. Those of a file with review.yaml's design "off" go.
 func designed(cs []Comment, cfg Settings) []Comment {
 	for i := range cs {
 		c := &cs[i]

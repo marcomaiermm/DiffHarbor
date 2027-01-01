@@ -88,7 +88,7 @@ func yamlJSON(s string) (string, error) {
 // plain refuses tags, which an unquoted !glob is, and keeps what YAML takes for a date a string.
 func plain(n *yaml.Node) error {
 	if strings.HasPrefix(n.Tag, "!") && !strings.HasPrefix(n.Tag, "!!") {
-		return fmt.Errorf("yaml: line %d: put %s in quotes, a value can't start with !", n.Line, n.Tag)
+		return fmt.Errorf("yaml: line %d: put %s in quotes, or YAML reads it as a tag", n.Line, n.Tag)
 	}
 	if n.Kind == yaml.ScalarNode && n.ShortTag() == "!!timestamp" {
 		n.Tag = "!!str"

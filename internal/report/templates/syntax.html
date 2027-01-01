@@ -1,7 +1,7 @@
 {{/* Syntax colors. */}}
 {{define "syntax"}}
 <script type="module">
-// Syntax colors in review.json's syntax_theme, light or dark with the page, a file at a time once it scrolls into
+// Syntax colors in review.yaml's syntax_theme, light or dark with the page, a file at a time once it scrolls into
 // view, and in a changed line the part that changed. Without the CDN the lines stay plain, the changed parts show.
 const themes = {{.Themes}};
 const dark = document.documentElement.classList.contains("dark");
