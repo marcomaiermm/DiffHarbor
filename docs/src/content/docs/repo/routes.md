@@ -79,12 +79,13 @@ These count too, although the review doesn't read them:
 - Deleted files.
 - Files that were only moved, and binary or empty ones.
 - Files left out because the PR is too large, or because they repeat an edit of another file.
+- Files with a header that says they are generated. An author can write that header into any file.
 
-Their lines don't count in `lines`.
+Their lines don't count in `lines`. `added` and `removed` are those of the whole file in the PR, also when the review reads only a part of it.
 
 After a push, a file with changed lines counts only if the push changed it. Deleted, moved, binary and empty files always count. A later review can therefore take another route than the first one. `risk` and `risky` always rate the whole PR.
 
-Files in `ignore` don't count, unless the PR deletes them or moves them there from a path that isn't ignored. Lockfiles and generated files with changed lines don't count either.
+Files in `ignore` don't count, unless the PR deletes them or moves them there from a path that isn't ignored. Lockfiles, vendored packages and files with a generated file's name, like `*.pb.go` or `dist/`, don't count either, unless they were moved there, deleted or have no changed lines.
 
 A review in the [terminal](/terminal/cli/) has no PR. There, `pr.author` and `pr.base` are empty, and `pr.draft` and `pr.fork` are false.
 
@@ -92,7 +93,7 @@ A review in the [terminal](/terminal/cli/) has no PR. There, `pr.author` and `pr
 
 When the server sets `REVIEW_MODEL`, a route's `review_model` and the models of its passes count only if `ROUTE_MODELS` lists them. `VERIFY_MODEL` does the same for `verify_model` alone.
 
-Without that, the PR gets the model it would have without the route, and the footer says so. An extra pass takes the cheaper model of that provider. The number of passes and their `focus` still come from the route.
+Without that, the PR gets the model it would have without the route, and the footer says so. With a number in `passes`, every pass uses that review model. In a list, an extra pass whose model isn't allowed, or that names none, takes the cheaper model of that provider. The number of passes and their `focus` still come from the route.
 
 [Model inversion](/host/models/#model-inversion) never replaces a route's `review_model`.
 

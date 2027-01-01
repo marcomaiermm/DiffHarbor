@@ -5,6 +5,7 @@ import (
 	"diffharbor/internal/agent"
 	"diffharbor/internal/forge"
 	"diffharbor/internal/forge/forgejo"
+	"diffharbor/internal/proc"
 	"diffharbor/internal/review"
 	"errors"
 	"fmt"
@@ -242,6 +243,8 @@ func TestReady(t *testing.T) {
 		t.Setenv(k, "")
 	}
 	t.Setenv("GEMINI_API_KEY", "")
+	defer func(d string) { proc.DataDir = d }(proc.DataDir) // no saved ChatGPT login
+	proc.DataDir = t.TempDir()
 	ms := []string{"anthropic/x", "google/y"}
 	if err := ready(ms); err == nil || !strings.Contains(err.Error(), "anthropic") {
 		t.Errorf("no key: %v", err)

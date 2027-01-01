@@ -288,15 +288,32 @@ func TestUnquote(t *testing.T) {
 	write("caf\u00e9.go", "package a\n\nfunc A() {}\n\nfunc B() {}\n\nfunc C() {}\n")
 	write("q\"uote.go", "x := \"+++ \\\"b/no.go\\\"\"\n")
 	write("tab\tname.go", "package a\n")
+	write("th\u00e9 x.go", "package a\n")
+	write("x y.go", "a\t\n++ \t\n") // the second is a line "+++ \t"
+	write("z\t", "a\n")
+	write("\"q\"", "a\n") // its own quotes
 	git("add", ".")
 	raw := git("diff", "-M", "--cached")
 	if !strings.Contains(raw, `"b/caf\303\251.go"`) {
 		t.Fatalf("git didn't quote: %s", raw)
 	}
 	d := Unquote(raw)
-	want := []string{"caf\u00e9.go", "q\"uote.go", "tab\tname.go"}
+	want := []string{"\"q\"", "caf\u00e9.go", "q\"uote.go", "tab\tname.go", "th\u00e9 x.go", "x y.go", "z\t"}
 	if got := Paths(d); !slices.Equal(got, want) {
 		t.Errorf("paths %q, want %q\n%s", got, want, d)
+	}
+	var heads []string
+	for _, h := range Heads(d) {
+		heads = append(heads, h.Path)
+		if h.Bare || h.Added == 0 || h.New != (h.From == "") && h.From != "old name.go" {
+			t.Errorf("%+v", h)
+		}
+	}
+	if !slices.Equal(heads, want) {
+		t.Errorf("heads %q, want %q", heads, want)
+	}
+	if !strings.Contains(d, "+a\t\n+++ \t\n") {
+		t.Errorf("a tab in the code is gone:\n%s", d)
 	}
 	if !strings.Contains(d, "rename from old name.go\nrename to caf\u00e9.go\n") || !strings.Contains(d, `+x := "+++ \"b/no.go\""`) {
 		t.Errorf("unquoted:\n%s", d)

@@ -186,7 +186,7 @@ func (cfg Settings) RouteNote() string {
 // Facts is what a condition reads. The PR's title, description and branch are left out: its author could pick a
 // weaker review with them.
 type Facts struct {
-	Files []FileFacts // the files this review reads, and Unread's
+	Files []FileFacts // ChangedFiles
 	Lines int         // the changed lines this review reads
 	Risk  string      // diff.Classify's class of the whole PR
 	PR    PRFacts
@@ -209,54 +209,31 @@ type PRFacts struct {
 	Fork   bool   `cel:"fork"`
 }
 
-// Unread returns the changed files that a review of raw, the PR's whole diff, doesn't read but a condition counts:
-// deleted ones, those without lines (moved, binary, empty, another mode), those of left and skip, which are too large
-// or repeat another file's edit, and one moved to where a review doesn't look. Else a PR could hide its change to
-// sensitive code from a route. What the repo ignores stays out, a deleted file aside.
-func Unread(raw string, ignored func(string) bool, skip map[string]bool, left []string) []FileFacts {
-	out := map[string]bool{}
-	for _, p := range left {
-		out[p] = true
-	}
+// ChangedFiles lists the files of raw, the PR's whole diff, that a condition counts: those the review reads, and those
+// it doesn't though the PR changes them, or a PR could hide its change to sensitive code from a route. So a deleted
+// file counts, one without lines (moved, binary, empty, another mode), one left out as too large, as a repeated edit
+// or because it says it is generated, which its author could write into any file, and one moved to where a review
+// doesn't look. What the repo ignores stays out, a deleted file aside, and what Skipped leaves out by its path.
+// only (nil = all) limits the files with lines to those a push changed.
+func ChangedFiles(raw string, only map[string]bool, ignored func(string) bool) []FileFacts {
+	skipped := diff.Skipped(raw)
 	var fs []FileFacts
-	diff.EachHead(raw, func(h diff.Head, f string) {
+	for _, h := range diff.Heads(raw) {
 		hidden := h.From != "" && (ignored(h.Path) || diff.Skip(h.Path))
 		switch {
 		case h.Deleted:
 			fs = append(fs, FileFacts{Path: h.Path, Deleted: true})
 		case ignored(h.Path) && (h.From == "" || ignored(h.From)):
-		case h.Bare || hidden || out[h.Path] || skip[h.Path]:
-			_, added, removed := diff.Stat(f)
-			fs = append(fs, FileFacts{Path: h.Path, From: h.From, Added: added, Removed: removed})
+		case h.Bare || hidden || (only == nil || only[h.Path]) && !skipped(h.Path):
+			fs = append(fs, FileFacts{Path: h.Path, From: h.From, Added: h.Added, Removed: h.Removed})
 		}
-	})
+	}
 	return fs
 }
 
-// NewFacts reads the facts from the diff a review reads, d, and the files it doesn't (Unread).
-func NewFacts(d string, unread []FileFacts, risk diff.Risk, pr PRFacts) Facts {
-	f := Facts{Lines: diff.Changed(d), Risk: risk.Class, PR: pr}
-	at := map[string]int{}
-	diff.EachFile(d, func(p, part string) {
-		p = strings.TrimSuffix(p, "\t") // git ends a name with a space in it so
-		i, there := at[p]               // a large file comes in pieces
-		if !there {
-			i, at[p] = len(f.Files), len(f.Files)
-			f.Files = append(f.Files, FileFacts{Path: p})
-		}
-		from, added, removed := diff.Stat(part)
-		if from != "" {
-			f.Files[i].From = from
-		}
-		f.Files[i].Added += added
-		f.Files[i].Removed += removed
-	})
-	for _, x := range unread {
-		if _, there := at[x.Path]; !there { // of a large file only a piece may be left out
-			f.Files = append(f.Files, x)
-		}
-	}
-	return f
+// NewFacts are the facts of a review that reads the diff d; files are ChangedFiles.
+func NewFacts(d string, files []FileFacts, risk diff.Risk, pr PRFacts) Facts {
+	return Facts{Files: files, Lines: diff.Changed(d), Risk: risk.Class, PR: pr}
 }
 
 // touches reports whether re matches a changed file, by its old path too: moving a file out of a folder changes it.

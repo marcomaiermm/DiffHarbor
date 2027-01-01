@@ -228,9 +228,9 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	}
 
 	// before any pass: each takes its model from cfg
-	unread := review.Unread(raw, cfg.Ignored, skip, omitted)
+	changed := review.ChangedFiles(raw, only, cfg.Ignored)
 	facts := review.PRFacts{Draft: pr.Draft, Author: pr.User.Login, Base: pr.Base.Ref, Fork: pr.Head.Repo.ID != e.Repository.ID}
-	if cfg, err = cfg.Routed(review.NewFacts(d, unread, class, facts)); err != nil {
+	if cfg, err = cfg.Routed(review.NewFacts(d, changed, class, facts)); err != nil {
 		return err
 	}
 	sp.Route = cfg.Route()
@@ -340,7 +340,7 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	}
 	sp.stage("analyze")
 	r, stats, err := review.Analyze(ctx, review.Input{
-		Agent: agent.Pi{}, Sandbox: sb, Title: forge.Redact(pr.Title), Body: forge.Redact(pr.Body), Commits: commits, Ticket: tk, Docs: docs, Parts: parts, Unread: unread,
+		Agent: agent.Pi{}, Sandbox: sb, Title: forge.Redact(pr.Title), Body: forge.Redact(pr.Body), Commits: commits, Ticket: tk, Docs: docs, Parts: parts, Files: changed,
 		Trusted: review.TrustedContext(rules, readLearnings(e.Owner(), e.Repo(), cfg.Learnings), readDeclined(e.Repo(), cfg.Learnings)), Checks: scripts, Registries: regs, Prior: prior, Addressed: addressed, Closed: closed, Noted: s.State.Noted(), Near: near, Settings: cfg, Risk: class, PR: facts,
 		Guide:     guide && only == nil, // an incremental review sees a few files: the last full one's reading order stays
 		PriorFlow: last.Flow,
@@ -640,39 +640,74 @@ func (b baseFiles) Skills(dirs []string, dst string) {
 // configNote is the walkthrough's note on a PR whose diff (raw) adds, changes or deletes a settings file: the review
 // read the base branch's (used: "`main`'s" or "the defaults"), so the change applies after the merge. The head's
 // version (read only then) that doesn't load says why, before it's merged. One that another file there overrides never
-// applies. wider: the head's settings would read more files.
+// applies, changed by the same PR or not. wider: the head's settings would read more files.
 func configNote(raw, used, word string, head func(...string) string, wider func(review.Settings) bool) string {
-	deleted, paths := diff.Deleted(raw), diff.Paths(raw)
-	var names []string
-	left := false // one of them is still there
+	there := map[string]bool{} // the changed settings files: whether one is still there
+	added := map[string]bool{}
+	for _, h := range diff.Heads(raw) {
+		if _, seen := there[h.From]; h.From != "" && !seen { // seen: another file may have taken its place
+			there[h.From] = false
+		}
+		there[h.Path], added[h.Path] = !h.Deleted, h.New
+	}
+	var names, left []string // those changed, and those of them still there
 	for _, n := range review.SettingsFiles {
-		there := slices.Contains(paths, n)
-		if left = left || there; there || slices.Contains(deleted, n) {
+		if is, changed := there[n]; changed {
 			names = append(names, n)
+			if is {
+				left = append(left, n)
+			}
 		}
 	}
 	if len(names) == 0 {
 		return ""
 	}
-	verb, applies := "changes", "applies"
-	if len(names) > 1 {
-		verb, applies = "change", "apply"
+	change := func(names []string) (string, string) {
+		if len(names) > 1 {
+			return strings.Join(names, " and ") + " change", "apply"
+		}
+		return names[0] + " changes", "applies"
 	}
-	what := fmt.Sprintf(" · ⚠️ %s %s in this %s", strings.Join(names, " and "), verb, word)
-	note := fmt.Sprintf("%s and %s after the merge; this review used %s", what, applies, used)
 	h, src, err := review.ReadSettings(head)
 	pos := func(n string) int { return slices.Index(review.SettingsFiles, n) }
+	if src.Text != "" && pos(src.Name) < pos(names[0]) {
+		what, _ := change(names)
+		return fmt.Sprintf(" · ⚠️ %s in this %s without effect: %s overrides it", what, word, src.Name)
+	}
+	// one still there has a text, EmptyFile at least: without it, that is a failed read
+	unread := len(left) > 0 && (src.Text == "" || pos(src.Name) > pos(left[0]))
+	winner := src.Name
+	if unread {
+		winner = left[0]
+	}
+	loses := func(n string) bool { return slices.Contains(left, n) && pos(n) > pos(winner) }
+	over := ""
+	if lost := slices.DeleteFunc(slices.Clone(left), func(n string) bool { return !loses(n) }); len(lost) > 0 {
+		names = slices.DeleteFunc(names, loses)
+		what, _ := change(lost)
+		over = "; " + what + " without effect: " + winner + " overrides it"
+	}
+	if added[winner] { // the file that counted until now, if the PR leaves it as it is
+		was := slices.IndexFunc(review.SettingsFiles, func(n string) bool {
+			_, changed := there[n]
+			return changed && !added[n] || !changed && slices.Contains(src.Ignored, n)
+		})
+		if was >= 0 {
+			n := review.SettingsFiles[was]
+			if _, changed := there[n]; !changed {
+				over += "; " + n + " no longer counts then"
+			}
+		}
+	}
+	what, applies := change(names)
+	note := fmt.Sprintf(" · ⚠️ %s in this %s and %s after the merge; this review used %s", what, word, applies, used)
 	the := "the new one"
 	switch {
-	case src.Text == "" && !left: // none is left
+	case unread:
+		return note + "; the new one couldn't be read to check it" + over
+	case src.Text == "": // none is left
 		return note
-	case src.Text == "" || left && !slices.Contains(names, src.Name) && pos(src.Name) > pos(names[0]):
-		// a file in the diff with a +++ line exists: this is a failed read
-		return note + "; the new one couldn't be read to check it"
-	case slices.Contains(names, src.Name):
-	case pos(src.Name) < pos(names[0]):
-		return what + " without effect: " + src.Name + " overrides it"
-	default: // with the one before it deleted, another file counts
+	case !slices.Contains(names, src.Name): // with the one before it deleted, another file counts
 		the = src.Name + ", which then counts,"
 	}
 	switch {
@@ -683,7 +718,7 @@ func configNote(raw, used, word string, head func(...string) string, wider func(
 	case the != "the new one":
 		note += "; " + src.Name + " counts then"
 	}
-	return note
+	return note + over
 }
 
 // greenPR is a PR whose failed statuses post as success, their description unchanged: review.yaml's allow_failure.

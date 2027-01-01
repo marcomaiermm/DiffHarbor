@@ -319,8 +319,8 @@ func local(ctx context.Context, in Input, dir, raw string, read func(string) ([]
 	if only != nil && len(parts) == 0 { // a rebase, or only files a review leaves out
 		return Result{Comments: []Comment{}}, c, "", nil
 	}
-	in.Unread = Unread(raw, cfg.Ignored, skip, omitted)
-	if cfg, err = cfg.Routed(NewFacts(strings.Join(parts, ""), in.Unread, in.Risk, in.PR)); err != nil {
+	in.Files = ChangedFiles(raw, only, cfg.Ignored)
+	if cfg, err = cfg.Routed(NewFacts(strings.Join(parts, ""), in.Files, in.Risk, in.PR)); err != nil {
 		return Result{}, c, "", err
 	}
 	in.Step = step

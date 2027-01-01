@@ -1203,10 +1203,10 @@ func TestGiveUp(t *testing.T) {
 // fails. One that leaves it alone says nothing, also when the base branch got one after the PR branched.
 func TestConfigNote(t *testing.T) {
 	const (
-		other   = "--- a/main.go\n+++ b/main.go\n@@ -1 +1 @@\n-a\n+b\n"
-		changed = "--- a/review.json\n+++ b/review.json\n@@ -1 +1 @@\n-{}\n+{\"tests\":true}\n"
-		added   = "--- /dev/null\n+++ b/review.json\n@@ -0,0 +1 @@\n+{}\n"
-		deleted = "--- a/review.json\n+++ /dev/null\n@@ -1 +0,0 @@\n-{}\n"
+		other   = "diff --git a/main.go b/main.go\n--- a/main.go\n+++ b/main.go\n@@ -1 +1 @@\n-a\n+b\n"
+		changed = "diff --git a/review.json b/review.json\n--- a/review.json\n+++ b/review.json\n@@ -1 +1 @@\n-{}\n+{\"tests\":true}\n"
+		added   = "diff --git a/review.json b/review.json\nnew file mode 100644\n--- /dev/null\n+++ b/review.json\n@@ -0,0 +1 @@\n+{}\n"
+		deleted = "diff --git a/review.json b/review.json\ndeleted file mode 100644\n--- a/review.json\n+++ /dev/null\n@@ -1 +0,0 @@\n-{}\n"
 		changes = " · ⚠️ review.json changes in this MR and applies after the merge; this review used "
 	)
 	no := func(review.Settings) bool { return false }
@@ -1241,22 +1241,41 @@ func TestConfigNote(t *testing.T) {
 // With YAML around: moving over from JSON is one change, and JSON edited beside YAML never applies.
 func TestConfigNoteYAML(t *testing.T) {
 	wider := func(h review.Settings) bool { return h.Parts(false) > 4 }
-	add := func(n string) string { return "--- /dev/null\n+++ b/" + n + "\n@@ -0,0 +1 @@\n+x\n" }
-	gone := "--- a/review.json\n+++ /dev/null\n@@ -1 +0,0 @@\n-{}\n"
+	add := func(n string) string {
+		return "diff --git a/" + n + " b/" + n + "\nnew file mode 100644\n--- /dev/null\n+++ b/" + n + "\n@@ -0,0 +1 @@\n+x\n"
+	}
+	edit := func(n string) string {
+		return "diff --git a/" + n + " b/" + n + "\n--- a/" + n + "\n+++ b/" + n + "\n@@ -1 +1 @@\n-x\n+y\n"
+	}
+	const empty = "diff --git a/review.yaml b/review.yaml\nnew file mode 100644\nindex 0000000..e69de29\n"
+	const renamed = "diff --git a/review.json b/review.yaml\nsimilarity index 100%\nrename from review.json\nrename to review.yaml\n"
+	gone := "diff --git a/review.json b/review.json\ndeleted file mode 100644\n--- a/review.json\n+++ /dev/null\n@@ -1 +0,0 @@\n-{}\n"
 	goneYAML := strings.ReplaceAll(gone, "review.json", "review.yaml")
 	const left = " · ⚠️ review.yaml changes in this PR and applies after the merge; this review used `main`'s"
-	for _, c := range []struct{ name, raw, yaml, json, want string }{
-		{"moved", add("review.yaml") + gone, "profile: quiet", "", " · ⚠️ review.yaml and review.json change in this PR and apply after the merge; this review used `main`'s"},
-		{"broken", add("review.yaml"), "routes: [{name: a, when: riksy}]", "{}", " · ⚠️ review.yaml changes in this PR and applies after the merge; this review used `main`'s; the new one is broken: route a: when: undeclared reference to 'riksy' (did you mean 'risky'?) (line 1, column 1)"},
-		{"both deleted", goneYAML + gone, "", "", " · ⚠️ review.yaml and review.json change in this PR and apply after the merge; this review used `main`'s"},
-		{"json counts again", goneYAML, "", "{}", left + "; review.json counts then"},
-		{"json counts again, broken", goneYAML, "", "{", left + "; review.json, which then counts, is broken: unexpected end of JSON input"},
-		{"json counts again, wider", goneYAML, "", `{"max_parts":"auto"}`, left + "; review.json, which then counts, would review more of its files"},
-		{"deleted beside yaml", gone, "profile: quiet", "", " · ⚠️ review.json changes in this PR without effect: review.yaml overrides it"},
-		{"unreadable beside json", add("review.yaml"), "", "{}", left + "; the new one couldn't be read to check it"},
-		{"overridden", add("review.json"), "profile: quiet", "{}", " · ⚠️ review.json changes in this PR without effect: review.yaml overrides it"},
+	for _, c := range []struct{ name, raw, yaml, yml, json, want string }{
+		{"moved", add("review.yaml") + gone, "profile: quiet", "", "", " · ⚠️ review.yaml and review.json change in this PR and apply after the merge; this review used `main`'s"},
+		{"broken", add("review.yaml"), "routes: [{name: a, when: riksy}]", "", "{}", " · ⚠️ review.yaml changes in this PR and applies after the merge; this review used `main`'s; the new one is broken: route a: when: undeclared reference to 'riksy' (did you mean 'risky'?) (line 1, column 1); review.json no longer counts then"},
+		{"added beside json", add("review.yaml"), "profile: quiet", "", "{}", left + "; review.json no longer counts then"},
+		{"added beside yml and json", add("review.yaml"), "profile: quiet", "a: b", "{}", left + "; review.yml no longer counts then"},
+		{"added beside an edited yml", add("review.yaml") + edit("review.yml"), "profile: quiet", "a: b", "{}", left + "; review.yml changes without effect: review.yaml overrides it"},
+		{"edited beside json", edit("review.yaml"), "profile: quiet", "", "{}", left},
+		{"added empty", empty, review.EmptyFile, "", "{}", left + "; review.json no longer counts then"},
+		{"renamed", renamed, "{}", "", "", " · ⚠️ review.yaml and review.json change in this PR and apply after the merge; this review used `main`'s"},
+		{"yaml deleted, json edited, yml stays", goneYAML + edit("review.json"), "", "profile: quiet", "{}", left + "; review.yml counts then; review.json changes without effect: review.yml overrides it"},
+		{"both deleted", goneYAML + gone, "", "", "", " · ⚠️ review.yaml and review.json change in this PR and apply after the merge; this review used `main`'s"},
+		{"json counts again", goneYAML, "", "", "{}", left + "; review.json counts then"},
+		{"json counts again, broken", goneYAML, "", "", "{", left + "; review.json, which then counts, is broken: unexpected end of JSON input"},
+		{"json counts again, wider", goneYAML, "", "", `{"max_parts":"auto"}`, left + "; review.json, which then counts, would review more of its files"},
+		{"deleted beside yaml", gone, "profile: quiet", "", "", " · ⚠️ review.json changes in this PR without effect: review.yaml overrides it"},
+		{"unreadable beside json", add("review.yaml"), "", "", "{}", left + "; the new one couldn't be read to check it"},
+		{"both changed", add("review.yaml") + add("review.json"), "profile: quiet", "", "{}", left + "; review.json changes without effect: review.yaml overrides it"},
+		{"both changed, yaml broken", add("review.yaml") + add("review.json"), "a: [", "", "{}", left + "; the new one is broken: yaml: line 1: did not find expected node content; review.json changes without effect: review.yaml overrides it"},
+		{"both changed, yaml unreadable", add("review.yaml") + add("review.json"), "", "", "{}", left + "; the new one couldn't be read to check it; review.json changes without effect: review.yaml overrides it"},
+		{"overridden", add("review.json"), "profile: quiet", "", "{}", " · ⚠️ review.json changes in this PR without effect: review.yaml overrides it"},
 	} {
-		head := func(n ...string) string { return map[string]string{"review.yaml": c.yaml, "review.json": c.json}[n[0]] }
+		head := func(n ...string) string {
+			return map[string]string{"review.yaml": c.yaml, "review.yml": c.yml, "review.json": c.json}[n[0]]
+		}
 		if got := configNote(c.raw, "`main`'s", "PR", head, wider); got != c.want {
 			t.Errorf("%s: %q", c.name, got)
 		}

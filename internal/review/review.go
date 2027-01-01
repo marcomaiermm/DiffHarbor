@@ -330,7 +330,7 @@ type Input struct {
 	Ticket      string            // ticket.Lookup(): the linked issue, "" = none
 	Docs        []Doc             // knowledge.Lookup(): reference docs, in prompt order; none = nil
 	Parts       []string          // diff.Filter: one review and one verify pass each
-	Unread      []FileFacts       // Unread(): the changed files Parts have no lines of: a pass by path runs for them too
+	Files       []FileFacts       // ChangedFiles(): what conditions and passes by path go by, also files Parts don't have
 	Trusted     string            // TrustedContext()
 	Checks      []checks.Script   // the repo's own check scripts
 	Registries  []checks.Registry // the npm registries the installs read from
@@ -388,7 +388,7 @@ func Analyze(ctx context.Context, in Input) (Result, string, error) {
 	files := diff.Paths(whole)
 	lvl := Level(whole, files)
 	rm, verify := in.Settings.Models()
-	fs, err := in.Settings.Finders(NewFacts(whole, in.Unread, in.Risk, in.PR))
+	fs, err := in.Settings.Finders(NewFacts(whole, in.Files, in.Risk, in.PR))
 	if err != nil {
 		return Result{}, "", err
 	}
