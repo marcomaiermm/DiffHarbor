@@ -5,7 +5,7 @@ description: Every variable the server, the CI job and the CLI read.
 
 The server takes its settings from environment variables. With Docker Compose, put them in `.env` next to `compose.yml`, which hands them to the container. An older `compose.yml` may not list all of them. Then add the line from the current [`compose.example.yml`](https://github.com/marcomaiermm/DiffHarbor/blob/main/compose.example.yml).
 
-What a repo decides for itself is in [review.json](/reference/review-json/).
+What a repo decides for itself is in [review.yaml](/reference/review-json/).
 
 ## Forges
 
@@ -34,6 +34,7 @@ See [Models](/host/models/) for the defaults.
 | `AZURE_OPENAI_DEPLOYMENT_NAME_MAP` | Names of your deployments on Azure. |
 | `REVIEW_MODEL`, `VERIFY_MODEL` | The models that review and verify. |
 | `FALLBACK_MODEL`, `FALLBACK_VERIFY_MODEL` | The models that take over when the others fail. |
+| `ROUTE_MODELS` | Models a repo's [routes](/repo/routes/) may use although `REVIEW_MODEL` or `VERIFY_MODEL` is set, separated by commas. |
 | `MODEL_INVERSION` | `on` or a model. Lets another provider review what the review model's provider wrote. |
 
 ## Context

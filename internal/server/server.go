@@ -39,7 +39,7 @@ import (
 )
 
 var (
-	// Review decides on drafts (review.json's drafts). Turned to draft brings no new code: a running review finishes.
+	// Review decides on drafts (review.yaml's drafts). Turned to draft brings no new code: a running review finishes.
 	actions = map[string]bool{"opened": true, "synchronize": true, "reopened": true, "ready_for_review": true}
 	trusted = map[string]bool{"OWNER": true, "MEMBER": true, "COLLABORATOR": true}
 	// The code hosts the server takes webhooks from, at /webhook/<name>, and @bot in their comments.
@@ -498,7 +498,7 @@ func Serve(cfg Config) {
 			retryDrops(jobs.add)
 		}
 	}()
-	log.Println("diffharbor on :3000 with", cmp.Or(agent.Model, agent.Default()+" (unless review.json picks one)"))
+	log.Println("diffharbor on :3000 with", cmp.Or(agent.Model, agent.Default()+" (unless review.yaml picks one)"))
 	go func() {
 		if err := agent.Check(); err != nil {
 			log.Println(err) // not fatal: FALLBACK_MODEL serves until someone logs in

@@ -67,7 +67,7 @@ If you expected a finding that has no thread, it may be one of these:
 
 ## Settings Have No Effect
 
-`review.json` and the rules come from the base branch, so a change counts after the merge. If the file doesn't load, the review's footer says so. An unknown key is ignored without a message. The [schema](/repo/rules/#debugging) shows typos in your editor.
+`review.yaml` and the rules come from the base branch, so a change counts after the merge. If the file doesn't load, the review's footer says so. An unknown key is ignored without a message, but in a [route](/repo/routes/#debugging) it keeps the file from loading. If the repo has more than one settings file, only [the first](/reference/review-json/#file-names) counts, and the walkthrough says so. The [schema](/repo/rules/#debugging) shows typos in your editor.
 
 ## The Server Doesn't Start
 

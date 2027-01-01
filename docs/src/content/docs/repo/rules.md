@@ -11,7 +11,7 @@ DiffHarbor reads your rules from `.review/rules.md`. Write what to report and wh
 - Don't report missing docs on unexported functions.
 ```
 
-Settings go in `review.json`, in the root of the repo. See [review.json](/reference/review-json/).
+Settings go in `review.yaml`, in the root of the repo. See [review.yaml](/reference/review-json/).
 
 ## Files
 
@@ -20,7 +20,7 @@ Settings go in `review.json`, in the root of the repo. See [review.json](/refere
 | `.review/rules.md` | Your rules, in prose. |
 | `.review/skills/` | Review skills. |
 | `.review/checks.sh` | Your own checks. See [Checks](/repo/checks/). |
-| `review.json` | Settings. Every key is optional. |
+| `review.yaml` | Settings. Every key is optional. |
 
 DiffHarbor reads all of them from the base branch, so a PR can't change its own review. A change to them counts after the merge.
 
@@ -40,11 +40,9 @@ On GitHub, skills in `.review/skills/` of the repo `<owner>/.github` apply to al
 
 If your conventions are already written down, point to them:
 
-```json
-{
-  "rules": ["docs/conventions.md", "CONTRIBUTING.md"],
-  "skills": "docs/review-skills"
-}
+```yaml
+rules: [docs/conventions.md, CONTRIBUTING.md]
+skills: docs/review-skills
 ```
 
 `rules` takes up to 8 files, of which about 8,000 characters in total go into the prompt.
@@ -53,21 +51,23 @@ If your conventions are already written down, point to them:
 
 `packages` overrides settings for a part of the repo. It takes `min_severity`, `profile`, `design` and `tests`. The longest glob that matches wins:
 
-```json
-{
-  "packages": {
-    "apps/web": { "min_severity": "major", "profile": "quiet" },
-    "services/*": { "tests": false }
-  }
-}
+```yaml
+packages:
+  apps/web:
+    min_severity: major
+    profile: quiet
+  "services/*":
+    tests: false
 ```
 
 ## Debugging
 
-A `review.json` that doesn't load falls back to the defaults, and the review's footer says so. An unknown key, such as a typo, is ignored without a message.
+A `review.yaml` that doesn't load falls back to the defaults, and the review's footer says so. An unknown key, such as a typo, is ignored without a message, except in a [route](/repo/routes/).
 
-To see such mistakes in your editor, add the schema as the first key:
+To see such mistakes in your editor, name the schema in the first line:
 
-```json
-{ "$schema": "https://marcomaiermm.github.io/DiffHarbor/review.schema.json" }
+```yaml
+# yaml-language-server: $schema=https://marcomaiermm.github.io/DiffHarbor/review.schema.json
 ```
+
+In a `review.json`, that is the key `$schema` with the same address.

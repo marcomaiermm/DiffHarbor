@@ -28,7 +28,7 @@ Then add a webhook to the project or group:
 
 By default, all findings of a review arrive as one review, with one email. The summary is a note of its own.
 
-`GITLAB_FINDINGS=discussions` posts each finding on its own, with an email each. A repo can choose for itself with `gitlab_findings` in its `review.json`.
+`GITLAB_FINDINGS=discussions` posts each finding on its own, with an email each. A repo can choose for itself with `gitlab_findings` in its `review.yaml`.
 
 Give the bot an account of its own. If a person has draft comments on it when a review starts, the findings are posted one by one. Drafts written during the review are published with it.
 

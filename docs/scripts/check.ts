@@ -135,7 +135,7 @@ export function names(page: string, markdown: string, expected: Set<string>): st
 
 type Schema = { properties?: Record<string, Schema> };
 
-/** The keys of review.json, nested ones as `learnings.max`. */
+/** The keys of review.yaml, nested ones as `learnings.max`. */
 export const keys = ({ properties = {} }: Schema, prefix = ''): string[] =>
 	Object.entries(properties).flatMap(([key, schema]) => [prefix + key, ...keys(schema, `${prefix}${key}.`)]);
 

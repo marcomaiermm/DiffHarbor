@@ -3,7 +3,7 @@ title: Choosing What to Review
 description: Leave out files, drafts, branches and authors, and see which PRs DiffHarbor skips on its own.
 ---
 
-DiffHarbor reviews every PR into the default branch, when it opens and on every push. `review.json` narrows or widens that.
+DiffHarbor reviews every PR into the default branch, when it opens and on every push. `review.yaml` narrows or widens that.
 
 When DiffHarbor skips a PR because of its branch or author, the status is green and the walkthrough says why. `@<bot> review` reviews it anyway. A [draft](#drafts) gets neither a status nor a walkthrough until it is ready or someone asks.
 
@@ -11,8 +11,12 @@ When DiffHarbor skips a PR because of its branch or author, the status is green 
 
 `ignore` takes globs. A path without one takes its folder, and `!` takes paths back in:
 
-```json
-{ "ignore": ["drizzle/meta", "**/*.fixture.ts", "src/ui", "!src/ui/toast.tsx"] }
+```yaml
+ignore:
+  - drizzle/meta
+  - "**/*.fixture.ts"
+  - src/ui
+  - "!src/ui/toast.tsx"
 ```
 
 These files are left out of the diff that is reviewed. The agent can still open them to understand the rest, and a type check still reads the ones that changed code imports.
@@ -23,21 +27,21 @@ Lockfiles, generated files and build output are always left out. Code in `vendor
 
 PRs into another branch than the default one are skipped. Add branches with `base_branches`:
 
-```json
-{ "base_branches": ["develop", "release/*"] }
+```yaml
+base_branches: [develop, "release/*"]
 ```
 
 ## Choosing Authors
 
 On a public repo, list the people whose PRs are reviewed without asking:
 
-```json
-{ "authors": ["alice", "bob"] }
+```yaml
+authors: [alice, bob]
 ```
 
 A PR by anyone else is skipped, and none of its code runs until a maintainer asks for a review with `@<bot> review`. An empty list stands for nobody.
 
-A `review.json` that doesn't load counts as one without `authors`. For a limit that always holds, set `REVIEW_AUTHORS` on the server:
+A `review.yaml` that doesn't load counts as one without `authors`. For a limit that always holds, set `REVIEW_AUTHORS` on the server:
 
 ```ini
 REVIEW_AUTHORS=alice,bob

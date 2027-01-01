@@ -59,7 +59,7 @@ func Skip(path string) bool { return skipFile.MatchString(path) || vendored.Matc
 // Skipped tells which paths a review of raw leaves out: Skip's, but not a vendored file that raw patches. That is one
 // it changes without updating its package: an update also changes the version in the package's manifest, or the
 // list of all packages (Go, Composer). A vendored file it adds or deletes stays out.
-// An update of a package without a manifest (a C library's sources) counts as patches: review.json's ignore is for those.
+// An update of a package without a manifest (a C library's sources) counts as patches: review.yaml's ignore is for those.
 func Skipped(raw string) func(path string) bool {
 	var changed, updated []string // files, folders
 	EachFile(raw, func(p, f string) {
@@ -606,6 +606,59 @@ func OldRanges(f string) [][2]int {
 	return rs
 }
 
+// Head is a changed file by its header, and how many lines its diff adds and removes.
+type Head struct {
+	From, Path     string // From: its old path when it was renamed
+	Added, Removed int
+	New, Deleted   bool // New: no file was at Path before
+	Bare           bool // EachFile and EachDeleted pass over it: only renamed, binary, empty, with another mode, or a name that stays quoted (Unquote)
+}
+
+var (
+	headMoved   = regexp.MustCompile(`(?m)^(rename|copy) from (.+)\n(?:rename|copy) to (.+)$`)
+	headNew     = regexp.MustCompile(`(?m)^(?:new file mode .*|--- /dev/null)$`)
+	headDeleted = regexp.MustCompile(`(?m)^(?:deleted file mode .*|\+\+\+ /dev/null)$`)
+)
+
+// Heads lists every file of diff, as Unquote left it, Bare ones too. A name that stays quoted is given as it is.
+func Heads(diff string) []Head {
+	var hs []Head
+	name := func(s string) string {
+		if u, err := strconv.Unquote(s); err == nil && strings.HasPrefix(s, `"`) && strings.Contains(u, "\n") {
+			return u
+		}
+		return s // also one whose own first and last character is a quote: Unquote leaves only those with a newline
+	}
+	idx := fileStart.FindAllStringIndex(diff, -1)
+	for k, m := range idx {
+		f := diff[m[0]:]
+		if k+1 < len(idx) {
+			f = diff[m[0]:idx[k+1][0]]
+		}
+		head, hunks, lines := strings.Cut(f, "\n@@")
+		h := Head{New: headNew.MatchString(head), Deleted: headDeleted.MatchString(head), Bare: !lines || strings.Contains(head, "\n+++ \"")}
+		if p := headMoved.FindStringSubmatch(head); p != nil {
+			h.Path, h.New = name(p[3]), true
+			if p[1] == "rename" {
+				h.From = name(p[2])
+			}
+		} else { // one name twice: a/x b/x, or "a/x" "b/x"
+			both, _, _ := strings.Cut(head[len("diff --git "):], "\n")
+			h.Path = strings.TrimPrefix(name(both[:len(both)/2]), "a/")
+		}
+		for l := range strings.SplitSeq(hunks, "\n") {
+			switch {
+			case strings.HasPrefix(l, "+"):
+				h.Added++
+			case strings.HasPrefix(l, "-"):
+				h.Removed++
+			}
+		}
+		hs = append(hs, h)
+	}
+	return hs
+}
+
 // Overlap tells whether two diffs of the same file change lines close enough for git to see a conflict: their
 // hunks, context included, share a line. Both are read against their own base, so a base that moved shifts this.
 func Overlap(a, b [][2]int) bool {
@@ -677,9 +730,10 @@ func Bares(diff string) []Bare {
 
 // Unquote writes the paths git quotes in a diff's file headers as they are: git quotes a name with a byte past ASCII,
 // a quote, a backslash or a control character (`+++ "b/caf\303\251.go"`), and every reader of a diff takes "+++ b/" at
-// its word. A name with a newline stays quoted: no line could hold it.
+// its word. A name with a newline stays quoted: no line could hold it. The tab git puts after a name with a space in
+// it goes too; a name's own tab is inside the quotes.
 func Unquote(diff string) string {
-	if !strings.Contains(diff, `"`) {
+	if !strings.Contains(diff, `"`) && !strings.Contains(diff, "\t\n") {
 		return diff
 	}
 	lines := strings.SplitAfter(diff, "\n")
@@ -691,10 +745,21 @@ func Unquote(diff string) string {
 		case strings.HasPrefix(l, "@@"):
 			head = false
 		}
-		if !head || !strings.Contains(l, `"`) {
+		if !head {
 			continue
 		}
 		body, nl := strings.CutSuffix(l, "\n")
+		if strings.HasPrefix(l, "--- ") || strings.HasPrefix(l, "+++ ") {
+			if b, ok := strings.CutSuffix(body, "\t"); ok {
+				body, lines[i] = b, b
+				if nl {
+					lines[i] += "\n"
+				}
+			}
+		}
+		if !strings.Contains(body, `"`) {
+			continue
+		}
 		for _, pre := range []string{"diff --git ", "--- ", "+++ ", "rename from ", "rename to ", "copy from ", "copy to "} {
 			if rest, ok := strings.CutPrefix(body, pre); ok {
 				if u, ok := unquoted(rest, pre == "diff --git "); ok {

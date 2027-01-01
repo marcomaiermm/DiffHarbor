@@ -20,6 +20,9 @@ type basePR struct {
 
 func (p *basePR) File(_ string, names ...string) string {
 	p.asked = append(p.asked, "file "+strings.Join(names, ","))
+	if names[0] == "./empty.md" {
+		return review.EmptyFile
+	}
 	return "forge"
 }
 
@@ -51,7 +54,7 @@ func TestBaseFiles(t *testing.T) {
 	base := sh(`git init -q -b main
 git config uploadpack.allowFilter true; git config uploadpack.allowAnySHA1InWant true
 mkdir -p .review/skills/x a/b link
-echo root > AGENTS.md; ln -s AGENTS.md CLAUDE.md; echo check > .review/checks.sh; echo skill > .review/skills/x/SKILL.md
+echo root > AGENTS.md; : > empty.md; ln -s AGENTS.md CLAUDE.md; echo check > .review/checks.sh; echo skill > .review/skills/x/SKILL.md
 echo nested > a/b/AGENTS.md; echo claude > a/CLAUDE.md; ln -s ../AGENTS.md link/AGENTS.md
 git add .; git commit -q -m base; git rev-parse HEAD`)
 	head := sh(`git checkout -q -b pr; echo evil > .review/checks.sh; echo evil > a/b/AGENTS.md; echo x > a/b/c.go
@@ -71,6 +74,8 @@ git add .; git commit -q -m pr; git rev-parse HEAD`)
 		{[]string{"nope"}, "", ""},
 		{[]string{"CLAUDE.md"}, "forge", "file CLAUDE.md"}, // a link: the forge follows it
 		{[]string{"./AGENTS.md"}, "forge", "file ./AGENTS.md"},
+		{[]string{"empty.md"}, "", ""}, // no script, no rules
+		{[]string{"./empty.md"}, "", "file ./empty.md"},
 	} {
 		p.asked = nil
 		if got := b.File(c.names...); got != c.want || strings.Join(p.asked, ";") != c.ask {

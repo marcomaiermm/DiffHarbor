@@ -29,8 +29,8 @@ import (
 const maxTools = 15
 
 // Matrix is the default review, verify and further-pass model per provider, in order of preference, and what its passes
-// authenticate with. Without REVIEW_MODEL or review.json the first provider with credentials reviews and the next
-// one is the fallback. A review model's provider here also sets its verify model unless VERIFY_MODEL or review.json
+// authenticate with. Without REVIEW_MODEL or review.yaml the first provider with credentials reviews and the next
+// one is the fallback. A review model's provider here also sets its verify model unless VERIFY_MODEL or review.yaml
 // name one. A provider not listed authenticates with KeyEnv alone.
 var Matrix = []Provider{
 	{Name: "openai", Review: "openai/gpt-6.1-terra:high", Verify: "openai/gpt-6-luna:high", Second: "openai/gpt-6-luna:high", Login: true, Proxy: true}, // verify at high: low dropped 7% of valid findings, high 1%
@@ -54,7 +54,7 @@ var Matrix = []Provider{
 // Provider is a Matrix row.
 type Provider struct {
 	Name, Review, Verify string
-	Second               string     // review.json's further passes that name no model: another model finds other defects
+	Second               string     // review.yaml's further passes that name no model: another model finds other defects
 	Need                 [][]string // the env a pass needs: all of one set; nil = KeyEnv
 	Opt                  []string   // the env a pass also gets when set
 	Login                bool       // the ChatGPT login (`diffharbor login`) stands in for the key
@@ -83,9 +83,9 @@ func (p Provider) keyed() bool {
 var (
 	// NoFallback stops passes from moving to a fallback: a dry run uses the configured model only.
 	NoFallback bool
-	// Model is REVIEW_MODEL: set, it wins over review.json's review_model. Without ":level" the level is routed per PR.
+	// Model is REVIEW_MODEL: set, it wins over review.yaml's review_model. Without ":level" the level is routed per PR.
 	Model string
-	// VerifyModel is VERIFY_MODEL (or review.json's verify_model) verifies the findings: a small model does,
+	// VerifyModel is VERIFY_MODEL (or review.yaml's verify_model) verifies the findings: a small model does,
 	// reviews stay on REVIEW_MODEL.
 	VerifyModel string
 	// FallbackModel is FALLBACK_MODEL (provider/id[:level], key in KeyEnv; unset = the next provider in Matrix) takes over passes
@@ -93,9 +93,12 @@ var (
 	// deepseek-flash has no medium: Pi rounds it up to high.
 	FallbackModel string
 	// Inversion is MODEL_INVERSION: "on" or a model (provider/id[:level], the one Invert switches to) turns model
-	// inversion on where review.json doesn't turn it off. Unset or "off": only where review.json turns it on, to the
+	// inversion on where review.yaml doesn't turn it off. Unset or "off": only where review.yaml turns it on, to the
 	// first other maker in Matrix.
 	Inversion string
+	// RouteModels is ROUTE_MODELS: what a repo's routes may pick although REVIEW_MODEL or VERIFY_MODEL is set. One
+	// without ":level" allows every level.
+	RouteModels []string
 	// FallbackVerifyModel is FALLBACK_VERIFY_MODEL, the fallback for the verify pass.
 	FallbackVerifyModel string
 	secretVar           = regexp.MustCompile(`KEY|SECRET|TOKEN`)
@@ -281,7 +284,7 @@ func proxies(ctx context.Context, sb *proc.Sandbox, f string) error {
 	return sb.WriteFile(ctx, f, b)
 }
 
-// Default is the review model when neither REVIEW_MODEL nor review.json names one: the first provider in Matrix
+// Default is the review model when neither REVIEW_MODEL nor review.yaml names one: the first provider in Matrix
 // with credentials. With none it's the first, whose pass then says which key is missing.
 func Default() string {
 	for _, r := range Matrix {
@@ -350,6 +353,12 @@ func splitModel(m string) (base, lvl string, fixed bool) {
 		return m[:i], m[i+1:], true
 	}
 	return m, "", false
+}
+
+// RouteMay reports whether a repo's route may run model where the server sets pinned ("" = it sets none).
+func RouteMay(model, pinned string) bool {
+	base, _, _ := splitModel(model)
+	return pinned == "" || slices.Contains(RouteModels, model) || slices.Contains(RouteModels, base)
 }
 
 // reviewLevel resolves the pass level against REVIEW_MODEL's fixed ":level".

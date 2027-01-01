@@ -21,7 +21,7 @@ Content-Type: application/json
 | Field | Meaning |
 | --- | --- |
 | `version` | The version of the contract. Answer `400` to one you don't know. |
-| `refs` | Links the PR names, and pages the repo's `review.json` names for this source. |
+| `refs` | Links the PR names, and pages the repo's `review.yaml` names for this source. |
 | `entities` | The names, each of the kind `symbol`, `path` or `config`. `hop` is the distance from the diff, and `0` is the diff itself. |
 | `max_chars` | How long the text of a section may be. |
 

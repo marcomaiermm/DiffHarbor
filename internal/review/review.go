@@ -330,7 +330,7 @@ type Input struct {
 	Ticket      string            // ticket.Lookup(): the linked issue, "" = none
 	Docs        []Doc             // knowledge.Lookup(): reference docs, in prompt order; none = nil
 	Parts       []string          // diff.Filter: one review and one verify pass each
-	Deleted     []string          // the deleted files' paths, which Parts only name: a pass by path runs for them too
+	Files       []FileFacts       // ChangedFiles(): what conditions and passes by path go by, also files Parts don't have
 	Trusted     string            // TrustedContext()
 	Checks      []checks.Script   // the repo's own check scripts
 	Registries  []checks.Registry // the npm registries the installs read from
@@ -342,12 +342,13 @@ type Input struct {
 	Near        map[string]bool   // a push's review: the "path:line" it touched. Fresh's drop then runs before verify too, on the reviewer's line and severity
 	Settings    Settings
 	Risk        diff.Risk     // the host's class of the whole PR diff: a pass with when "risky" runs on a risky one only
+	PR          PRFacts       // what a condition of review.yaml may read of the PR
 	Guide       bool          // ask for Result.Flow and Decisions
 	PriorFlow   []Step        // with Guide: the last full review's reading order, which the new one keeps where it fits
 	Step        func(string)  // told how far the review is, from several parts at once; nil: nobody watches
 	repros      *atomic.Int32 // the repro tests this review ran, of maxRepros
 	reproSlot   chan struct{} // one repro runs at a time: parts share the checkout
-	split       bool          // and with Guide for Result.Split: the PR reaches review.json's suggest_split
+	split       bool          // and with Guide for Result.Split: the PR reaches review.yaml's suggest_split
 	other       bool          // another finder than the first: findingsSchema
 	settledAt   int           // from here on Addressed holds what the settle pass called fixed (splitPrior)
 }
@@ -387,8 +388,10 @@ func Analyze(ctx context.Context, in Input) (Result, string, error) {
 	files := diff.Paths(whole)
 	lvl := Level(whole, files)
 	rm, verify := in.Settings.Models()
-	lines := diff.Changed(whole)
-	fs := in.Settings.Finders(lines, append(slices.Clone(in.Deleted), files...), in.Risk.Class == "risky")
+	fs, err := in.Settings.Finders(NewFacts(whole, in.Files, in.Risk, in.PR))
+	if err != nil {
+		return Result{}, "", err
+	}
 	in.split = in.Settings.SuggestsSplit(whole)
 	models := make([]string, len(fs))
 	for k := range fs {
@@ -520,6 +523,9 @@ func Analyze(ctx context.Context, in Input) (Result, string, error) {
 	}
 	if err == nil && in.Guide {
 		addBrief(ctx, in, ps, &r, cmp.Or(agent.VerifyFor(rm), vm))
+	}
+	if why := in.Settings.RouteNote(); why != "" {
+		tag += " · " + why
 	}
 	if why := in.Settings.Inversion(); why != "" {
 		tag += " · " + why // the reviewer isn't the default's: say why
@@ -1095,7 +1101,7 @@ func (c Comment) Same(o Comment) bool {
 
 // designed settles a pass's findings with a kind. A follow-up has no fix to click. A design finding is always minor,
 // what it cites on a line of the body for the verifier and the reader. One that cites nothing is an ordinary finding:
-// the verifier wants its failing input. Those of a file with review.json's design "off" go.
+// the verifier wants its failing input. Those of a file with review.yaml's design "off" go.
 func designed(cs []Comment, cfg Settings) []Comment {
 	for i := range cs {
 		c := &cs[i]

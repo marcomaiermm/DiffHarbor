@@ -1,5 +1,5 @@
 // Package knowledge finds the doc sections that mention what a PR changes and hands them to the review as reference
-// material. The server asks the adapters the repo's review.json names, before the model runs: the model never
+// material. The server asks the adapters the repo's review.yaml names, before the model runs: the model never
 // searches docs and holds no token for them.
 package knowledge
 
@@ -35,7 +35,7 @@ type Entity struct {
 type Request struct {
 	Version  int      `json:"version"`
 	Repo     string   `json:"repo"`     // "owner/name"
-	Refs     []string `json:"refs"`     // URLs the PR names, and review.json's refs for this adapter: data, never fetched by the core
+	Refs     []string `json:"refs"`     // URLs the PR names, and review.yaml's refs for this adapter: data, never fetched by the core
 	Entities []Entity `json:"entities"` // at most maxEntities, in a fixed order
 	MaxChars int      `json:"max_chars"`
 }
@@ -77,7 +77,7 @@ type Env struct {
 	Redact           func(string) string    // forge.Redact: on all that goes into the prompt
 }
 
-// Lookup asks the adapters picks name (review.json's "name" or "name:ref") and returns the sections to read, in
+// Lookup asks the adapters picks name (review.yaml's "name" or "name:ref") and returns the sections to read, in
 // prompt order. An adapter's error or timeout costs what that adapter didn't return yet, no more.
 func Lookup(ctx context.Context, env Env, picks []string) []review.Doc {
 	remotes, err := Remotes(env.Owner) // main checked the env

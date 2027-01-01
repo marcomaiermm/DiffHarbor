@@ -223,7 +223,7 @@ func askModel(ctx context.Context, l *localServer) (string, error) {
 }
 
 // picked is env and the models of its providers ps, for the review and its fallback, the verify passes too, which a
-// review.json could name else: the keys stored before and a login stay, but the code goes only where the person said.
+// review.yaml could name else: the keys stored before and a login stay, but the code goes only where the person said.
 func picked(env map[string]string, ps ...agent.Provider) map[string]string {
 	first, next := ps[0], ps[min(1, len(ps)-1)]
 	out := map[string]string{

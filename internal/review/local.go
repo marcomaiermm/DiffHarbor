@@ -1,6 +1,7 @@
 package review
 
 import (
+	"cmp"
 	"context"
 	"diffharbor/internal/agent"
 	"diffharbor/internal/checks"
@@ -209,7 +210,7 @@ const (
 )
 
 // Local reviews d, the diff Unbundle made in sb, like a PR of its commits. learnings gives the learnings and decline
-// lines of the repo for review.json's settings: the server's, as for its PRs. e is what the last review left; step, if
+// lines of the repo for review.yaml's settings: the server's, as for its PRs. e is what the last review left; step, if
 // not nil, gets each step as it starts.
 func Local(ctx context.Context, sb *proc.Sandbox, d string, learnings func(Learnings) (string, string), e Earlier, step func(string)) (Result, Carry, string, error) {
 	if err := sb.Pin(); err != nil {
@@ -223,25 +224,35 @@ func Local(ctx context.Context, sb *proc.Sandbox, d string, learnings func(Learn
 	return local(ctx, Input{Sandbox: sb, Commits: Messages(ctx, sb)}, sb.Repo(), d, root.ReadFile, false, learnings, e, step)
 }
 
-// local reviews raw, the diff of the checkout dir, with in's Sandbox, Title, Commits and Closed and the review.json,
+// local reviews raw, the diff of the checkout dir, with in's Sandbox, Title, Commits and Closed and the review.yaml,
 // rules, skills and check scripts of dir; read reads its files. learnings, if not nil, gives the learnings and decline
 // lines to follow. e and step are Local's, the zero ones for a review on its own.
 func local(ctx context.Context, in Input, dir, raw string, read func(string) ([]byte, error), large bool, learnings func(Learnings) (string, string), e Earlier, step func(string)) (Result, Carry, string, error) {
 	var c Carry
 	sb := in.Sandbox
-	b, _ := read("review.json")
-	cfg, err := LoadSettings(string(b))
-	if err != nil {
-		return Result{}, c, "", fmt.Errorf("review.json: %w", err)
-	}
-	rules := cfg.ReadRules(func(names ...string) string {
+	first := func(names ...string) string {
 		for _, n := range names {
 			if b, err := read(n); err == nil {
 				return string(b)
 			}
 		}
 		return ""
+	}
+	cfg, src, err := ReadSettings(func(names ...string) string {
+		for _, n := range names {
+			if b, err := read(n); err == nil {
+				return cmp.Or(string(b), EmptyFile)
+			}
+		}
+		return ""
 	})
+	if err != nil {
+		return Result{}, c, "", fmt.Errorf("%s: %w", src.Name, err)
+	}
+	if n := src.Note(); n != "" {
+		log.Println("review:", n)
+	}
+	rules := cfg.ReadRules(first)
 	for _, d := range cfg.SkillPaths() {
 		if rd := filepath.Join(dir, d); proc.Exists(rd) { // -L: symlinked dev skills become real copies, as from the API
 			skills := filepath.Join(sb.Dir, "skills") // the job's user's, as is the copy
@@ -259,7 +270,7 @@ func local(ctx context.Context, in Input, dir, raw string, read func(string) ([]
 			in.Checks = append(in.Checks, checks.Script{Name: p, File: f})
 		}
 	}
-	in.Risk = diff.Classify(raw) // the whole diff, before review.json's ignore
+	in.Risk = diff.Classify(raw) // the whole diff, before review.yaml's ignore
 	log.Printf("review: risk %s", in.Risk)
 	patches := diff.PatchIDs(raw)
 	var only map[string]bool
@@ -308,6 +319,10 @@ func local(ctx context.Context, in Input, dir, raw string, read func(string) ([]
 	if only != nil && len(parts) == 0 { // a rebase, or only files a review leaves out
 		return Result{Comments: []Comment{}}, c, "", nil
 	}
+	in.Files = ChangedFiles(raw, only, cfg.Ignored)
+	if cfg, err = cfg.Routed(NewFacts(strings.Join(parts, ""), in.Files, in.Risk, in.PR)); err != nil {
+		return Result{}, c, "", err
+	}
 	in.Step = step
 	if c.Incremental {
 		in.step(StepChanged, c.Files, strings.Count("\n"+raw, "\ndiff --git ")) // deletions count too
@@ -317,7 +332,7 @@ func local(ctx context.Context, in Input, dir, raw string, read func(string) ([]
 	if in.Agent == nil { // else a test's
 		in.Agent = agent.Pi{}
 	}
-	in.Parts, in.Deleted, in.Trusted, in.Settings = parts, diff.Deleted(raw), TrustedContext(rules, learned, declined), cfg
+	in.Parts, in.Trusted, in.Settings = parts, TrustedContext(rules, learned, declined), cfg
 	r, stats, err := Analyze(ctx, in)
 	if err != nil {
 		return r, c, stats, err

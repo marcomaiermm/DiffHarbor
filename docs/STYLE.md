@@ -63,7 +63,7 @@ Tabs are the only component. Another one fails the build until it has a Markdown
 ## A new setting
 
 - A variable goes into `reference/environment.md` ✓ (what `compose.example.yml` lists is checked) and is explained on its Host page.
-- A key of `review.json` goes into `public/review.schema.json` and `reference/review-json.md` ✓.
+- A key of `review.yaml` goes into `public/review.schema.json` and `reference/review-json.md` ✓.
 
 ## Commands
 

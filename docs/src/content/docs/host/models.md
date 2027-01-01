@@ -40,7 +40,17 @@ Without a level, DiffHarbor picks one per PR. That is `low` for small diffs and 
 
 Other providers that Pi knows work too, such as Google. Add their key, here `GEMINI_API_KEY`, to the service's `environment` in `compose.yml`, and name the model. The PR's code can read such a key during a review. See [Security](/host/security/#what-pr-code-can-reach).
 
-A repo can set `review_model` and `verify_model` in its `review.json`. They count only where the server sets none, and the server needs the provider's key.
+A repo can set `review_model` and `verify_model` in its `review.yaml`. They count only where the server sets none, and the server needs the provider's key.
+
+A repo's [routes](/repo/routes/) choose models for some PRs only. Where you set `REVIEW_MODEL` or `VERIFY_MODEL`, list the models that routes may use all the same:
+
+```ini
+ROUTE_MODELS=anthropic/claude-opus-5-5,openai/gpt-6-luna:high
+```
+
+A model without a level allows every level. `REVIEW_MODEL` limits the models that review, and `VERIFY_MODEL` only the one that verifies.
+
+A route's model that isn't in the list is left out, and the review's footer says so. The PR then gets the model it would have without the route, which [model inversion](#model-inversion) can change. With a number in the route's `passes`, every pass uses that model. In a list, an extra pass whose model isn't allowed, or that names none, takes the cheaper model of that provider.
 
 ## AWS Bedrock
 

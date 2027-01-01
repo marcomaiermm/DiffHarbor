@@ -37,7 +37,7 @@ func posts(full bool, r review.Result, threads []forge.Thread, lines map[string]
 	return full || len(inline)+len(outside) > 0
 }
 
-// Review reviews the event's PR on f; profile is `@bot review <profile>`'s, over the description's and review.json's.
+// Review reviews the event's PR on f; profile is `@bot review <profile>`'s, over the description's and review.yaml's.
 //
 //nolint:gocognit,gocyclo // one job step by step, each step a few lines
 func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) (err error) {
@@ -55,8 +55,7 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	}
 	pr, sha := e.PullRequest, e.PullRequest.Head.SHA
 	manual := e.Action == "manual" || e.Action == "large"
-	baseJSON := p.File(pr.Base.SHA, "review.json")
-	cfg, cfgErr := review.LoadSettings(baseJSON)
+	cfg, cfgSrc, cfgErr := review.ReadSettings(func(n ...string) string { return p.File(pr.Base.SHA, n...) })
 	profile = cmp.Or(profile, bodyProfile(pr.Body))
 	cfg.Override = profile
 	p.Configure(cfg)
@@ -64,7 +63,7 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	// A draft's push reads the walkthrough only under opt_in, for whether someone asked.
 	if pr.Draft && !cfg.ReviewsDraft(manual, cfg.Drafts == "opt_in") {
 		if manual { // drafts: off, asked anyway: say why nothing comes
-			return p.Reply("⏭️ Drafts get no review in this repo (`drafts` in review.json). Mark the PR ready for review for one.\n\n" + forge.Mark)
+			return p.Reply("⏭️ Drafts get no review in this repo (`drafts` in " + cfgSrc.Name + "). Mark the PR ready for review for one.\n\n" + forge.Mark)
 		}
 		return nil // ready_for_review brings the review
 	}
@@ -80,7 +79,7 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	}
 	// Only under opt_in: a later switch to it doesn't start reviewing drafts asked about before.
 	s.State.Drafts = s.State.Drafts || pr.Draft && manual && cfg.Drafts == "opt_in" // kept by the walkthrough's first write below
-	// Like a bot author: green, and `@app review` still reviews. A broken review.json reviews, its note says why.
+	// Like a bot author: green, and `@app review` still reviews. A broken review.yaml reviews, its note says why.
 	if !manual && cfgErr == nil && !cfg.Reviews(pr.Base.Ref, e.Repository.DefaultBranch) {
 		s.Write(fmt.Sprintf("⏭️ **Review skipped:** base branch `%s` is not the default branch or in `base_branches`. For a review, %s.", pr.Base.Ref, again(f)), "")
 		p.Status(sha, "success", "Skipped: base branch")
@@ -94,7 +93,7 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 		return nil
 	}
 	// Someone else's PR runs none of its code until a maintainer asks: only they can (trusted comments). Both lists
-	// hold where set, so a repo's review.json narrows the server's, never widens it.
+	// hold where set, so a repo's review.yaml narrows the server's, never widens it.
 	login, on, list := pr.User.Login, cmp.Or(e.Forge, "github"), ""
 	switch {
 	case !listed(ReviewAuthors, on, login):
@@ -136,6 +135,9 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 			s.Write(fmt.Sprintf("⏹️ Review of `%s` stopped.", sha[:7]), "")
 			p.Status(sha, "error", "Review stopped")
 			err = nil
+		case errors.As(err, new(*review.ConditionError)): // pushing again helps only once it is fixed on the base branch
+			s.Write(fmt.Sprintf("⚠️ Review of `%s` failed: a condition in %s: %s", sha[:7], cfgSrc.Name, text.OneLine(err.Error(), 200)), "")
+			p.Status(sha, "error", "Review failed: a condition in "+cfgSrc.Name)
 		case err != nil:
 			s.Write(fmt.Sprintf("⚠️ Review of `%s` failed. Push again or %s.", sha[:7], again(f)), "")
 			p.Status(sha, "error", "Review failed")
@@ -183,7 +185,7 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 		}
 	}
 	outline := diff.Analyze(raw)
-	class := diff.Classify(raw) // the whole diff: review.json's ignore list hides no file from it
+	class := diff.Classify(raw) // the whole diff: review.yaml's ignore list hides no file from it
 	sp.Risk = &class
 	log.Printf("%s %s risk %s", key, sha[:7], class)
 	s.Outline = &outline
@@ -203,16 +205,19 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 		return len(slices.DeleteFunc(diff.Paths(strings.Join(ps, "")), func(f string) bool { return slices.Contains(rest, f) }))
 	}
 	used, word := "`"+pr.Base.Ref+"`'s", "PR"
-	if cfgErr != nil || strings.TrimSpace(baseJSON) == "" {
+	if cfgErr != nil || strings.TrimSpace(cfgSrc.Text) == "" {
 		used = "the defaults"
 	}
 	if e.Forge == "gitlab" {
 		word = "MR"
 	}
 	// in the walkthrough: a review that posts nothing, or has nothing to review, still says it
-	cfgNote := configNote(raw, used, word, func() string { return p.File(sha, "review.json") }, func(h review.Settings) bool {
+	cfgNote := configNote(raw, used, word, func(n ...string) string { return p.File(sha, n...) }, func(h review.Settings) bool {
 		return len(omitted) > 0 && covered(h.Ignored, h.Parts(s.State.Large)) > covered(cfg.Ignored, cfg.Parts(s.State.Large))
 	})
+	if n := cfgSrc.Note(); n != "" {
+		cfgNote = " · ⚠️ " + n + cfgNote
+	}
 	if strings.TrimSpace(d) == "" {
 		log.Println(key, "nothing to review")
 		desc = "Nothing to review"
@@ -221,6 +226,14 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 		s.Write("", footer(fmt.Sprintf("Reviewed up to `%s` · nothing to review%s", sha[:7], cfgNote)))
 		return nil
 	}
+
+	// before any pass: each takes its model from cfg
+	changed := review.ChangedFiles(raw, only, cfg.Ignored)
+	facts := review.PRFacts{Draft: pr.Draft, Author: pr.User.Login, Base: pr.Base.Ref, Fork: pr.Head.Repo.ID != e.Repository.ID}
+	if cfg, err = cfg.Routed(review.NewFacts(d, changed, class, facts)); err != nil {
+		return err
+	}
+	sp.Route = cfg.Route()
 
 	threads, err := p.Threads()
 	if err != nil {
@@ -294,7 +307,7 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	tid, tk = tickets.ID, tickets.Section
 	if own {
 		regs, _ = checks.Registries(e.Owner()) // main checked them
-		// what a doc says reaches the PR's comments: private repos only unless review.json opts in. Before Analyze:
+		// what a doc says reaches the PR's comments: private repos only unless review.yaml opts in. Before Analyze:
 		// docs reads the checkout as the merge base left it, its checks run the PR's code there.
 		if picks := cfg.KnowledgeFor(prFiles); len(picks) > 0 && (e.Private() || cfg.KnowledgePublic) {
 			docs = knowledge.Lookup(ctx, knowledge.Env{
@@ -327,8 +340,8 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	}
 	sp.stage("analyze")
 	r, stats, err := review.Analyze(ctx, review.Input{
-		Agent: agent.Pi{}, Sandbox: sb, Title: forge.Redact(pr.Title), Body: forge.Redact(pr.Body), Commits: commits, Ticket: tk, Docs: docs, Parts: parts, Deleted: diff.Deleted(raw),
-		Trusted: review.TrustedContext(rules, readLearnings(e.Owner(), e.Repo(), cfg.Learnings), readDeclined(e.Repo(), cfg.Learnings)), Checks: scripts, Registries: regs, Prior: prior, Addressed: addressed, Closed: closed, Noted: s.State.Noted(), Near: near, Settings: cfg, Risk: class,
+		Agent: agent.Pi{}, Sandbox: sb, Title: forge.Redact(pr.Title), Body: forge.Redact(pr.Body), Commits: commits, Ticket: tk, Docs: docs, Parts: parts, Files: changed,
+		Trusted: review.TrustedContext(rules, readLearnings(e.Owner(), e.Repo(), cfg.Learnings), readDeclined(e.Repo(), cfg.Learnings)), Checks: scripts, Registries: regs, Prior: prior, Addressed: addressed, Closed: closed, Noted: s.State.Noted(), Near: near, Settings: cfg, Risk: class, PR: facts,
 		Guide:     guide && only == nil, // an incremental review sees a few files: the last full one's reading order stays
 		PriorFlow: last.Flow,
 	})
@@ -360,7 +373,7 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	forge.Prune(p, threads, fixed) // before Post: a finding back at a resolved one's line keeps its prompt
 	post := r
 	rm, vm := cfg.Models()
-	// A run is stamped with the configured models: after a fallback, or for a finding of a later review.json
+	// A run is stamped with the configured models: after a fallback, or for a finding of a later review.yaml
 	// pass, they are not its own; per-pass models would need the agent to report them.
 	post.Run = forge.Stamp(forge.Run{Version: cmp.Or(Version, "dev"), Review: rm, Verify: vm, SHA: sha[:min(len(sha), 12)]})
 	var reopened int
@@ -392,7 +405,7 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 		kind += " · profile " + profile
 	}
 	if cfgErr != nil {
-		kind += " · ⚠️ review.json ignored: " + text.OneLine(cfgErr.Error(), 120)
+		kind += " · ⚠️ " + cfgSrc.Name + " ignored: " + text.OneLine(cfgErr.Error(), 120)
 	}
 	n := 0
 	lines := diff.NewLines(raw)
@@ -580,11 +593,11 @@ func (b baseFiles) File(names ...string) string {
 					return s
 				}
 			}
-			return b.p.File(b.sha, names...)
+			return forge.Text(b.p.File(b.sha, names...))
 		}
 		return ""
 	}
-	return b.p.File(b.sha, names...)
+	return forge.Text(b.p.File(b.sha, names...))
 }
 
 // NestedRules is forge.PR's NestedRules at the base: AGENTS.md, else CLAUDE.md, in each dir above files.
@@ -624,34 +637,91 @@ func (b baseFiles) Skills(dirs []string, dst string) {
 	b.p.Skills(b.sha, dirs, dst)
 }
 
-// configNote is the walkthrough's note on a PR whose diff (raw) adds, changes or deletes review.json: the review read
-// the base branch's (used: "`main`'s" or "the defaults"), so the change applies after the merge. The head's version
-// (read only then) that doesn't load says why, before it's merged. wider: the head's settings would read more files.
-func configNote(raw, used, word string, head func() string, wider func(review.Settings) bool) string {
-	deleted := slices.Contains(diff.Deleted(raw), "review.json")
-	if !deleted && !slices.Contains(diff.Paths(raw), "review.json") {
+// configNote is the walkthrough's note on a PR whose diff (raw) adds, changes or deletes a settings file: the review
+// read the base branch's (used: "`main`'s" or "the defaults"), so the change applies after the merge. The head's
+// version (read only then) that doesn't load says why, before it's merged. One that another file there overrides never
+// applies, changed by the same PR or not. wider: the head's settings would read more files.
+func configNote(raw, used, word string, head func(...string) string, wider func(review.Settings) bool) string {
+	there := map[string]bool{} // the changed settings files: whether one is still there
+	added := map[string]bool{}
+	for _, h := range diff.Heads(raw) {
+		if _, seen := there[h.From]; h.From != "" && !seen { // seen: another file may have taken its place
+			there[h.From] = false
+		}
+		there[h.Path], added[h.Path] = !h.Deleted, h.New
+	}
+	var names, left []string // those changed, and those of them still there
+	for _, n := range review.SettingsFiles {
+		if is, changed := there[n]; changed {
+			names = append(names, n)
+			if is {
+				left = append(left, n)
+			}
+		}
+	}
+	if len(names) == 0 {
 		return ""
 	}
-	note := fmt.Sprintf(" · ⚠️ review.json changes in this %s and applies after the merge; this review used %s", word, used)
-	if deleted {
+	change := func(names []string) (string, string) {
+		if len(names) > 1 {
+			return strings.Join(names, " and ") + " change", "apply"
+		}
+		return names[0] + " changes", "applies"
+	}
+	h, src, err := review.ReadSettings(head)
+	pos := func(n string) int { return slices.Index(review.SettingsFiles, n) }
+	if src.Text != "" && pos(src.Name) < pos(names[0]) {
+		what, _ := change(names)
+		return fmt.Sprintf(" · ⚠️ %s in this %s without effect: %s overrides it", what, word, src.Name)
+	}
+	// one still there has a text, EmptyFile at least: without it, that is a failed read
+	unread := len(left) > 0 && (src.Text == "" || pos(src.Name) > pos(left[0]))
+	winner := src.Name
+	if unread {
+		winner = left[0]
+	}
+	loses := func(n string) bool { return slices.Contains(left, n) && pos(n) > pos(winner) }
+	over := ""
+	if lost := slices.DeleteFunc(slices.Clone(left), func(n string) bool { return !loses(n) }); len(lost) > 0 {
+		names = slices.DeleteFunc(names, loses)
+		what, _ := change(lost)
+		over = "; " + what + " without effect: " + winner + " overrides it"
+	}
+	if added[winner] { // the file that counted until now, if the PR leaves it as it is
+		was := slices.IndexFunc(review.SettingsFiles, func(n string) bool {
+			_, changed := there[n]
+			return changed && !added[n] || !changed && slices.Contains(src.Ignored, n)
+		})
+		if was >= 0 {
+			n := review.SettingsFiles[was]
+			if _, changed := there[n]; !changed {
+				over += "; " + n + " no longer counts then"
+			}
+		}
+	}
+	what, applies := change(names)
+	note := fmt.Sprintf(" · ⚠️ %s in this %s and %s after the merge; this review used %s", what, word, applies, used)
+	the := "the new one"
+	switch {
+	case unread:
+		return note + "; the new one couldn't be read to check it" + over
+	case src.Text == "": // none is left
 		return note
+	case !slices.Contains(names, src.Name): // with the one before it deleted, another file counts
+		the = src.Name + ", which then counts,"
 	}
-	// a file in the diff with a +++ line has content: "" is a failed read
-	// A review.json the PR empties reads as unreadable too; rare, the File API would need an error to tell
-	h := head()
-	if h == "" {
-		return note + "; the new one couldn't be read to check it"
-	}
-	switch h, err := review.LoadSettings(h); {
+	switch {
 	case err != nil:
-		note += "; the new one is broken: " + text.OneLine(err.Error(), 120)
+		note += "; " + the + " is broken: " + text.OneLine(err.Error(), 120)
 	case wider(h):
-		note += "; the new one would review more of its files"
+		note += "; " + the + " would review more of its files"
+	case the != "the new one":
+		note += "; " + src.Name + " counts then"
 	}
-	return note
+	return note + over
 }
 
-// greenPR is a PR whose failed statuses post as success, their description unchanged: review.json's allow_failure.
+// greenPR is a PR whose failed statuses post as success, their description unchanged: review.yaml's allow_failure.
 // GitLab counts the status as a job of the pipeline, and neither forge's status takes an allow_failure of its own.
 type greenPR struct{ forge.PR }
 
@@ -696,7 +766,7 @@ func GiveUp(f forge.Forge, e *forge.Event, tries int) error {
 		return err
 	}
 	sha := e.PullRequest.Head.SHA
-	cfg, _ := review.LoadSettings(p.File(e.PullRequest.Base.SHA, "review.json")) // broken: the defaults
+	cfg, _, _ := review.ReadSettings(func(n ...string) string { return p.File(e.PullRequest.Base.SHA, n...) }) // broken: the defaults
 	p = allowFailure(p, cfg)
 	err = s.Post(fmt.Sprintf("⚠️ Review of `%s` not retried: the server stopped during each of its last %d tries, "+
 		"maybe the PR's tests or checks ran out of memory. Comment `@%s review` to try again.", sha[:min(len(sha), 7)], tries, f.Bot()), "")

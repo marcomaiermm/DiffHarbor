@@ -73,12 +73,12 @@ func ci(gl gitlab.Config, fj forgejo.Config) int {
 		log.Println("ci:", err)
 		return 1
 	}
-	model, err := reviewModel(f, e)
+	models, err := reviewModels(f, e)
 	if err != nil {
 		log.Println("ci:", err)
 		return 1
 	}
-	if err := agent.Ready(model); err != nil {
+	if err := ready(models); err != nil {
 		log.Printf("ci: no model can review: %v. Set a model key %s, see https://marcomaiermm.github.io/DiffHarbor/host/models/", err, p.keyHint)
 		return 1
 	}
@@ -103,19 +103,39 @@ func ci(gl gitlab.Config, fj forgejo.Config) int {
 	return c.exit(err)
 }
 
-// reviewModel is the model the review runs on (review.Settings.Models): REVIEW_MODEL, else review.json's on the PR's
-// base, else the first with credentials. A review.json that doesn't parse names none: the review says why.
-func reviewModel(f forge.Forge, e *forge.Event) (string, error) {
+// ready is an error, the first model's, when none of models can review.
+func ready(models []string) error {
+	var first error
+	for _, m := range models {
+		err := agent.Ready(m)
+		if err == nil {
+			return nil
+		}
+		first = cmp.Or(first, err)
+	}
+	return first
+}
+
+// reviewModels are the models the review may run on. First the one without a route (review.Settings.Models):
+// REVIEW_MODEL, else review.yaml's on the PR's base, else the first with credentials. Then those of its routes. A
+// review.yaml that doesn't parse names none: the review says why.
+func reviewModels(f forge.Forge, e *forge.Event) ([]string, error) {
 	pr, err := f.Open(e)
 	if err == nil {
 		err = pr.Refresh() // a GitLab event has no base yet
 	}
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	cfg, _ := review.LoadSettings(pr.File(e.PullRequest.Base.SHA, "review.json"))
+	cfg, _, _ := review.ReadSettings(func(n ...string) string { return pr.File(e.PullRequest.Base.SHA, n...) })
 	m, _ := cfg.Models()
-	return m, nil
+	ms := []string{m}
+	for _, r := range cfg.Routes {
+		if r.ReviewModel != "" && agent.RouteMay(r.ReviewModel, agent.Model) {
+			ms = append(ms, r.ReviewModel)
+		}
+	}
+	return ms, nil
 }
 
 // platform is what a job says and does differently on GitHub Actions and on GitLab CI.
@@ -329,7 +349,7 @@ func (*ciForge) Bot() string { return "" }
 
 // exit is the job's exit code after a review that returned err: 1 when the token may not comment, the last status is
 // failure or error, or the review set none (it didn't reach the PR: a token, a permission, the job's to fix). A failed
-// review's status is success under review.json's allow_failure (the default): so is the job.
+// review's status is success under review.yaml's allow_failure (the default): so is the job.
 func (f *ciForge) exit(err error) int {
 	if f.denied != nil || f.state == "failure" || f.state == "error" || err != nil && f.state == "" {
 		return 1

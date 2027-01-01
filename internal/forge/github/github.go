@@ -4,6 +4,7 @@ package github
 
 import (
 	"bytes"
+	"cmp"
 	"crypto"
 	"crypto/rsa"
 	"crypto/sha256"
@@ -149,7 +150,7 @@ func Raw(url, token, accept string) (string, error) {
 func BaseFile(api, token, ref string, names ...string) string {
 	for _, n := range names {
 		if s, err := Raw(api+"/contents/"+n+"?ref="+ref, token, "application/vnd.github.raw"); err == nil {
-			return s
+			return cmp.Or(s, review.EmptyFile)
 		}
 	}
 	return ""

@@ -5,12 +5,14 @@ import (
 	"diffharbor/internal/agent"
 	"diffharbor/internal/forge"
 	"diffharbor/internal/forge/forgejo"
+	"diffharbor/internal/proc"
 	"diffharbor/internal/review"
 	"errors"
 	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -215,18 +217,44 @@ func TestCIForgeDenied(t *testing.T) {
 	}
 }
 
-// The model the job checks is review.json's on the base, unless REVIEW_MODEL is set: that one wins.
-func TestReviewModel(t *testing.T) {
-	saved := agent.Model
-	t.Cleanup(func() { agent.Model = saved })
-	f := statusForge{p: &statusPR{cfg: `{"review_model":"google/gemini-3-pro:high"}`}}
-	agent.Model = ""
-	if m, err := reviewModel(f, &forge.Event{}); err != nil || m != "google/gemini-3-pro:high" {
-		t.Errorf("review.json's: %q %v", m, err)
+// The models the job checks: review.json's on the base, unless REVIEW_MODEL is set, and those its routes may use.
+func TestReviewModels(t *testing.T) {
+	defer func(m string, r []string) { agent.Model, agent.RouteModels = m, r }(agent.Model, agent.RouteModels)
+	plain := `{"review_model":"google/gemini-3-pro:high"}`
+	routes := `{"review_model":"openai/x","routes":[{"name":"a","paths":["a"],"review_model":"google/y:high"},{"name":"b","paths":["b"],"passes":2}]}`
+	for _, c := range []struct{ name, cfg, server, allowed, want string }{
+		{"the repo's", plain, "", "", "google/gemini-3-pro:high"},
+		{"REVIEW_MODEL", plain, "anthropic/z", "", "anthropic/z"},
+		{"a route's", routes, "", "", "openai/x google/y:high"},
+		{"a route's, not allowed", routes, "anthropic/z", "", "anthropic/z"},
+		{"a route's, allowed", routes, "anthropic/z", "google/y", "anthropic/z google/y:high"},
+	} {
+		agent.Model, agent.RouteModels = c.server, []string{c.allowed}
+		ms, err := reviewModels(statusForge{p: &statusPR{cfg: c.cfg}}, &forge.Event{})
+		if got := strings.Join(ms, " "); err != nil || got != c.want {
+			t.Errorf("%s: %q %v", c.name, got, err)
+		}
 	}
-	agent.Model = "anthropic/claude-sonnet-5-6:high"
-	if m, err := reviewModel(f, &forge.Event{}); err != nil || m != agent.Model {
-		t.Errorf("REVIEW_MODEL's: %q %v", m, err)
+}
+
+// One model with its key is enough, a route's too; without any the first one's error says what is missing.
+func TestReady(t *testing.T) {
+	for _, k := range []string{"OPENAI_API_KEY", "ANTHROPIC_API_KEY", "DEEPSEEK_API_KEY", "AWS_REGION", "AZURE_OPENAI_API_KEY"} {
+		t.Setenv(k, "")
+	}
+	t.Setenv("GEMINI_API_KEY", "")
+	defer func(d string) { proc.DataDir = d }(proc.DataDir) // no saved ChatGPT login
+	proc.DataDir = t.TempDir()
+	ms := []string{"anthropic/x", "google/y"}
+	if err := ready(ms); err == nil || !strings.Contains(err.Error(), "anthropic") {
+		t.Errorf("no key: %v", err)
+	}
+	t.Setenv("GEMINI_API_KEY", "k")
+	if err := ready(ms); err != nil {
+		t.Errorf("a route's key: %v", err)
+	}
+	if ready(ms[:1]) == nil {
+		t.Error("ready without a route")
 	}
 }
 

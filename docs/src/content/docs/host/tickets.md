@@ -53,10 +53,10 @@ If the tracker doesn't answer, the review runs without the ticket, and the repor
 
 ## Limiting It per Repo
 
-`tickets` in `review.json` names the projects a PR may refer to:
+`tickets` in `review.yaml` names the projects a PR may refer to:
 
-```json
-{ "tickets": ["ABC"] }
+```yaml
+tickets: [ABC]
 ```
 
 An empty list turns tickets off, the repo's issues too.

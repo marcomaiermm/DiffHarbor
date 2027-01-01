@@ -334,7 +334,7 @@ func learningsCommand(cmd, bot string, e *forge.Event) string {
 	if b.Len() == 0 {
 		return "No learnings yet."
 	}
-	return b.String() + "_Newest last. `@" + bot + " forget <text>` drops the ones containing text; review.json's `learnings` sets how many and how old a review follows._"
+	return b.String() + "_Newest last. `@" + bot + " forget <text>` drops the ones containing text; `learnings` in the repo's settings sets how many and how old a review follows._"
 }
 
 // Seen puts 👀 on a maintainer's comment as soon as it is queued, before the worker gets to it. e is its own copy:
@@ -636,8 +636,8 @@ func Chat(ctx context.Context, f forge.Forge, mention *regexp.Regexp, e *forge.E
 		d, _ := diff.Filter(raw, "", nil, nil, 1)
 		fmt.Fprintf(&about, "## Diff (may be cut; read files for more)\n\n```diff\n%s\n```\n\n", text.Truncate(strings.Join(d, ""), 20_000))
 	}
-	cfg, _ := review.LoadSettings(p.File(pr.Base.SHA, "review.json")) // broken: defaults, the review says so
-	rules := cfg.ReadRules(func(n ...string) string { return p.File(pr.Base.SHA, n...) })
+	cfg, _, _ := review.ReadSettings(func(n ...string) string { return p.File(pr.Base.SHA, n...) }) // broken: defaults, the review says so
+	rules := cfg.ReadRules(func(n ...string) string { return forge.Text(p.File(pr.Base.SHA, n...)) })
 	p.Skills(pr.Base.SHA, cfg.SkillPaths(), filepath.Join(sb.Dir, "skills"))
 	system := chatSystem + review.TrustedContext(rules, readLearnings(e.Owner(), e.Repo(), cfg.Learnings), readDeclined(e.Repo(), cfg.Learnings))
 	if asks {

@@ -22,7 +22,7 @@ You need write access to the repo. On GitLab, only maintainers and owners can ti
 The first of these that applies gets the issue:
 
 1. The project of the PR's own ticket, in itsaplan or Linear.
-2. The project in `tickets` of `review.json`, if it lists only one.
+2. The project in `tickets` of `review.yaml`, if it lists only one.
 3. The repo's own issues.
 
 When the tracker can't be reached or refuses, the issue goes to the repo instead. The walkthrough links it.
@@ -31,7 +31,7 @@ If the repo takes no issues either, the bot answers with the title and the text 
 
 ## The Template
 
-The issue follows `issue_template` of `review.json`, a file on the base branch. Without it, the bot picks the fitting one of the repo's issue templates.
+The issue follows `issue_template` of `review.yaml`, a file on the base branch. Without it, the bot picks the fitting one of the repo's issue templates.
 
 Without any template, it writes a short task with the parts Problem, Reproduction, Outcome, Notes and Done when.
 
@@ -43,6 +43,6 @@ Without any template, it writes a short task with the parts Problem, Reproductio
 | `text` | The bot only writes the text for you to copy. |
 | `off` | Nothing is reported. |
 
-With `"tickets": []`, the bot also only writes the text.
+With `tickets: []`, the bot also only writes the text.
 
 A [CI job](/ci/overview/) can't open issues. Its walkthrough holds the text to copy.

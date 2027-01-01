@@ -1,8 +1,8 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://marcomaiermm.github.io/DiffHarbor/review.schema.json",
-  "title": "DiffHarbor review.json",
-  "description": "Per-repo settings for DiffHarbor, in the repo root. All keys are optional; unknown keys are ignored.",
+  "title": "DiffHarbor review.yaml",
+  "description": "Per-repo settings for DiffHarbor, in the repo root: review.yaml, or review.json with the same keys. All keys are optional; unknown keys are ignored, except in a route.",
   "type": "object",
   "definitions": {
     "severity": { "enum": ["minor", "major", "critical"], "description": "Findings below are dropped before verification; minor drops the nits." },
@@ -32,6 +32,49 @@
         "design": { "$ref": "#/definitions/design" },
         "tests": { "type": "boolean" }
       }
+    },
+    "passes": {
+      "type": "array",
+      "maxItems": 3,
+      "items": [{ "type": "object", "properties": { "again": { "type": "boolean", "description": "false: no second look." } }, "additionalProperties": false }],
+      "additionalItems": {
+        "type": "object",
+        "properties": {
+          "model": { "$ref": "#/definitions/model" },
+          "again": { "type": "boolean", "description": "false: no second look." },
+          "min_lines": { "type": "integer", "minimum": 0 },
+          "max_lines": { "type": "integer", "minimum": 0, "description": "0: any." },
+          "paths": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "Globs of changed files the pass runs for whatever the PR's size. Without min_lines and max_lines: only for those." },
+          "focus": { "enum": ["security", "data", "contracts", "design"], "description": "What the pass looks for first. Unset: everything." },
+          "when": { "$ref": "#/definitions/when" }
+        },
+        "additionalProperties": false
+      },
+      "description": "Finders per part, each with its second look. The first is review_model's and takes again only; a further one without model takes the provider's second model."
+    },
+    "when": {
+      "type": "string",
+      "description": "A CEL condition, e.g. risky, lines > 400 or only(\"docs/**\") && !risky. It reads files, lines, risk, risky and pr (draft, author, base, fork), and has touches() and only(), each with a glob or a list of globs. Other gates still hold."
+    },
+    "route": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "pattern": "^[\\p{L}\\p{N}][\\p{L}\\p{N} ./-]{0,39}$", "description": "Shown in the review's footer: up to 40 letters, digits, spaces, dots, slashes and hyphens." },
+        "paths": { "type": "array", "items": { "type": "string" }, "description": "Globs; one changed file is enough." },
+        "when": { "$ref": "#/definitions/when" },
+        "review_model": { "$ref": "#/definitions/model" },
+        "verify_model": { "$ref": "#/definitions/model" },
+        "passes": {
+          "oneOf": [{ "type": "integer", "minimum": 1, "maximum": 3 }, { "allOf": [{ "$ref": "#/definitions/passes" }], "minItems": 1 }],
+          "description": "1 to 3: that many passes on the review model. Or a list like the repo's passes."
+        }
+      },
+      "required": ["name"],
+      "anyOf": [
+        { "required": ["paths"], "properties": { "paths": { "minItems": 1 } } },
+        { "required": ["when"], "properties": { "when": { "pattern": "\\S" } } }
+      ],
+      "additionalProperties": false
     }
   },
   "properties": {
@@ -54,23 +97,12 @@
     "model_inversion": { "type": "boolean", "description": "true: switch to another provider's model when the review model's provider's AI wrote at least as many commits as any other AI; commits no AI wrote don't count. A pinned review_model never switches. Default: the server's MODEL_INVERSION, off." },
     "large_pr": { "enum": ["ask", "all", "off"] },
     "max_parts": { "oneOf": [{ "type": "integer", "minimum": 1, "maximum": 8 }, { "const": "auto" }], "description": "Default 4. \"auto\": as many parts as the diff needs, up to 32; about one normal review's tokens and time per part." },
-    "passes": {
+    "passes": { "$ref": "#/definitions/passes" },
+    "routes": {
       "type": "array",
-      "maxItems": 3,
-      "items": [{ "type": "object", "properties": { "again": { "type": "boolean", "description": "false: no second look." } }, "additionalProperties": false }],
-      "additionalItems": {
-        "type": "object",
-        "properties": {
-          "model": { "$ref": "#/definitions/model" },
-          "again": { "type": "boolean", "description": "false: no second look." },
-          "min_lines": { "type": "integer", "minimum": 0 },
-          "max_lines": { "type": "integer", "minimum": 0, "description": "0: any." },
-          "paths": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "Globs of changed files the pass runs for whatever the PR's size. Without min_lines and max_lines: only for those." },
-          "focus": { "enum": ["security", "data", "contracts", "design"], "description": "What the pass looks for first. Unset: everything." },
-          "when": { "enum": ["risky"], "description": "risky: only on a PR the server rates risky from its diff; the other gates still hold." }
-        }
-      },
-      "description": "Finders per part, each with its second look. The first is review_model's and takes again only; a further one without model takes the provider's second model."
+      "maxItems": 50,
+      "items": { "$ref": "#/definitions/route" },
+      "description": "Other models and passes for some PRs. The first route whose paths and condition both hold is taken; what it leaves out stays the repo's."
     },
     "report": { "enum": ["auto", "always", "off"] },
     "suggest_split": {
