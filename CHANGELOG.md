@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.24.0](https://github.com/marcomaiermm/DiffHarbor/compare/v0.23.0...v0.24.0) (2027-01-02)
+
+
+### Features
+
+* review.yaml, and routes that pick models and passes per PR ([#237](https://github.com/marcomaiermm/DiffHarbor/issues/237)) ([5f04ba6](https://github.com/marcomaiermm/DiffHarbor/commit/5f04ba6e3375ec6a7519a52d0dc6790568bc2c11))
+
+
+### Bug Fixes
+
+* a review fails when its settings can't be read ([#238](https://github.com/marcomaiermm/DiffHarbor/issues/238)) ([7441192](https://github.com/marcomaiermm/DiffHarbor/commit/74411927686e58c4afeb866bbf6a376c2a90d12c))
+* keep a draft's review request when settings can't be read ([#240](https://github.com/marcomaiermm/DiffHarbor/issues/240)) ([40c3312](https://github.com/marcomaiermm/DiffHarbor/commit/40c3312c390c49d954349ab12697acb0abe09332))
+
 ## [0.23.0](https://github.com/marcomaiermm/DiffHarbor/compare/v0.22.0...v0.23.0) (2026-12-28)
 
 
