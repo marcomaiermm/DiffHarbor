@@ -294,6 +294,30 @@ func TestReviewDraftOptIn(t *testing.T) {
 	}
 }
 
+// Someone asks for a draft's review while the settings can't be read: once they can, pushes are reviewed under opt_in
+// and only there. A push nobody asked for counts as no request.
+func TestReviewDraftAskedUnread(t *testing.T) {
+	for _, c := range []struct{ drafts, action, status string }{
+		{"opt_in", "manual", "success Skipped: base branch"}, // past the draft gate, as in TestReviewDraftOptIn
+		{"opt_in", "synchronize", ""},
+		{"manual", "manual", ""},
+		{"off", "manual", ""},
+	} {
+		pr := &skipPR{cfg: `{"drafts":"` + c.drafts + `"}`, unread: errors.New("GET /x: 502 Bad Gateway")}
+		e := &forge.Event{Action: c.action}
+		e.Repository.DefaultBranch = "main"
+		e.PullRequest.State, e.PullRequest.Draft, e.PullRequest.Head.SHA, e.PullRequest.Base.Ref = "open", true, strings.Repeat("a", 40), "prod"
+		if err := Review(t.Context(), skipForge{pr: pr}, e, ""); review.Unread(err) != (c.action == "manual") {
+			t.Fatalf("%s, %s, unread: %v", c.drafts, c.action, err)
+		}
+		pr.unread, pr.status = nil, ""
+		e.Action, e.PullRequest.Head.SHA = "synchronize", strings.Repeat("b", 40)
+		if err := Review(t.Context(), skipForge{pr: pr}, e, ""); err != nil || pr.status != c.status {
+			t.Errorf("%s, %s, then a push: %v %q", c.drafts, c.action, err, pr.status)
+		}
+	}
+}
+
 // panicForge's bug is past the review's gates: RepoID asks for its Instance.
 type panicForge struct{ skipForge }
 
@@ -1292,6 +1316,7 @@ func TestConfigNoteYAML(t *testing.T) {
 	gone := "diff --git a/review.json b/review.json\ndeleted file mode 100644\n--- a/review.json\n+++ /dev/null\n@@ -1 +0,0 @@\n-{}\n"
 	goneYAML := strings.ReplaceAll(gone, "review.json", "review.yaml")
 	const left = " · ⚠️ review.yaml changes in this PR and applies after the merge; this review used `main`'s"
+	const unknown = " · ⚠️ review.json changes in this PR; whether it applies after the merge is unknown: review.yaml couldn't be read; this review used `main`'s"
 	for _, c := range []struct{ name, raw, yaml, yml, json, want string }{
 		{"moved", add("review.yaml") + gone, "profile: quiet", "", "", " · ⚠️ review.yaml and review.json change in this PR and apply after the merge; this review used `main`'s"},
 		{"broken", add("review.yaml"), "routes: [{name: a, when: riksy}]", "", "{}", " · ⚠️ review.yaml changes in this PR and applies after the merge; this review used `main`'s; the new one is broken: route a: when: undeclared reference to 'riksy' (did you mean 'risky'?) (line 1, column 1); review.json no longer counts then"},
@@ -1302,7 +1327,10 @@ func TestConfigNoteYAML(t *testing.T) {
 		{"added empty", empty, "empty", "", "{}", left + "; review.json no longer counts then"},
 		{"renamed", renamed, "{}", "", "", " · ⚠️ review.yaml and review.json change in this PR and apply after the merge; this review used `main`'s"},
 		{"yaml deleted, json edited, yml stays", goneYAML + edit("review.json"), "", "profile: quiet", "{}", left + "; review.yml counts then; review.json changes without effect: review.yml overrides it"},
-		{"yaml left alone and unreadable", edit("review.json"), "502", "", "{}", strings.ReplaceAll(left, "review.yaml", "review.json") + "; review.yaml couldn't be read to check it"},
+		{"yaml left alone and unreadable", edit("review.json"), "502", "", "{}", unknown},
+		{"yaml left alone and unreadable, json deleted", gone, "502", "", "", unknown},
+		{"yaml deleted, json edited, yml unreadable", goneYAML + edit("review.json"), "", "502", "{}", " · ⚠️ review.yaml and review.json change in this PR; whether they apply after the merge is unknown: review.yml couldn't be read; this review used `main`'s"},
+		{"yaml deleted, yml unreadable", goneYAML, "", "502", "", left + "; review.yml couldn't be read to check it"},
 		{"both deleted", goneYAML + gone, "", "", "", " · ⚠️ review.yaml and review.json change in this PR and apply after the merge; this review used `main`'s"},
 		{"json counts again", goneYAML, "", "", "{}", left + "; review.json counts then"},
 		{"json counts again, broken", goneYAML, "", "", "{", left + "; review.json, which then counts, is broken: unexpected end of JSON input"},

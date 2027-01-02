@@ -84,8 +84,9 @@ func Review(ctx context.Context, f forge.Forge, e *forge.Event, profile string) 
 	if pr.Draft && !cfg.ReviewsDraft(manual, s.State.Drafts) && (!unread || !s.State.Drafts) {
 		return nil // opt_in, nobody asked yet
 	}
-	// Only under opt_in: a later switch to it doesn't start reviewing drafts asked about before.
-	s.State.Drafts = s.State.Drafts || pr.Draft && manual && cfg.Drafts == "opt_in" // kept by the walkthrough's first write below
+	// Only under opt_in: a later switch to it doesn't start reviewing drafts asked about before. Settings that can't be
+	// read may say opt_in, so the request is kept then too; once they can be, ReviewsDraft checks.
+	s.State.Drafts = s.State.Drafts || pr.Draft && manual && (unread || cfg.Drafts == "opt_in") // kept by the walkthrough's first write below
 	// Like a bot author: green, and `@app review` still reviews. A broken review.yaml reviews, its note says why.
 	if !manual && cfgErr == nil && !cfg.Reviews(pr.Base.Ref, e.Repository.DefaultBranch) {
 		s.Write(fmt.Sprintf("⏭️ **Review skipped:** base branch `%s` is not the default branch or in `base_branches`. For a review, %s.", pr.Base.Ref, again(f)), "")
@@ -653,7 +654,8 @@ func (b baseFiles) Skills(dirs []string, dst string) {
 // configNote is the walkthrough's note on a PR whose diff (raw) adds, changes or deletes a settings file: the review
 // read the base branch's (used: "`main`'s" or "the defaults"), so the change applies after the merge. The head's
 // version (read only then) that doesn't load says why, before it's merged. One that another file there overrides never
-// applies, changed by the same PR or not. wider: the head's settings would read more files.
+// applies, changed by the same PR or not; if that one can't be read, nobody knows. wider: the head's settings would
+// read more files.
 func configNote(raw, used, word string, head func(string) (string, error), wider func(review.Settings) bool) string {
 	there := map[string]bool{} // the changed settings files: whether one is still there
 	added := map[string]bool{}
@@ -715,6 +717,13 @@ func configNote(raw, used, word string, head func(string) (string, error), wider
 		}
 	}
 	what, applies := change(names)
+	if unread && !counts && pos(src.Name) < pos(names[len(names)-1]) { // it may override a changed one
+		they := "it"
+		if len(names) > 1 {
+			they = "they"
+		}
+		return fmt.Sprintf(" · ⚠️ %s in this %s; whether %s %s after the merge is unknown: %s couldn't be read; this review used %s", what, word, they, applies, src.Name, used)
+	}
 	note := fmt.Sprintf(" · ⚠️ %s in this %s and %s after the merge; this review used %s", what, word, applies, used)
 	the := "the new one"
 	switch {
