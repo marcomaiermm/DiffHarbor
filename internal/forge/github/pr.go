@@ -134,6 +134,10 @@ func (p *pr) ReadToken() (string, error) { return ReadToken(p.e) }
 
 func (p *pr) File(ref string, names ...string) string { return BaseFile(p.api, p.token, ref, names...) }
 
+func (p *pr) Read(ref, name string) (string, error) {
+	return readFile(p.api, p.token, ref, name)
+}
+
 func (p *pr) NestedRules(ref string, files []string) string {
 	return NestedRules(p.api, p.token, ref, files)
 }

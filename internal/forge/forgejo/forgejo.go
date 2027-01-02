@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"strings"
@@ -32,7 +33,7 @@ var (
 	Bot              string
 	token, readToken string
 	client           = &http.Client{Timeout: time.Minute}
-	errNotFound      = errors.New("not found")
+	errNotFound      = fmt.Errorf("not found: %w", fs.ErrNotExist)
 )
 
 // Hub takes Forgejo's webhooks.

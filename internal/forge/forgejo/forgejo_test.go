@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"path"
@@ -43,6 +44,18 @@ const (
 {"id":7,"user":{"login":"dev"},"path":"a.go","position":8,"body":"why?","pull_request_review_id":9},
 {"id":6,"user":{"login":"dhbot"},"path":"b.go","position":2,"body":"other <!-- diffharbor -->","pull_request_review_id":9}]`
 )
+
+// Read tells a file that isn't there (404) from one the forge didn't give; an empty one is there.
+func TestRead(t *testing.T) {
+	status := 0
+	serve(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(status) })
+	p := &pr{repo: "/repos/o/r"}
+	for _, status = range []int{200, 404, 401, 403, 501} {
+		if _, err := p.Read("base", "review.yaml"); (err == nil) != (status == 200) || errors.Is(err, fs.ErrNotExist) != (status == 404) {
+			t.Errorf("%d: %v", status, err)
+		}
+	}
+}
 
 func TestParse(t *testing.T) {
 	permission := http.StatusOK

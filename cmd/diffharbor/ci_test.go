@@ -9,6 +9,7 @@ import (
 	"diffharbor/internal/review"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -158,9 +159,10 @@ func TestGitLabEvent(t *testing.T) {
 
 type statusPR struct {
 	forge.PR
-	got   []string
-	write error  // what Note and Post return
-	cfg   string // the base's review.json
+	got    []string
+	write  error  // what Note and Post return
+	cfg    string // the base's review.json
+	unread error  // its review.yaml's
 }
 
 func (p *statusPR) Status(_, state, _ string)         { p.got = append(p.got, state) }
@@ -168,8 +170,16 @@ func (p *statusPR) Note(int64, string) (int64, error) { return 1, p.write }
 func (p *statusPR) Post(string, review.Result, []forge.Thread, string, string) (int, error) {
 	return 0, p.write
 }
-func (p *statusPR) Refresh() error                { return nil }
-func (p *statusPR) File(string, ...string) string { return p.cfg }
+func (p *statusPR) Refresh() error { return nil }
+func (p *statusPR) Read(_, name string) (string, error) {
+	switch {
+	case p.unread != nil && name == "review.yaml":
+		return "", p.unread
+	case name != "review.json":
+		return "", fs.ErrNotExist
+	}
+	return p.cfg, nil
+}
 
 type statusForge struct {
 	forge.Forge
@@ -234,6 +244,14 @@ func TestReviewModels(t *testing.T) {
 		if got := strings.Join(ms, " "); err != nil || got != c.want {
 			t.Errorf("%s: %q %v", c.name, got, err)
 		}
+	}
+}
+
+// A settings file that can't be read is what the job reports, not a missing key for the model of another one.
+func TestReviewModelsUnread(t *testing.T) {
+	_, err := reviewModels(statusForge{p: &statusPR{cfg: `{"review_model":"openai/x"}`, unread: errors.New("502")}}, &forge.Event{})
+	if err == nil || err.Error() != "review.yaml: couldn't be read: 502" {
+		t.Error(err)
 	}
 }
 

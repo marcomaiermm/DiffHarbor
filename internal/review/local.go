@@ -1,7 +1,6 @@
 package review
 
 import (
-	"cmp"
 	"context"
 	"diffharbor/internal/agent"
 	"diffharbor/internal/checks"
@@ -238,13 +237,9 @@ func local(ctx context.Context, in Input, dir, raw string, read func(string) ([]
 		}
 		return ""
 	}
-	cfg, src, err := ReadSettings(func(names ...string) string {
-		for _, n := range names {
-			if b, err := read(n); err == nil {
-				return cmp.Or(string(b), EmptyFile)
-			}
-		}
-		return ""
+	cfg, src, err := ReadSettings(func(n string) (string, error) {
+		b, err := read(n)
+		return string(b), err
 	})
 	if err != nil {
 		return Result{}, c, "", fmt.Errorf("%s: %w", src.Name, err)

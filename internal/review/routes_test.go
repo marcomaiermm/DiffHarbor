@@ -5,6 +5,7 @@ import (
 	"diffharbor/internal/diff"
 	"errors"
 	"fmt"
+	"io/fs"
 	"slices"
 	"strings"
 	"testing"
@@ -36,7 +37,7 @@ routes:
 
 func load(t *testing.T, s string) Settings {
 	t.Helper()
-	cfg, _, err := ReadSettings(func(n ...string) string { return map[string]string{"review.yaml": s}[n[0]] })
+	cfg, _, err := ReadSettings(files(map[string]string{"review.yaml": s}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,9 +141,7 @@ func TestRoutesRefused(t *testing.T) {
 		`{name: a, paths: [a], passes: [{}, {fokus: data}]}`: "fokus",
 		`{name: a, paths: [a]}, {name: a, paths: [b]}`:       "second",
 	} {
-		_, _, err := ReadSettings(func(n ...string) string {
-			return map[string]string{"review.yaml": "routes: [" + bad + "]"}[n[0]]
-		})
+		_, _, err := ReadSettings(files(map[string]string{"review.yaml": "routes: [" + bad + "]"}))
 		if err == nil || !strings.Contains(err.Error(), why) {
 			t.Errorf("%s: %v, want %q", bad, err, why)
 		}
@@ -270,9 +269,44 @@ func TestPathCost(t *testing.T) {
 	}
 }
 
+// files reads settings from fs.
+func files(m map[string]string) func(string) (string, error) {
+	return func(n string) (string, error) {
+		if s, there := m[n]; there {
+			return s, nil
+		}
+		return "", fs.ErrNotExist
+	}
+}
+
+// Only a file that isn't there makes the next one count: one that can't be read is an error, with no settings at all.
+func TestReadSettingsUnread(t *testing.T) {
+	json := map[string]string{"review.json": `{"profile":"quiet"}`}
+	for _, c := range []struct {
+		name, bad string
+		fs        map[string]string
+		from      string
+		unread    bool
+	}{
+		{"yaml beside json", "review.yaml", json, "review.yaml", true},
+		{"json alone", "review.json", nil, "review.json", true},
+		{"json below yaml", "review.json", map[string]string{"review.yaml": "profile: quiet"}, "review.yaml", false},
+	} {
+		cfg, src, err := ReadSettings(func(n string) (string, error) {
+			if n == c.bad {
+				return "", errors.New("502 Bad Gateway")
+			}
+			return files(c.fs)(n)
+		})
+		if Unread(err) != c.unread || (err != nil) != c.unread || src.Name != c.from || (cfg.Profile == "quiet") == c.unread || src.Found == c.unread ||
+			err != nil && err.Error() != "couldn't be read: 502 Bad Gateway" {
+			t.Errorf("%s: %+v %q %v", c.name, src, cfg.Profile, err)
+		}
+	}
+}
+
 // YAML wins over JSON as a whole, also when it is broken, and both formats load alike.
 func TestReadSettings(t *testing.T) {
-	read := func(fs map[string]string) func(...string) string { return func(n ...string) string { return fs[n[0]] } }
 	js := `{"profile":"quiet","ignore":["old"]}`
 	for _, c := range []struct {
 		name              string
@@ -286,8 +320,8 @@ func TestReadSettings(t *testing.T) {
 		{"all three", map[string]string{"review.yaml": "profile: chill", "review.yml": "a: b", "review.json": js}, "review.yaml", "chill", "review.yml and review.json ignored: review.yaml overrides it", "", ""},
 		{"yml", map[string]string{"review.yml": "profile: chill"}, "review.yml", "chill", "", "", ""},
 		{"broken yaml, json left alone", map[string]string{"review.yaml": "profile: [", "review.json": js}, "review.yaml", "", "review.json ignored: review.yaml overrides it", "yaml", ""},
-		{"empty yaml", map[string]string{"review.yaml": EmptyFile, "review.json": js}, "review.yaml", "", "review.json ignored: review.yaml overrides it", "", ""},
-		{"empty json", map[string]string{"review.json": EmptyFile}, "review.json", "", "", "", ""},
+		{"empty yaml", map[string]string{"review.yaml": "", "review.json": js}, "review.yaml", "", "review.json ignored: review.yaml overrides it", "", ""},
+		{"empty json", map[string]string{"review.json": ""}, "review.json", "", "", "", ""},
 		{"comments only", map[string]string{"review.yaml": "# nothing yet\n"}, "review.yaml", "", "", "", ""},
 		{"off is no boolean", map[string]string{"review.yaml": "report: off\ndrafts: off"}, "review.yaml", "", "", "", ""},
 		{"a list", map[string]string{"review.yaml": "- a"}, "review.yaml", "", "", "at the top", ""},
@@ -297,7 +331,7 @@ func TestReadSettings(t *testing.T) {
 		{"a date", map[string]string{"review.yaml": "ignore: [2026-01-01]"}, "review.yaml", "", "", "", "2026-01-01"},
 		{"a wrong value", map[string]string{"review.yaml": "profile: loud"}, "review.yaml", "", "", "profile", ""},
 	} {
-		cfg, src, err := ReadSettings(read(c.fs))
+		cfg, src, err := ReadSettings(files(c.fs))
 		if (err == nil) != (c.err == "") || err != nil && !strings.Contains(err.Error(), c.err) || src.Name != c.from || cfg.Profile != c.profile ||
 			src.Note() != c.note || strings.Join(cfg.Ignore, ",") != c.ignore {
 			t.Errorf("%s: %q %q %v note %q, %v", c.name, src.Name, cfg.Profile, cfg.Ignore, src.Note(), err)

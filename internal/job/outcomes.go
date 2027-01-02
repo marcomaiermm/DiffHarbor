@@ -299,7 +299,7 @@ func Outcomes(ctx context.Context, f forge.Forge, e *forge.Event) (err error) {
 	if err := p.Refresh(); err != nil { // it may have emptied the description: the profile would be a guess
 		return err
 	}
-	cfg, src, cfgErr := review.ReadSettings(func(n ...string) string { return p.File(e.PullRequest.Base.SHA, n...) })
+	cfg, src, cfgErr := review.ReadSettings(func(n string) (string, error) { return p.Read(e.PullRequest.Base.SHA, n) })
 	if cfgErr != nil {
 		log.Println(e.Key(), src.Name+":", cfgErr) // learnings.outcomes unknown: no learnings
 	}
