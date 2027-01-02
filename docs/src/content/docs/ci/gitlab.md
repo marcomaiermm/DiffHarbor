@@ -9,7 +9,7 @@ Include the job in your `.gitlab-ci.yml`:
 
 ```yaml
 include:
-  - remote: https://raw.githubusercontent.com/marcomaiermm/DiffHarbor/v0.23.0/ci/gitlab.yml
+  - remote: https://raw.githubusercontent.com/marcomaiermm/DiffHarbor/v0.24.0/ci/gitlab.yml
 ```
 
 <!-- x-release-please-end -->
